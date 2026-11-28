@@ -1,0 +1,61 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-forest: #0F2F22;
+  --color-forest-deep: #091E15;
+  --color-sage: #5E8066;
+  --color-pale-sage: #E8EFE3;
+  --color-cream: #F8F6ED;
+  --color-off-white: #FFFCF7;
+  --color-gold: #D4A94E;
+  --color-ink: #17251D;
+  --color-muted: #66746A;
+  --color-border: #E3E7DB;
+  --color-danger: #B84C45;
+  --color-success: #2D8050;
+
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  :focus-visible {
+    outline: 2px solid #0F2F22;
+    outline-offset: 2px;
+  }
+
+  .dark :focus-visible {
+    outline-color: #D4A94E;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

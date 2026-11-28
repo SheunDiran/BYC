@@ -1,0 +1,273 @@
+{
+  "opportunities": [
+    {
+      "id": "sample-unilag-tech-summit",
+      "slug": "unilag-tech-innovation-summit-sample",
+      "title": "UNILAG Tech & Innovation Summit (Sample Listing)",
+      "summary": "Sample demonstration entry: An illustrative campus student technology symposium featuring engineering panels, product demos, and founder Q&As.",
+      "description": "SAMPLE / DEMO DATA — This listing is an illustrative placeholder adapted from the Beyond the Classroom product mood board to demonstrate event discovery, dates, and official next-step links.\n\nWhen live student union or faculty announcements are submitted and verified by an administrator, verified listings replace sample placeholders with checked source timestamps.\n\nIllustrative Agenda:\n• Morning opening keynote on student-led software and civic tooling in Lagos\n• Afternoon breakout workshops on product design, research, and campus startups\n• Student project showcase tables at the main auditorium foyer.",
+      "category": "Events",
+      "organiser": "UNILAG Tech Society (Sample)",
+      "banner_url": "/src/assets/images/hero_tech_summit_1795779547798.jpg",
+      "source_url": "https://unilag.edu.ng",
+      "registration_url": "https://unilag.edu.ng",
+      "eligibility": "All UNILAG undergraduate & postgraduate students",
+      "required_skills": [
+        "Curiosity in technology",
+        "Student ID for campus entry"
+      ],
+      "start_at": "2026-12-06T09:00:00.000Z",
+      "deadline_at": "2026-12-03T22:00:00.000Z",
+      "location": "J.F. Ade Ajayi Auditorium, UNILAG, Akoka",
+      "mode": "Physical",
+      "fee": "Free (Registration required)",
+      "interest_tags": [
+        "Technology",
+        "Design",
+        "Entrepreneurship"
+      ],
+      "status": "published",
+      "is_sample": true,
+      "featured": true,
+      "rejection_reason": null,
+      "verified_at": null,
+      "published_at": "2026-11-25T20:25:45.016Z",
+      "created_at": "2026-11-24T20:25:45.016Z",
+      "updated_at": "2026-11-25T20:25:45.016Z"
+    },
+    {
+      "id": "sample-graduate-marketing-intern",
+      "slug": "graduate-intern-marketing-sample",
+      "title": "Graduate Intern — Brand Marketing (Sample Listing)",
+      "summary": "Sample demonstration entry: An illustrative 6-month structured internship track for final-year and recent undergraduates interested in brand strategy.",
+      "description": "SAMPLE / DEMO DATA — This internship record is an illustrative sample adapted from the product mood board. It does NOT represent an active verified vacancy with any named employer.\n\nOnce verified opportunities are submitted through /submit and checked by an administrator against an official careers page, they appear with a Source Checked timestamp.\n\nIllustrative Scope:\n• Assist consumer research, campaign tracking, and campus activation briefs\n• Collaborate across cross-functional commercial teams on a hybrid Lagos schedule.",
+      "category": "Internships",
+      "organiser": "Consumer Goods Brand Team (Sample)",
+      "banner_url": "/src/assets/images/hero_career_internship_1795779548836.jpg",
+      "source_url": "https://unilag.edu.ng",
+      "registration_url": "https://unilag.edu.ng",
+      "eligibility": "300L – Final Year & Recent Graduates",
+      "required_skills": [
+        "Communication",
+        "Research & Presentation",
+        "Excel / Docs"
+      ],
+      "start_at": "2027-01-01T08:00:00.000Z",
+      "deadline_at": "2026-12-09T22:00:00.000Z",
+      "location": "Ilupeju, Lagos (Hybrid)",
+      "mode": "Hybrid",
+      "fee": "Paid Stipend (Illustrative)",
+      "interest_tags": [
+        "Business",
+        "Creative Arts",
+        "Leadership"
+      ],
+      "status": "published",
+      "is_sample": true,
+      "featured": true,
+      "rejection_reason": null,
+      "verified_at": null,
+      "published_at": "2026-11-23T20:25:45.016Z",
+      "created_at": "2026-11-22T20:25:45.016Z",
+      "updated_at": "2026-11-23T20:25:45.016Z"
+    },
+    {
+      "id": "sample-community-outreach-volunteer",
+      "slug": "community-outreach-literacy-volunteer-sample",
+      "title": "Community Literacy & Book Drive Volunteer (Sample Listing)",
+      "summary": "Sample demonstration entry: Weekend student-led volunteering supporting local primary school reading clubs around Yaba and Akoka.",
+      "description": "SAMPLE / DEMO DATA — Illustrative student volunteering record designed to demonstrate community impact listings, ongoing deadlines, and physical location metadata.\n\nIllustrative Volunteer Commitments:\n• Saturday morning reading sessions (3 hours) at partner neighbourhood schools\n• Sorting donated textbooks and preparing learning kits on campus\n• Certificate of community participation provided at semester close.",
+      "category": "Volunteering",
+      "organiser": "Campus Community Volunteers (Sample)",
+      "banner_url": "/src/assets/images/hero_community_volunteer_1795779549098.jpg",
+      "source_url": "https://unilag.edu.ng",
+      "registration_url": "https://unilag.edu.ng",
+      "eligibility": "Open to all students (100L – 500L)",
+      "required_skills": [
+        "Empathy",
+        "Teamwork",
+        "Saturday morning availability"
+      ],
+      "start_at": "2026-12-01T08:00:00.000Z",
+      "deadline_at": "2026-11-30T17:00:00.000Z",
+      "location": "Moremi Courtyard & Yaba Community Schools",
+      "mode": "Physical",
+      "fee": "Free",
+      "interest_tags": [
+        "Community Development",
+        "Leadership"
+      ],
+      "status": "published",
+      "is_sample": true,
+      "featured": false,
+      "rejection_reason": null,
+      "verified_at": null,
+      "published_at": "2026-11-26T20:25:45.016Z",
+      "created_at": "2026-11-25T20:25:45.016Z",
+      "updated_at": "2026-11-26T20:25:45.016Z"
+    },
+    {
+      "id": "sample-stem-research-scholarship",
+      "slug": "undergraduate-research-merit-grant-sample",
+      "title": "Undergraduate Research & Academic Support Grant (Sample Listing)",
+      "summary": "Sample demonstration entry: Illustrative tuition and research stipend application for students conducting applied science, policy, or design projects.",
+      "description": "SAMPLE / DEMO DATA — Illustrative scholarship and grant listing demonstrating eligibility notes, required academic documents, and deadline tracking.\n\nNever treat sample scholarship deadlines as active real-world grants; submit genuine institutional scholarship URLs via /submit for moderator verification.\n\nIllustrative Application Checklist:\n• 500-word research proposal or academic statement\n• Unofficial faculty transcript and one academic reference contact.",
+      "category": "Scholarships",
+      "organiser": "Academic Excellence Endowment (Sample)",
+      "banner_url": "/src/assets/images/hero_scholarship_study_1795779550715.jpg",
+      "source_url": "https://unilag.edu.ng",
+      "registration_url": "https://unilag.edu.ng",
+      "eligibility": "200L – 400L Full-Time Undergraduates (CGPA >= 3.5/5.0)",
+      "required_skills": [
+        "Academic Writing",
+        "Project Proposal",
+        "Faculty Reference"
+      ],
+      "start_at": null,
+      "deadline_at": "2026-12-18T22:00:00.000Z",
+      "location": "Nigeria (Online Portal)",
+      "mode": "Online",
+      "fee": "Free to apply",
+      "interest_tags": [
+        "Research",
+        "Technology",
+        "Community Development"
+      ],
+      "status": "published",
+      "is_sample": true,
+      "featured": true,
+      "rejection_reason": null,
+      "verified_at": null,
+      "published_at": "2026-11-24T20:25:45.016Z",
+      "created_at": "2026-11-23T20:25:45.016Z",
+      "updated_at": "2026-11-24T20:25:45.016Z"
+    },
+    {
+      "id": "sample-product-design-workshop",
+      "slug": "campus-product-design-sprint-workshop-sample",
+      "title": "Applied Product & UX Research Workshop (Sample Listing)",
+      "summary": "Sample demonstration entry: Hands-on Saturday studio workshop covering user interviews, rapid wireframing, and portfolio critique.",
+      "description": "SAMPLE / DEMO DATA — Illustrative campus workshop demonstrating workshop-category discovery, physical/hybrid participation modes, and registration links.\n\nIllustrative Workshop Flow:\n• 90-minute field interview exercise with peers\n• Group synthesis and low-fidelity prototyping session.",
+      "category": "Workshops",
+      "organiser": "Faculty Design Collective (Sample)",
+      "banner_url": "/src/assets/images/welcome_students_workshop_1795779547728.jpg",
+      "source_url": "https://unilag.edu.ng",
+      "registration_url": "https://unilag.edu.ng",
+      "eligibility": "Beginners & intermediate student designers",
+      "required_skills": [
+        "Notebook or laptop",
+        "No prior design tool required"
+      ],
+      "start_at": "2026-12-02T10:00:00.000Z",
+      "deadline_at": "2026-12-01T19:00:00.000Z",
+      "location": "CITS Seminar Room 2, UNILAG",
+      "mode": "Hybrid",
+      "fee": "Free",
+      "interest_tags": [
+        "Design",
+        "Technology",
+        "Creative Arts"
+      ],
+      "status": "published",
+      "is_sample": true,
+      "featured": false,
+      "rejection_reason": null,
+      "verified_at": null,
+      "published_at": "2026-11-26T20:25:45.016Z",
+      "created_at": "2026-11-26T20:25:45.016Z",
+      "updated_at": "2026-11-26T20:25:45.016Z"
+    },
+    {
+      "id": "sample-civic-case-competition",
+      "slug": "lagos-urban-solutions-case-challenge-sample",
+      "title": "Lagos Urban Mobility Student Case Challenge (Sample Listing)",
+      "summary": "Sample demonstration entry: Multidisciplinary student team competition proposing practical campus and transit improvements.",
+      "description": "SAMPLE / DEMO DATA — Illustrative student competition listing showcasing team eligibility, submission timelines, and competition category filtering.\n\nIllustrative Format:\n• Teams of 2–4 undergraduates across Engineering, Business, or Social Sciences\n• Submit a 5-page brief before the closing deadline.",
+      "category": "Competitions",
+      "organiser": "Student Entrepreneurship & Policy Lab (Sample)",
+      "banner_url": "/src/assets/images/hero_career_internship_1795779548836.jpg",
+      "source_url": "https://unilag.edu.ng",
+      "registration_url": "https://unilag.edu.ng",
+      "eligibility": "Teams of 2–4 current university students",
+      "required_skills": [
+        "Problem Analysis",
+        "Slide Storytelling",
+        "Team Collaboration"
+      ],
+      "start_at": "2026-12-15T09:00:00.000Z",
+      "deadline_at": "2026-12-11T22:00:00.000Z",
+      "location": "Lagos & Virtual Pitch",
+      "mode": "Hybrid",
+      "fee": "Free",
+      "interest_tags": [
+        "Entrepreneurship",
+        "Business",
+        "Leadership"
+      ],
+      "status": "published",
+      "is_sample": true,
+      "featured": false,
+      "rejection_reason": null,
+      "verified_at": null,
+      "published_at": "2026-11-25T20:25:45.016Z",
+      "created_at": "2026-11-25T20:25:45.016Z",
+      "updated_at": "2026-11-25T20:25:45.016Z"
+    },
+    {
+      "id": "sample-past-career-fair",
+      "slug": "unilag-career-fair-2025-sample-expired",
+      "title": "Annual University Career Fair 2025 (Sample Expired Record)",
+      "summary": "Sample expired demonstration entry showing how closed or past-deadline opportunities are clearly marked and filtered out of open feeds.",
+      "description": "SAMPLE / DEMO DATA — This record intentionally carries a past 2025 date to verify that Beyond the Classroom never presents expired events as currently open.",
+      "category": "Events",
+      "organiser": "UNILAG Career Centre (Sample)",
+      "banner_url": "/src/assets/images/hero_tech_summit_1795779547798.jpg",
+      "source_url": "https://unilag.edu.ng",
+      "registration_url": "https://unilag.edu.ng",
+      "eligibility": "All UNILAG students",
+      "required_skills": [
+        "Updated CV"
+      ],
+      "start_at": "2025-11-30T09:00:00.000Z",
+      "deadline_at": "2025-11-28T17:00:00.000Z",
+      "location": "Multipurpose Hall, UNILAG",
+      "mode": "Physical",
+      "fee": "Free",
+      "interest_tags": [
+        "Business",
+        "Leadership"
+      ],
+      "status": "expired",
+      "is_sample": true,
+      "featured": false,
+      "rejection_reason": null,
+      "verified_at": null,
+      "published_at": "2025-11-01T10:00:00.000Z",
+      "created_at": "2025-11-01T10:00:00.000Z",
+      "updated_at": "2025-12-01T10:00:00.000Z"
+    }
+  ],
+  "submissions": [],
+  "reports": [],
+  "source_registry": [
+    {
+      "id": "src-unilag-news",
+      "name": "University of Lagos Official Announcements",
+      "url": "https://unilag.edu.ng",
+      "kind": "Official University Notice",
+      "cadence": "Future 7:00 AM WAT check (Roadmap)",
+      "active": false,
+      "roadmap_only": true
+    },
+    {
+      "id": "src-unilag-career",
+      "name": "UNILAG Career Development Services",
+      "url": "https://unilag.edu.ng",
+      "kind": "Official University Notice",
+      "cadence": "Future 7:00 AM WAT check (Roadmap)",
+      "active": false,
+      "roadmap_only": true
+    }
+  ],
+  "admin_credential_hash": null
+}

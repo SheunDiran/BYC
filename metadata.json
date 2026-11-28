@@ -1,0 +1,6 @@
+{
+  "name": "Beyond the Classroom",
+  "description": "Discover verified student events, volunteering, internships, scholarships, competitions, and workshops across UNILAG and beyond.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

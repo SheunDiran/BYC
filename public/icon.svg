@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#0F2F22" />
+  <g transform="translate(86, 118)">
+    <!-- Graduation cap mortarboard -->
+    <path d="M170 40L20 112L170 184L320 112L170 40Z" stroke="#F8F6ED" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" fill="#0F2F22" />
+    <!-- Cap base -->
+    <path d="M84 146V214C84 236 122 258 170 258C218 258 256 236 256 214V146" stroke="#F8F6ED" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" />
+    <!-- Tassel -->
+    <path d="M294 126V210" stroke="#D4A94E" stroke-width="18" stroke-linecap="round" />
+    <circle cx="294" cy="224" r="14" fill="#D4A94E" />
+    <!-- Gold sparkle -->
+    <path d="M298 16L308 42L334 52L308 62L298 88L288 62L262 52L288 42L298 16Z" fill="#D4A94E" />
+  </g>
+</svg>
