@@ -35,6 +35,7 @@ interface OpportunityCardProps {
   onToggleSave: (id: string) => void;
   compact?: boolean;
   layout?: 'grid' | 'row';
+  priority?: boolean;
 }
 
 export const OpportunityCard: React.FC<OpportunityCardProps> = ({
@@ -43,6 +44,7 @@ export const OpportunityCard: React.FC<OpportunityCardProps> = ({
   onToggleSave,
   compact = false,
   layout = 'grid',
+  priority = false,
 }) => {
   const isClosed =
     opportunity.status === 'expired' || opportunity.status === 'cancelled';
@@ -78,6 +80,7 @@ export const OpportunityCard: React.FC<OpportunityCardProps> = ({
             alt={`${opportunity.title} — ${opportunity.organiser}`}
             category={opportunity.category}
             aspectClassName="w-full h-full min-h-[88px]"
+            priority={priority}
           />
         </Link>
 
@@ -175,6 +178,7 @@ export const OpportunityCard: React.FC<OpportunityCardProps> = ({
           alt={`${opportunity.title} — ${opportunity.organiser}`}
           category={opportunity.category}
           aspectClassName={compact ? 'aspect-[16/9]' : 'aspect-[16/10]'}
+          priority={priority}
         />
       </Link>
 

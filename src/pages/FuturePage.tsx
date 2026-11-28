@@ -190,6 +190,7 @@ export const FuturePage: React.FC<{ unreadCount?: number }> = ({ unreadCount = 0
               src={FUTURE_HERO_IMAGE}
               alt="Modern Lagos university innovation hub and amphitheatre at twilight"
               className="w-full h-full object-cover object-center"
+              priority
             />
             <div className="absolute inset-0 bg-gradient-to-t from-[#0A1711] via-[#0A1711]/80 to-[#0A1711]/45" />
           </div>

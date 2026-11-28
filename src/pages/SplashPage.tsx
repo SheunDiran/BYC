@@ -20,6 +20,12 @@ export const SplashPage: React.FC = () => {
   const [stage, setStage] = useState<'logo' | 'open' | 'reveal'>('logo');
 
   useEffect(() => {
+    // Warm up splash photo immediately and home hero right after so transitions are instant
+    const splashImg = new Image();
+    splashImg.src = '/src/assets/images/welcome_students_workshop_1795779547728.jpg';
+    const homeHeroImg = new Image();
+    homeHeroImg.src = '/src/assets/images/home_campus_hero_backdrop_1795782417421.jpg';
+
     if (shouldReduceMotion) {
       setStage('reveal');
       return;
@@ -157,6 +163,7 @@ export const SplashPage: React.FC = () => {
                   alt="Smiling university student collaborating with peers around laptops"
                   aspectClassName="aspect-[16/11] sm:aspect-[4/3]"
                   className="w-full h-full object-cover object-left"
+                  priority
                 />
               </div>
             </motion.div>

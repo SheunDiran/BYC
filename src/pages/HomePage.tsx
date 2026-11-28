@@ -186,6 +186,7 @@ export const HomePage: React.FC<{ unreadCount?: number }> = ({ unreadCount = 0 }
                 alt="Students collaborating outdoors on campus at golden hour"
                 aspectClassName="w-full h-full"
                 className="w-full h-full object-cover object-center"
+                priority
               />
               {/* Measured feather scrim seamlessly blending photo into deep emerald copy panel */}
               <div className="hidden lg:block absolute inset-0 bg-gradient-to-r from-[#0F2F22] via-[#0F2F22]/45 to-transparent dark:from-[#11241B] dark:via-[#11241B]/45" />
@@ -359,13 +360,14 @@ export const HomePage: React.FC<{ unreadCount?: number }> = ({ unreadCount = 0 }
                 <>
                   {/* Mobile scannable horizontal rows */}
                   <div className="md:hidden space-y-3">
-                    {featuredList.map((opp) => (
+                    {featuredList.map((opp, index) => (
                       <OpportunityCard
                         key={opp.id}
                         opportunity={opp}
                         isSaved={savedIds.includes(opp.id)}
                         onToggleSave={toggleSavedId}
                         layout="row"
+                        priority={index < 2}
                       />
                     ))}
                   </div>
@@ -383,6 +385,7 @@ export const HomePage: React.FC<{ unreadCount?: number }> = ({ unreadCount = 0 }
                           opportunity={opp}
                           isSaved={savedIds.includes(opp.id)}
                           onToggleSave={toggleSavedId}
+                          priority={index < 3}
                         />
                       </motion.div>
                     ))}

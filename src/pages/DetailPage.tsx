@@ -233,6 +233,7 @@ export const DetailPage: React.FC<{ unreadCount?: number }> = ({
                 alt={`${opportunity.title} — ${opportunity.organiser}`}
                 category={opportunity.category}
                 aspectClassName="aspect-[16/9]"
+                priority
               />
             </div>
 

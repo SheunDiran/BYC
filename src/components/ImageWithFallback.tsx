@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Award,
   Briefcase,
@@ -16,6 +16,7 @@ interface ImageWithFallbackProps {
   category?: OpportunityCategory;
   className?: string;
   aspectClassName?: string;
+  priority?: boolean;
 }
 
 const categoryIconMap: Record<OpportunityCategory, React.ComponentType<{ className?: string }>> = {
@@ -33,9 +34,21 @@ export const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
   category,
   className = '',
   aspectClassName = 'aspect-[16/10]',
+  priority = false,
 }) => {
+  const imgRef = useRef<HTMLImageElement | null>(null);
   const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const Icon = category ? categoryIconMap[category] : Compass;
+
+  useEffect(() => {
+    setFailed(false);
+    if (imgRef.current && imgRef.current.complete && imgRef.current.naturalWidth > 0) {
+      setLoaded(true);
+    } else {
+      setLoaded(false);
+    }
+  }, [src]);
 
   if (!src || failed) {
     return (
@@ -55,12 +68,18 @@ export const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
   return (
     <div className={`${aspectClassName} w-full overflow-hidden bg-[#E8EFE3] dark:bg-[#162E23] ${className}`}>
       <img
+        ref={imgRef}
         src={src}
         alt={alt}
-        loading="lazy"
+        loading={priority ? 'eager' : 'lazy'}
+        decoding="async"
+        fetchPriority={priority ? 'high' : 'auto'}
         referrerPolicy="no-referrer"
+        onLoad={() => setLoaded(true)}
         onError={() => setFailed(true)}
-        className="w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.02]"
+        className={`w-full h-full object-cover transition-[transform,opacity] duration-200 ease-out group-hover:scale-[1.02] ${
+          loaded ? 'opacity-100' : 'opacity-0'
+        }`}
       />
     </div>
   );
