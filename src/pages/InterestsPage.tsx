@@ -1,50 +1,42 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  ArrowRight,
-  Award,
-  Briefcase,
-  Calendar,
-  Check,
-  HeartHandshake,
-  Trophy,
-  Wrench,
-} from 'lucide-react';
+import { ArrowRight, Check, Sparkles } from 'lucide-react';
 import { motion } from 'motion/react';
-import { BrandMark } from '../components/BrandMark.tsx';
-import { ThemeToggle } from '../components/ThemeToggle.tsx';
+import { AppShell } from '../components/AppShell.tsx';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
+import { fetchCategories } from '../lib/api.ts';
+import { getCategoryIcon } from '../lib/categoryIcons.ts';
+import { INITIAL_CATEGORIES } from '../server/seedData.ts';
 import {
   INTEREST_TAGS,
-  OPPORTUNITY_CATEGORIES,
+  type CategoryEntry,
   type InterestTag,
   type OpportunityCategory,
 } from '../shared/types.ts';
 
-const CATEGORY_ICONS: Record<
-  OpportunityCategory,
-  React.ComponentType<{ className?: string }>
-> = {
-  Events: Calendar,
-  Volunteering: HeartHandshake,
-  Internships: Briefcase,
-  Scholarships: Award,
-  Competitions: Trophy,
-  Workshops: Wrench,
-};
-
 export const InterestsPage: React.FC = () => {
   const navigate = useNavigate();
-  const { preferences, savePreferences } = useAppStorage();
+  const { preferences, savePreferences, savedIds } = useAppStorage();
 
+  const [categories, setCategories] = useState<CategoryEntry[]>(INITIAL_CATEGORIES);
   const [selectedCategories, setSelectedCategories] = useState<OpportunityCategory[]>(
     preferences.categories
   );
   const [selectedTags, setSelectedTags] = useState<InterestTag[]>(preferences.tags);
 
-  const toggleCategory = (cat: OpportunityCategory) => {
+  useEffect(() => {
+    let active = true;
+    fetchCategories().then((cats) => {
+      if (active && cats.length > 0) setCategories(cats);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const toggleCategory = (name: string) => {
     setSelectedCategories((prev) =>
-      prev.includes(cat) ? prev.filter((item) => item !== cat) : [...prev, cat]
+      prev.includes(name) ? prev.filter((item) => item !== name) : [...prev, name]
     );
   };
 
@@ -54,7 +46,7 @@ export const InterestsPage: React.FC = () => {
     );
   };
 
-  const handleContinue = () => {
+  const handleSave = () => {
     savePreferences({
       categories: selectedCategories,
       tags: selectedTags,
@@ -69,121 +61,113 @@ export const InterestsPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8F6ED] text-[#17251D] dark:bg-[#0A1711] dark:text-[#F4F1E6] flex flex-col transition-colors duration-200">
-      <header className="w-full max-w-4xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-3">
-        <BrandMark variant="lockup" tone="auto" size="sm" />
-        <div className="flex items-center gap-2 shrink-0">
-          <ThemeToggle />
-          <button
-            type="button"
-            onClick={handleSkip}
-            className="min-h-[44px] px-3 text-sm font-medium text-[#5E8066] dark:text-[#8FB89A] hover:text-[#0F2F22] dark:hover:text-[#F4F1E6] transition-colors"
-          >
-            Skip
-          </button>
-        </div>
-      </header>
-
-      <main className="flex-1 w-full max-w-4xl mx-auto px-4 sm:px-8 py-6 sm:py-10">
-        <div className="max-w-xl">
-          <p className="text-xs font-medium text-[#5E8066] dark:text-[#D4A94E] tracking-wide">
-            Tailor your feed · Local &amp; private
-          </p>
-          <h1 className="mt-2 font-display text-3xl sm:text-4xl font-semibold tracking-tight text-[#0F2F22] dark:text-[#F4F1E6] text-balance">
-            What moves you beyond lectures?
+    <AppShell pageTitle="Your Interests" savedCount={savedIds.length}>
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+        <div className="max-w-2xl space-y-3">
+          <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#173D32] dark:text-[#D8C39E]">
+            <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Personalise your feed · No sign-up needed</span>
+          </div>
+          <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#242A26] dark:text-[#F4EFE7] leading-tight">
+            What&apos;s taking you beyond the classroom?
           </h1>
-          <p className="mt-2.5 text-sm sm:text-base text-[#66746A] dark:text-[#A5B8AC] leading-relaxed">
-            Select the categories and topics you want prioritised in your For You feed. You can still browse everything anytime and update these later.
+          <p className="text-sm sm:text-base text-[#747C75] dark:text-[#A6B5AC] leading-relaxed">
+            Pick one or more categories and topic areas. Your selections shape recommendations on Home and Updates—and you can change them anytime in Profile.
           </p>
         </div>
 
-        {/* 6 Primary Categories (2-column mobile grid) */}
-        <section aria-labelledby="categories-heading" className="mt-8">
-          <h2
-            id="categories-heading"
-            className="text-xs font-semibold text-[#5E8066] dark:text-[#8FB89A]"
-          >
-            Opportunity Categories
-          </h2>
-          <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-3">
-            {OPPORTUNITY_CATEGORIES.map((category) => {
-              const Icon = CATEGORY_ICONS[category];
-              const isSelected = selectedCategories.includes(category);
+        {/* Step 1: Expandable Opportunity Categories */}
+        <section className="mt-8 space-y-4">
+          <div className="flex items-center justify-between gap-4">
+            <h2 className="font-display text-base sm:text-lg font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+              Opportunity types ({selectedCategories.length} selected)
+            </h2>
+            {selectedCategories.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSelectedCategories([])}
+                className="text-xs font-semibold text-[#747C75] dark:text-[#A6B5AC] hover:text-[#173D32] dark:hover:text-[#F4EFE7] min-h-[36px] px-2"
+              >
+                Clear types
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {categories.map((cat) => {
+              const Icon = getCategoryIcon(cat.name);
+              const active = selectedCategories.includes(cat.name);
               return (
                 <motion.button
-                  key={category}
+                  key={cat.id}
                   type="button"
-                  whileTap={{ scale: 0.97 }}
-                  transition={{ duration: 0.15 }}
-                  aria-pressed={isSelected}
-                  onClick={() => toggleCategory(category)}
-                  className={`relative flex flex-col items-start justify-between p-4 rounded-2xl border text-left min-h-[96px] transition-colors duration-200 ${
-                    isSelected
-                      ? 'bg-[#E8EFE3] border-[#0F2F22] text-[#0F2F22] dark:bg-[#162E23] dark:border-[#D4A94E] dark:text-[#F4F1E6]'
-                      : 'bg-[#FFFCF7] border-[#E3E7DB] text-[#17251D] hover:border-[#5E8066] dark:bg-[#11241B] dark:border-[#233F32] dark:text-[#F4F1E6] dark:hover:border-[#8FB89A]'
+                  whileTap={{ scale: 0.985 }}
+                  onClick={() => toggleCategory(cat.name)}
+                  aria-pressed={active}
+                  className={`flex items-start gap-3.5 p-4 rounded-2xl border text-left transition-colors min-h-[82px] ${
+                    active
+                      ? 'border-[#173D32] bg-[#173D32] text-[#F7EFE6] dark:border-[#D8C39E] dark:bg-[#173128] dark:text-[#F4EFE7]'
+                      : 'border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] text-[#242A26] dark:text-[#F4EFE7] hover:border-[#173D32]/50 dark:hover:border-[#D8C39E]/50'
                   }`}
                 >
-                  <div className="w-full flex items-center justify-between gap-2">
-                    <span
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center ${
-                        isSelected
-                          ? 'bg-[#0F2F22] text-[#F8F6ED] dark:bg-[#D4A94E] dark:text-[#0A1711]'
-                          : 'bg-[#F8F6ED] text-[#5E8066] dark:bg-[#0A1711] dark:text-[#8FB89A]'
+                  <span
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
+                      active
+                        ? 'bg-[#F7EFE6]/15 text-[#D8C39E]'
+                        : 'bg-[#DCE6DA]/70 dark:bg-[#173128] text-[#173D32] dark:text-[#D8C39E]'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-display text-sm font-semibold truncate">
+                        {cat.name}
+                      </span>
+                      {active && (
+                        <Check
+                          className="w-4 h-4 shrink-0 text-[#D8C39E]"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </div>
+                    <p
+                      className={`mt-1 text-xs leading-relaxed line-clamp-2 ${
+                        active
+                          ? 'text-[#DCE6DA]/90'
+                          : 'text-[#747C75] dark:text-[#A6B5AC]'
                       }`}
                     >
-                      <Icon className="w-4 h-4" aria-hidden="true" />
-                    </span>
-
-                    <motion.span
-                      initial={false}
-                      animate={{
-                        scale: isSelected ? 1 : 0.6,
-                        opacity: isSelected ? 1 : 0,
-                      }}
-                      transition={{ duration: 0.18 }}
-                      className="w-6 h-6 rounded-full bg-[#0F2F22] dark:bg-[#D4A94E] text-[#F8F6ED] dark:text-[#0A1711] flex items-center justify-center"
-                      aria-hidden="true"
-                    >
-                      <Check className="w-3.5 h-3.5" strokeWidth={2.5} />
-                    </motion.span>
+                      {cat.description}
+                    </p>
                   </div>
-
-                  <span className="mt-3 text-sm font-semibold">{category}</span>
                 </motion.button>
               );
             })}
           </div>
         </section>
 
-        {/* Optional Topical Tags */}
-        <section aria-labelledby="topics-heading" className="mt-8">
-          <h2
-            id="topics-heading"
-            className="text-xs font-semibold text-[#5E8066] dark:text-[#8FB89A]"
-          >
-            Other Interests (Optional)
+        {/* Step 2: Topic Areas */}
+        <section className="mt-9 space-y-3">
+          <h2 className="font-display text-base sm:text-lg font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+            Topic areas (optional)
           </h2>
-          <div className="mt-3 flex flex-wrap gap-2.5">
+          <div className="flex flex-wrap gap-2.5">
             {INTEREST_TAGS.map((tag) => {
-              const isSelected = selectedTags.includes(tag);
+              const active = selectedTags.includes(tag);
               return (
                 <button
                   key={tag}
                   type="button"
-                  aria-pressed={isSelected}
                   onClick={() => toggleTag(tag)}
-                  className={`min-h-[44px] px-4 py-2 rounded-xl border text-sm font-medium inline-flex items-center gap-2 transition-colors duration-150 ${
-                    isSelected
-                      ? 'bg-[#E8EFE3] border-[#0F2F22] text-[#0F2F22] dark:bg-[#162E23] dark:border-[#D4A94E] dark:text-[#F4F1E6]'
-                      : 'bg-[#FFFCF7] border-[#E3E7DB] text-[#17251D] hover:border-[#5E8066] dark:bg-[#11241B] dark:border-[#233F32] dark:text-[#F4F1E6] dark:hover:border-[#8FB89A]'
+                  aria-pressed={active}
+                  className={`min-h-[44px] px-4 rounded-xl border text-xs sm:text-sm font-medium inline-flex items-center gap-2 transition-colors ${
+                    active
+                      ? 'border-[#173D32] bg-[#173D32] text-[#F7EFE6] dark:border-[#D8C39E] dark:bg-[#D8C39E] dark:text-[#102C25]'
+                      : 'border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] text-[#242A26] dark:text-[#F4EFE7] hover:border-[#173D32]/50'
                   }`}
                 >
-                  {isSelected && (
-                    <Check
-                      className="w-3.5 h-3.5 text-[#0F2F22] dark:text-[#D4A94E]"
-                      aria-hidden="true"
-                    />
-                  )}
+                  {active && <Check className="w-3.5 h-3.5" aria-hidden="true" />}
                   <span>{tag}</span>
                 </button>
               );
@@ -191,35 +175,26 @@ export const InterestsPage: React.FC = () => {
           </div>
         </section>
 
-        {/* Honest local storage notice */}
-        <p className="mt-8 text-xs text-[#66746A] dark:text-[#A5B8AC] leading-relaxed">
-          Preferences are saved locally in your browser without an account. Selecting interests shapes your For You feed and in-app updates; browser push alerts are not sent.
-        </p>
-
-        {/* Bottom Actions */}
-        <div className="mt-6 pt-5 border-t border-[#E3E7DB] dark:border-[#233F32] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+        {/* Actions */}
+        <div className="mt-10 pt-6 border-t border-[#DFD7C8] dark:border-[#214036] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <button
             type="button"
             onClick={handleSkip}
-            className="min-h-[48px] px-5 rounded-xl border border-[#E3E7DB] dark:border-[#233F32] bg-[#FFFCF7] dark:bg-[#11241B] text-sm font-medium text-[#17251D] dark:text-[#F4F1E6] hover:bg-[#E8EFE3] dark:hover:bg-[#162E23] transition-colors"
+            className="min-h-[46px] px-5 rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] text-sm font-medium text-[#747C75] dark:text-[#A6B5AC] hover:text-[#242A26] dark:hover:text-[#F4EFE7] transition-colors"
           >
             Skip for now
           </button>
+
           <button
             type="button"
-            onClick={handleContinue}
-            className="min-h-[48px] px-6 rounded-xl bg-[#0F2F22] dark:bg-[#D4A94E] text-sm font-medium text-[#F8F6ED] dark:text-[#0A1711] hover:bg-[#173E2E] dark:hover:bg-[#E1BA66] transition-colors inline-flex items-center justify-center gap-2"
+            onClick={handleSave}
+            className="min-h-[46px] px-6 rounded-xl bg-[#173D32] dark:bg-[#D8C39E] text-[#F7EFE6] dark:text-[#102C25] hover:bg-[#102C25] dark:hover:bg-[#E9DDCB] text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
           >
-            <span>
-              Continue
-              {selectedCategories.length + selectedTags.length > 0
-                ? ` (${selectedCategories.length + selectedTags.length} selected)`
-                : ''}
-            </span>
+            <span>Save &amp; Continue to Home</span>
             <ArrowRight className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
-      </main>
-    </div>
+      </div>
+    </AppShell>
   );
 };

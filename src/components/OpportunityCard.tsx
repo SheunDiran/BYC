@@ -2,32 +2,17 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowUpRight,
-  Award,
   Bookmark,
-  Briefcase,
-  Calendar,
+  Building2,
   Clock,
-  HeartHandshake,
   MapPin,
-  Trophy,
-  Wrench,
+  UserCheck,
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import type { Opportunity, OpportunityCategory } from '../shared/types.ts';
-import { formatDeadlineSummary, formatWatDate } from '../lib/dates.ts';
+import type { Opportunity } from '../shared/types.ts';
+import { getCategoryIcon } from '../lib/categoryIcons.ts';
+import { daysUntil, formatDeadlineSummary, formatWatDate } from '../lib/dates.ts';
 import { ImageWithFallback } from './ImageWithFallback.tsx';
-
-export const CATEGORY_ICON_MAP: Record<
-  OpportunityCategory,
-  React.ComponentType<{ className?: string }>
-> = {
-  Events: Calendar,
-  Volunteering: HeartHandshake,
-  Internships: Briefcase,
-  Scholarships: Award,
-  Competitions: Trophy,
-  Workshops: Wrench,
-};
 
 interface OpportunityCardProps {
   opportunity: Opportunity;
@@ -36,6 +21,42 @@ interface OpportunityCardProps {
   compact?: boolean;
   layout?: 'grid' | 'row';
   priority?: boolean;
+}
+
+function getSmartIndicator(opp: Opportunity): {
+  label: string;
+  toneClass: string;
+} {
+  if (opp.status === 'cancelled') {
+    return {
+      label: 'Cancelled',
+      toneClass: 'text-[#B44842] dark:text-[#E57D76]',
+    };
+  }
+  if (opp.status === 'expired') {
+    return {
+      label: 'Closed',
+      toneClass: 'text-[#B44842] dark:text-[#E57D76]',
+    };
+  }
+  const daysLeft = daysUntil(opp.deadline_at);
+  if (daysLeft !== null && daysLeft >= 0 && daysLeft <= 7) {
+    return {
+      label: 'Closing soon',
+      toneClass: 'text-[#B44842] dark:text-[#E57D76]',
+    };
+  }
+  const pubMs = Date.parse(opp.published_at || opp.created_at);
+  if (!Number.isNaN(pubMs) && Date.now() - pubMs <= 3 * 24 * 60 * 60 * 1000) {
+    return {
+      label: 'New opportunity',
+      toneClass: 'text-[#256D4E] dark:text-[#7FD1A7]',
+    };
+  }
+  return {
+    label: 'Applications open',
+    toneClass: 'text-[#256D4E] dark:text-[#7FD1A7]',
+  };
 }
 
 export const OpportunityCard: React.FC<OpportunityCardProps> = ({
@@ -49,25 +70,19 @@ export const OpportunityCard: React.FC<OpportunityCardProps> = ({
   const isClosed =
     opportunity.status === 'expired' || opportunity.status === 'cancelled';
 
-  const CategoryIcon = CATEGORY_ICON_MAP[opportunity.category] || Calendar;
+  const CategoryIcon = getCategoryIcon(opportunity.category);
+  const indicator = getSmartIndicator(opportunity);
 
   const verificationLabel = opportunity.is_sample
     ? 'Sample Demo'
     : opportunity.verified_at
-      ? `Source checked ${formatWatDate(opportunity.verified_at)}`
-      : 'Community Post';
-
-  const statusLabel =
-    opportunity.status === 'cancelled'
-      ? 'Cancelled'
-      : opportunity.status === 'expired'
-        ? 'Closed'
-        : null;
+      ? `Verified ${formatWatDate(opportunity.verified_at)}`
+      : 'Reviewed';
 
   if (layout === 'row') {
     return (
       <article
-        className={`group flex items-stretch gap-3.5 p-3 sm:p-3.5 rounded-2xl border border-[#E3E7DB] dark:border-[#233F32] bg-[#FFFCF7] dark:bg-[#11241B] transition-colors duration-200 hover:border-[#5E8066]/60 dark:hover:border-[#D4A94E]/60 ${
+        className={`group flex items-stretch gap-3.5 p-3 sm:p-3.5 rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] transition-colors duration-200 hover:border-[#173D32]/50 dark:hover:border-[#D8C39E]/50 ${
           isClosed ? 'opacity-80' : ''
         }`}
       >
@@ -79,7 +94,7 @@ export const OpportunityCard: React.FC<OpportunityCardProps> = ({
             src={opportunity.banner_url}
             alt={`${opportunity.title} — ${opportunity.organiser}`}
             category={opportunity.category}
-            aspectClassName="w-full h-full min-h-[88px]"
+            aspectClassName="w-full h-full min-h-[92px]"
             priority={priority}
           />
         </Link>
@@ -87,29 +102,25 @@ export const OpportunityCard: React.FC<OpportunityCardProps> = ({
         <div className="flex-1 min-w-0 flex flex-col justify-between gap-1.5">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#0F2F22] dark:text-[#D4A94E]">
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-medium text-[#173D32] dark:text-[#D8C39E]">
                 <CategoryIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span className="truncate">{opportunity.category}</span>
-                {statusLabel && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="text-[#B84C45] dark:text-[#E57D76]">
-                      {statusLabel}
-                    </span>
-                  </>
-                )}
+                <span aria-hidden="true" className="text-[#747C75]">·</span>
+                <span className={`font-semibold ${indicator.toneClass}`}>
+                  {indicator.label}
+                </span>
               </div>
 
               <Link
                 to={`/opportunities/${opportunity.slug}`}
                 className="mt-0.5 block group/title"
               >
-                <h3 className="font-display text-sm sm:text-base font-semibold leading-snug text-[#17251D] dark:text-[#F4F1E6] group-hover/title:text-[#0F2F22] dark:group-hover/title:text-[#D4A94E] transition-colors line-clamp-1 sm:line-clamp-2">
+                <h3 className="font-display text-sm sm:text-base font-semibold leading-snug text-[#242A26] dark:text-[#F4EFE7] group-hover/title:text-[#173D32] dark:group-hover/title:text-[#D8C39E] transition-colors line-clamp-1 sm:line-clamp-2">
                   {opportunity.title}
                 </h3>
               </Link>
-              <p className="text-xs font-medium text-[#5E8066] dark:text-[#8FB89A] truncate">
-                {opportunity.organiser}
+              <p className="text-xs font-medium text-[#747C75] dark:text-[#A6B5AC] truncate">
+                {opportunity.organiser} · {opportunity.institution}
               </p>
             </div>
 
@@ -124,10 +135,10 @@ export const OpportunityCard: React.FC<OpportunityCardProps> = ({
                   : `Save ${opportunity.title}`
               }
               aria-pressed={isSaved}
-              className={`min-h-[40px] min-w-[40px] -mr-1.5 -mt-1.5 flex items-center justify-center rounded-xl transition-colors shrink-0 ${
+              className={`min-h-[44px] min-w-[44px] -mr-2 -mt-2 flex items-center justify-center rounded-xl transition-colors shrink-0 ${
                 isSaved
-                  ? 'text-[#0F2F22] dark:text-[#D4A94E]'
-                  : 'text-[#66746A] dark:text-[#A5B8AC] hover:text-[#0F2F22] dark:hover:text-[#F4F1E6]'
+                  ? 'text-[#173D32] dark:text-[#D8C39E]'
+                  : 'text-[#747C75] dark:text-[#A6B5AC] hover:text-[#173D32] dark:hover:text-[#F4EFE7]'
               }`}
             >
               <Bookmark
@@ -139,11 +150,11 @@ export const OpportunityCard: React.FC<OpportunityCardProps> = ({
           </div>
 
           <div className="flex items-center justify-between gap-2 pt-1">
-            <div className="flex items-center gap-1.5 min-w-0 text-[11px] text-[#66746A] dark:text-[#A5B8AC] tabular-nums">
-              <Clock className="w-3.5 h-3.5 shrink-0 text-[#5E8066] dark:text-[#8FB89A]" aria-hidden="true" />
+            <div className="flex items-center gap-1.5 min-w-0 text-[11px] text-[#747C75] dark:text-[#A6B5AC] tabular-nums font-mono">
+              <Clock className="w-3.5 h-3.5 shrink-0 text-[#173D32] dark:text-[#D8C39E]" aria-hidden="true" />
               <span
                 className={`truncate ${
-                  isClosed ? 'text-[#B84C45] dark:text-[#E57D76] font-medium' : ''
+                  isClosed ? 'text-[#B44842] dark:text-[#E57D76] font-medium' : ''
                 }`}
               >
                 {formatDeadlineSummary(opportunity.deadline_at, opportunity.status)}
@@ -153,7 +164,7 @@ export const OpportunityCard: React.FC<OpportunityCardProps> = ({
             <Link
               to={`/opportunities/${opportunity.slug}`}
               aria-label={`Open ${opportunity.title}`}
-              className="min-h-[36px] min-w-[36px] px-2.5 rounded-lg bg-[#0F2F22] dark:bg-[#D4A94E] text-[#F8F6ED] dark:text-[#0A1711] hover:bg-[#173E2E] dark:hover:bg-[#E1BA66] inline-flex items-center justify-center transition-colors shrink-0"
+              className="min-h-[38px] min-w-[38px] px-2.5 rounded-xl bg-[#173D32] dark:bg-[#D8C39E] text-[#F7EFE6] dark:text-[#102C25] hover:bg-[#102C25] dark:hover:bg-[#E9DDCB] inline-flex items-center justify-center transition-colors shrink-0"
             >
               <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
             </Link>
@@ -165,7 +176,7 @@ export const OpportunityCard: React.FC<OpportunityCardProps> = ({
 
   return (
     <article
-      className={`group flex flex-col rounded-2xl border border-[#E3E7DB] dark:border-[#233F32] bg-[#FFFCF7] dark:bg-[#11241B] overflow-hidden transition-colors duration-200 hover:border-[#5E8066]/60 dark:hover:border-[#D4A94E]/60 ${
+      className={`group flex flex-col rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] overflow-hidden transition-colors duration-200 hover:border-[#173D32]/50 dark:hover:border-[#D8C39E]/50 ${
         isClosed ? 'opacity-80' : ''
       }`}
     >
@@ -183,23 +194,22 @@ export const OpportunityCard: React.FC<OpportunityCardProps> = ({
       </Link>
 
       <div className="flex flex-1 flex-col p-4 sm:p-5">
-        {/* Clean unboxed metadata kicker (Zero-Pill Discipline) */}
-        <div className="flex items-center justify-between gap-2 text-xs text-[#66746A] dark:text-[#A5B8AC]">
-          <div className="flex items-center gap-1.5 min-w-0 truncate">
-            <CategoryIcon className="w-3.5 h-3.5 shrink-0 text-[#0F2F22] dark:text-[#D4A94E]" aria-hidden="true" />
-            <span className="font-medium text-[#0F2F22] dark:text-[#D4A94E]">
+        {/* Zero-pill editorial kicker */}
+        <div className="flex items-center justify-between gap-2 text-xs text-[#747C75] dark:text-[#A6B5AC]">
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
+            <CategoryIcon
+              className="w-3.5 h-3.5 shrink-0 text-[#173D32] dark:text-[#D8C39E]"
+              aria-hidden="true"
+            />
+            <span className="font-semibold text-[#173D32] dark:text-[#D8C39E] truncate">
               {opportunity.category}
             </span>
             <span aria-hidden="true">·</span>
+            <span className={`font-semibold ${indicator.toneClass}`}>
+              {indicator.label}
+            </span>
+            <span aria-hidden="true">·</span>
             <span className="truncate">{verificationLabel}</span>
-            {statusLabel && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="font-semibold text-[#B84C45] dark:text-[#E57D76]">
-                  {statusLabel}
-                </span>
-              </>
-            )}
           </div>
 
           <motion.button
@@ -213,10 +223,10 @@ export const OpportunityCard: React.FC<OpportunityCardProps> = ({
                 : `Save ${opportunity.title}`
             }
             aria-pressed={isSaved}
-            className={`min-h-[44px] min-w-[44px] -mr-2 -my-2 flex items-center justify-center rounded-xl transition-colors ${
+            className={`min-h-[44px] min-w-[44px] -mr-2 -my-2 flex items-center justify-center rounded-xl transition-colors shrink-0 ${
               isSaved
-                ? 'text-[#0F2F22] dark:text-[#D4A94E]'
-                : 'text-[#66746A] dark:text-[#A5B8AC] hover:text-[#0F2F22] dark:hover:text-[#F4F1E6]'
+                ? 'text-[#173D32] dark:text-[#D8C39E]'
+                : 'text-[#747C75] dark:text-[#A6B5AC] hover:text-[#173D32] dark:hover:text-[#F4EFE7]'
             }`}
           >
             <Bookmark
@@ -227,52 +237,63 @@ export const OpportunityCard: React.FC<OpportunityCardProps> = ({
           </motion.button>
         </div>
 
-        {/* Title & Organiser */}
+        {/* Title, Organiser, Institution */}
         <Link
           to={`/opportunities/${opportunity.slug}`}
           className="mt-2 block group/title"
         >
-          <h3 className="font-display text-lg font-semibold leading-snug text-[#17251D] dark:text-[#F4F1E6] group-hover/title:text-[#0F2F22] dark:group-hover/title:text-[#D4A94E] transition-colors line-clamp-2">
+          <h3 className="font-display text-base sm:text-lg font-semibold leading-snug text-[#242A26] dark:text-[#F4EFE7] group-hover/title:text-[#173D32] dark:group-hover/title:text-[#D8C39E] transition-colors line-clamp-2">
             {opportunity.title}
           </h3>
         </Link>
-        <p className="mt-1 text-sm font-medium text-[#5E8066] dark:text-[#8FB89A] truncate">
-          {opportunity.organiser}
+        <p className="mt-1 flex items-center gap-1.5 text-xs sm:text-sm font-medium text-[#173D32] dark:text-[#D8C39E]/90 truncate">
+          <Building2 className="w-3.5 h-3.5 shrink-0 opacity-75" aria-hidden="true" />
+          <span className="truncate">
+            {opportunity.organiser} · {opportunity.institution}
+          </span>
         </p>
 
         {!compact && (
-          <p className="mt-2 text-sm text-[#66746A] dark:text-[#A5B8AC] leading-relaxed line-clamp-2">
+          <p className="mt-2 text-sm text-[#747C75] dark:text-[#A6B5AC] leading-relaxed line-clamp-2">
             {opportunity.summary}
           </p>
         )}
 
-        {/* Metadata details */}
-        <div className="mt-4 pt-3 border-t border-[#E3E7DB] dark:border-[#233F32] flex flex-col gap-1.5 text-xs text-[#66746A] dark:text-[#A5B8AC]">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <Clock className="w-3.5 h-3.5 shrink-0 text-[#5E8066] dark:text-[#8FB89A]" aria-hidden="true" />
-            <span
-              className={`truncate tabular-nums ${
-                isClosed ? 'text-[#B84C45] dark:text-[#E57D76] font-medium' : ''
-              }`}
-            >
-              {formatDeadlineSummary(opportunity.deadline_at, opportunity.status)}
-            </span>
-          </div>
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <span className="flex items-center gap-1.5 min-w-0 truncate">
-              <MapPin className="w-3.5 h-3.5 shrink-0 text-[#5E8066] dark:text-[#8FB89A]" aria-hidden="true" />
-              <span className="truncate">
-                {opportunity.mode} · {opportunity.location}
-              </span>
-            </span>
+        {/* Eligibility & Deadline Metadata */}
+        <div className="mt-auto pt-4">
+          <div className="pt-3 border-t border-[#DFD7C8] dark:border-[#214036] flex flex-col gap-1.5 text-xs text-[#747C75] dark:text-[#A6B5AC]">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <UserCheck className="w-3.5 h-3.5 shrink-0 text-[#173D32] dark:text-[#D8C39E]" aria-hidden="true" />
+              <span className="truncate">{opportunity.eligibility}</span>
+            </div>
 
-            <Link
-              to={`/opportunities/${opportunity.slug}`}
-              className="inline-flex items-center gap-1 font-medium text-[#0F2F22] dark:text-[#D4A94E] hover:underline whitespace-nowrap shrink-0 py-1"
-            >
-              <span>Details</span>
-              <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
-            </Link>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Clock className="w-3.5 h-3.5 shrink-0 text-[#173D32] dark:text-[#D8C39E]" aria-hidden="true" />
+              <span
+                className={`truncate tabular-nums font-mono ${
+                  isClosed ? 'text-[#B44842] dark:text-[#E57D76] font-medium' : ''
+                }`}
+              >
+                {formatDeadlineSummary(opportunity.deadline_at, opportunity.status)}
+              </span>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 min-w-0 pt-0.5">
+              <span className="flex items-center gap-1.5 min-w-0 truncate">
+                <MapPin className="w-3.5 h-3.5 shrink-0 text-[#173D32] dark:text-[#D8C39E]" aria-hidden="true" />
+                <span className="truncate">
+                  {opportunity.mode} · {opportunity.location}
+                </span>
+              </span>
+
+              <Link
+                to={`/opportunities/${opportunity.slug}`}
+                className="inline-flex items-center gap-1 font-semibold text-[#173D32] dark:text-[#D8C39E] hover:underline whitespace-nowrap shrink-0 py-1"
+              >
+                <span>View</span>
+                <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </Link>
+            </div>
           </div>
         </div>
       </div>

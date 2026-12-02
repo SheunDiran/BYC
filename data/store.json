@@ -6,16 +6,21 @@
       "title": "UNILAG Tech & Innovation Summit (Sample Listing)",
       "summary": "Sample demonstration entry: An illustrative campus student technology symposium featuring engineering panels, product demos, and founder Q&As.",
       "description": "SAMPLE / DEMO DATA — This listing is an illustrative placeholder adapted from the Beyond the Classroom product mood board to demonstrate event discovery, dates, and official next-step links.\n\nWhen live student union or faculty announcements are submitted and verified by an administrator, verified listings replace sample placeholders with checked source timestamps.\n\nIllustrative Agenda:\n• Morning opening keynote on student-led software and civic tooling in Lagos\n• Afternoon breakout workshops on product design, research, and campus startups\n• Student project showcase tables at the main auditorium foyer.",
-      "category": "Events",
+      "category": "Conferences & Events",
       "organiser": "UNILAG Tech Society (Sample)",
+      "institution": "Multi-institution / Open",
       "banner_url": "/src/assets/images/hero_tech_summit_1795779547798.jpg",
       "source_url": "https://unilag.edu.ng",
       "registration_url": "https://unilag.edu.ng",
       "eligibility": "All UNILAG undergraduate & postgraduate students",
+      "qualifications": [],
       "required_skills": [
         "Curiosity in technology",
         "Student ID for campus entry"
       ],
+      "benefits": [],
+      "application_instructions": "",
+      "opening_at": null,
       "start_at": "2026-12-06T09:00:00.000Z",
       "deadline_at": "2026-12-03T22:00:00.000Z",
       "location": "J.F. Ade Ajayi Auditorium, UNILAG, Akoka",
@@ -29,6 +34,7 @@
       "status": "published",
       "is_sample": true,
       "featured": true,
+      "contributor_id": null,
       "rejection_reason": null,
       "verified_at": null,
       "published_at": "2026-11-25T20:25:45.016Z",
@@ -43,15 +49,20 @@
       "description": "SAMPLE / DEMO DATA — This internship record is an illustrative sample adapted from the product mood board. It does NOT represent an active verified vacancy with any named employer.\n\nOnce verified opportunities are submitted through /submit and checked by an administrator against an official careers page, they appear with a Source Checked timestamp.\n\nIllustrative Scope:\n• Assist consumer research, campaign tracking, and campus activation briefs\n• Collaborate across cross-functional commercial teams on a hybrid Lagos schedule.",
       "category": "Internships",
       "organiser": "Consumer Goods Brand Team (Sample)",
+      "institution": "Multi-institution / Open",
       "banner_url": "/src/assets/images/hero_career_internship_1795779548836.jpg",
       "source_url": "https://unilag.edu.ng",
       "registration_url": "https://unilag.edu.ng",
       "eligibility": "300L – Final Year & Recent Graduates",
+      "qualifications": [],
       "required_skills": [
         "Communication",
         "Research & Presentation",
         "Excel / Docs"
       ],
+      "benefits": [],
+      "application_instructions": "",
+      "opening_at": null,
       "start_at": "2027-01-01T08:00:00.000Z",
       "deadline_at": "2026-12-09T22:00:00.000Z",
       "location": "Ilupeju, Lagos (Hybrid)",
@@ -65,6 +76,7 @@
       "status": "published",
       "is_sample": true,
       "featured": true,
+      "contributor_id": null,
       "rejection_reason": null,
       "verified_at": null,
       "published_at": "2026-11-23T20:25:45.016Z",
@@ -79,15 +91,20 @@
       "description": "SAMPLE / DEMO DATA — Illustrative student volunteering record designed to demonstrate community impact listings, ongoing deadlines, and physical location metadata.\n\nIllustrative Volunteer Commitments:\n• Saturday morning reading sessions (3 hours) at partner neighbourhood schools\n• Sorting donated textbooks and preparing learning kits on campus\n• Certificate of community participation provided at semester close.",
       "category": "Volunteering",
       "organiser": "Campus Community Volunteers (Sample)",
+      "institution": "Multi-institution / Open",
       "banner_url": "/src/assets/images/hero_community_volunteer_1795779549098.jpg",
       "source_url": "https://unilag.edu.ng",
       "registration_url": "https://unilag.edu.ng",
       "eligibility": "Open to all students (100L – 500L)",
+      "qualifications": [],
       "required_skills": [
         "Empathy",
         "Teamwork",
         "Saturday morning availability"
       ],
+      "benefits": [],
+      "application_instructions": "",
+      "opening_at": null,
       "start_at": "2026-12-01T08:00:00.000Z",
       "deadline_at": "2026-11-30T17:00:00.000Z",
       "location": "Moremi Courtyard & Yaba Community Schools",
@@ -97,14 +114,15 @@
         "Community Development",
         "Leadership"
       ],
-      "status": "published",
+      "status": "expired",
       "is_sample": true,
       "featured": false,
+      "contributor_id": null,
       "rejection_reason": null,
       "verified_at": null,
       "published_at": "2026-11-26T20:25:45.016Z",
       "created_at": "2026-11-25T20:25:45.016Z",
-      "updated_at": "2026-11-26T20:25:45.016Z"
+      "updated_at": "2026-12-02T05:40:56.489Z"
     },
     {
       "id": "sample-stem-research-scholarship",
@@ -112,17 +130,22 @@
       "title": "Undergraduate Research & Academic Support Grant (Sample Listing)",
       "summary": "Sample demonstration entry: Illustrative tuition and research stipend application for students conducting applied science, policy, or design projects.",
       "description": "SAMPLE / DEMO DATA — Illustrative scholarship and grant listing demonstrating eligibility notes, required academic documents, and deadline tracking.\n\nNever treat sample scholarship deadlines as active real-world grants; submit genuine institutional scholarship URLs via /submit for moderator verification.\n\nIllustrative Application Checklist:\n• 500-word research proposal or academic statement\n• Unofficial faculty transcript and one academic reference contact.",
-      "category": "Scholarships",
+      "category": "Scholarships & Grants",
       "organiser": "Academic Excellence Endowment (Sample)",
+      "institution": "Multi-institution / Open",
       "banner_url": "/src/assets/images/hero_scholarship_study_1795779550715.jpg",
       "source_url": "https://unilag.edu.ng",
       "registration_url": "https://unilag.edu.ng",
       "eligibility": "200L – 400L Full-Time Undergraduates (CGPA >= 3.5/5.0)",
+      "qualifications": [],
       "required_skills": [
         "Academic Writing",
         "Project Proposal",
         "Faculty Reference"
       ],
+      "benefits": [],
+      "application_instructions": "",
+      "opening_at": null,
       "start_at": null,
       "deadline_at": "2026-12-18T22:00:00.000Z",
       "location": "Nigeria (Online Portal)",
@@ -136,6 +159,7 @@
       "status": "published",
       "is_sample": true,
       "featured": true,
+      "contributor_id": null,
       "rejection_reason": null,
       "verified_at": null,
       "published_at": "2026-11-24T20:25:45.016Z",
@@ -150,14 +174,19 @@
       "description": "SAMPLE / DEMO DATA — Illustrative campus workshop demonstrating workshop-category discovery, physical/hybrid participation modes, and registration links.\n\nIllustrative Workshop Flow:\n• 90-minute field interview exercise with peers\n• Group synthesis and low-fidelity prototyping session.",
       "category": "Workshops",
       "organiser": "Faculty Design Collective (Sample)",
+      "institution": "Multi-institution / Open",
       "banner_url": "/src/assets/images/welcome_students_workshop_1795779547728.jpg",
       "source_url": "https://unilag.edu.ng",
       "registration_url": "https://unilag.edu.ng",
       "eligibility": "Beginners & intermediate student designers",
+      "qualifications": [],
       "required_skills": [
         "Notebook or laptop",
         "No prior design tool required"
       ],
+      "benefits": [],
+      "application_instructions": "",
+      "opening_at": null,
       "start_at": "2026-12-02T10:00:00.000Z",
       "deadline_at": "2026-12-01T19:00:00.000Z",
       "location": "CITS Seminar Room 2, UNILAG",
@@ -168,14 +197,15 @@
         "Technology",
         "Creative Arts"
       ],
-      "status": "published",
+      "status": "expired",
       "is_sample": true,
       "featured": false,
+      "contributor_id": null,
       "rejection_reason": null,
       "verified_at": null,
       "published_at": "2026-11-26T20:25:45.016Z",
       "created_at": "2026-11-26T20:25:45.016Z",
-      "updated_at": "2026-11-26T20:25:45.016Z"
+      "updated_at": "2026-12-02T05:40:56.489Z"
     },
     {
       "id": "sample-civic-case-competition",
@@ -183,17 +213,22 @@
       "title": "Lagos Urban Mobility Student Case Challenge (Sample Listing)",
       "summary": "Sample demonstration entry: Multidisciplinary student team competition proposing practical campus and transit improvements.",
       "description": "SAMPLE / DEMO DATA — Illustrative student competition listing showcasing team eligibility, submission timelines, and competition category filtering.\n\nIllustrative Format:\n• Teams of 2–4 undergraduates across Engineering, Business, or Social Sciences\n• Submit a 5-page brief before the closing deadline.",
-      "category": "Competitions",
+      "category": "Competitions & Challenges",
       "organiser": "Student Entrepreneurship & Policy Lab (Sample)",
+      "institution": "Multi-institution / Open",
       "banner_url": "/src/assets/images/hero_career_internship_1795779548836.jpg",
       "source_url": "https://unilag.edu.ng",
       "registration_url": "https://unilag.edu.ng",
       "eligibility": "Teams of 2–4 current university students",
+      "qualifications": [],
       "required_skills": [
         "Problem Analysis",
         "Slide Storytelling",
         "Team Collaboration"
       ],
+      "benefits": [],
+      "application_instructions": "",
+      "opening_at": null,
       "start_at": "2026-12-15T09:00:00.000Z",
       "deadline_at": "2026-12-11T22:00:00.000Z",
       "location": "Lagos & Virtual Pitch",
@@ -207,6 +242,7 @@
       "status": "published",
       "is_sample": true,
       "featured": false,
+      "contributor_id": null,
       "rejection_reason": null,
       "verified_at": null,
       "published_at": "2026-11-25T20:25:45.016Z",
@@ -219,15 +255,20 @@
       "title": "Annual University Career Fair 2025 (Sample Expired Record)",
       "summary": "Sample expired demonstration entry showing how closed or past-deadline opportunities are clearly marked and filtered out of open feeds.",
       "description": "SAMPLE / DEMO DATA — This record intentionally carries a past 2025 date to verify that Beyond the Classroom never presents expired events as currently open.",
-      "category": "Events",
+      "category": "Conferences & Events",
       "organiser": "UNILAG Career Centre (Sample)",
+      "institution": "Multi-institution / Open",
       "banner_url": "/src/assets/images/hero_tech_summit_1795779547798.jpg",
       "source_url": "https://unilag.edu.ng",
       "registration_url": "https://unilag.edu.ng",
       "eligibility": "All UNILAG students",
+      "qualifications": [],
       "required_skills": [
         "Updated CV"
       ],
+      "benefits": [],
+      "application_instructions": "",
+      "opening_at": null,
       "start_at": "2025-11-30T09:00:00.000Z",
       "deadline_at": "2025-11-28T17:00:00.000Z",
       "location": "Multipurpose Hall, UNILAG",
@@ -240,11 +281,392 @@
       "status": "expired",
       "is_sample": true,
       "featured": false,
+      "contributor_id": null,
       "rejection_reason": null,
       "verified_at": null,
       "published_at": "2025-11-01T10:00:00.000Z",
       "created_at": "2025-11-01T10:00:00.000Z",
       "updated_at": "2025-12-01T10:00:00.000Z"
+    },
+    {
+      "id": "sample-interuniversity-tech-summit",
+      "slug": "inter-university-innovation-careers-summit-sample",
+      "title": "Inter-University Innovation & Careers Summit (Sample Listing)",
+      "summary": "Sample demonstration entry: A multi-campus student technology and careers symposium featuring product demos, alumni panels, and CV clinics.",
+      "description": "SAMPLE / DEMO DATA — This listing demonstrates how multi-institution conferences and events appear in Beyond the Classroom.\n\nWhen live announcements are submitted by registered contributors and approved by moderators, verified listings carry a Source Verified stamp.\n\nIllustrative Agenda:\n• Morning keynote on transitioning from undergraduate coursework to applied industry projects\n• Afternoon breakout clinics covering engineering, design, and research tracks\n• Student project showcase tables open to visiting undergraduates.",
+      "category": "Conferences & Events",
+      "organiser": "Inter-Campus Tech Collective (Sample)",
+      "institution": "University of Lagos & Partner Universities",
+      "banner_url": "/src/assets/images/hero_tech_summit_1795779547798.jpg",
+      "source_url": "https://unilag.edu.ng",
+      "registration_url": "https://unilag.edu.ng",
+      "eligibility": "Open to undergraduates & recent graduates across Nigerian universities",
+      "qualifications": [
+        "Valid student ID card or recent graduation confirmation",
+        "Advance RSVP via the official registration portal"
+      ],
+      "required_skills": [
+        "Curiosity in product or research",
+        "Optional project link for demo tables"
+      ],
+      "benefits": [
+        "Live CV feedback from visiting practitioners",
+        "Certificate of attendance and networking directory",
+        "Complimentary summit workbook and snacks"
+      ],
+      "application_instructions": "Complete the online RSVP form, choose your afternoon breakout track, and present your student pass at the auditorium desk.",
+      "opening_at": "2026-11-22T05:40:49.892Z",
+      "start_at": "2026-12-11T09:00:00.000Z",
+      "deadline_at": "2026-12-08T22:00:00.000Z",
+      "location": "J.F. Ade Ajayi Auditorium, Akoka, Lagos",
+      "mode": "Physical",
+      "fee": "Free (Registration required)",
+      "interest_tags": [
+        "Technology",
+        "Design",
+        "Entrepreneurship"
+      ],
+      "status": "published",
+      "is_sample": true,
+      "featured": true,
+      "contributor_id": null,
+      "rejection_reason": null,
+      "verified_at": null,
+      "published_at": "2026-11-30T05:40:49.892Z",
+      "created_at": "2026-11-29T05:40:49.892Z",
+      "updated_at": "2026-11-30T05:40:49.892Z"
+    },
+    {
+      "id": "sample-product-brand-intern",
+      "slug": "product-brand-internship-sample",
+      "title": "Undergraduate Internship — Product & Brand Strategy (Sample Listing)",
+      "summary": "Sample demonstration entry: An illustrative 16-week structured internship track for 300L–final-year students across Nigerian campuses.",
+      "description": "SAMPLE / DEMO DATA — This internship record illustrates eligibility clarity, required skills, benefits, and structured timeline tracking.\n\nIt does not represent an active vacancy with any named company. Real internships submitted by verified contributors appear once reviewed.\n\nIllustrative Scope:\n• Assist product discovery interviews, user surveys, and campaign briefs\n• Pair with a dedicated mentor on weekly deliverables.",
+      "category": "Internships",
+      "organiser": "Horizon Digital Labs (Sample)",
+      "institution": "Multi-institution / Open",
+      "banner_url": "/src/assets/images/hero_career_internship_1795779548836.jpg",
+      "source_url": "https://unilag.edu.ng",
+      "registration_url": "https://unilag.edu.ng",
+      "eligibility": "300L – Final Year Undergraduates & SIWES candidates",
+      "qualifications": [
+        "Enrolled in an accredited undergraduate degree programme",
+        "Available at least 20 hours per week (hybrid or remote)"
+      ],
+      "required_skills": [
+        "Clear written communication",
+        "Spreadsheet & Deck fluency",
+        "Structured research"
+      ],
+      "benefits": [
+        "Monthly learning stipend (illustrative)",
+        "Structured mentorship and portfolio review",
+        "Potential full-time graduate conversion track"
+      ],
+      "application_instructions": "Prepare a 1-page PDF CV and a concise cover note highlighting one campus or class project you led.",
+      "opening_at": "2026-11-18T05:40:49.892Z",
+      "start_at": "2027-01-06T08:00:00.000Z",
+      "deadline_at": "2026-12-14T22:00:00.000Z",
+      "location": "Lagos & Remote (Hybrid)",
+      "mode": "Hybrid",
+      "fee": "Paid Stipend (Illustrative)",
+      "interest_tags": [
+        "Business",
+        "Creative Arts",
+        "Design"
+      ],
+      "status": "published",
+      "is_sample": true,
+      "featured": true,
+      "contributor_id": null,
+      "rejection_reason": null,
+      "verified_at": null,
+      "published_at": "2026-11-28T05:40:49.892Z",
+      "created_at": "2026-11-27T05:40:49.892Z",
+      "updated_at": "2026-11-28T05:40:49.892Z"
+    },
+    {
+      "id": "sample-west-africa-hackathon",
+      "slug": "west-africa-student-civic-hackathon-sample",
+      "title": "West Africa Student CivicTech Hackathon (Sample Listing)",
+      "summary": "Sample demonstration entry: 48-hour inter-university build sprint solving campus transit, health access, and learning accessibility challenges.",
+      "description": "SAMPLE / DEMO DATA — Illustrative hackathon listing designed to showcase team participation, online/hybrid tracks, and event calendar integration.\n\nIllustrative Format:\n• Teams of 2–4 students across engineering, product design, and policy\n• Live mentor office hours throughout the weekend sprint.",
+      "category": "Hackathons",
+      "organiser": "Civic Innovation Student Alliance (Sample)",
+      "institution": "UNILAG, Covenant & UI Hubs",
+      "banner_url": "/src/assets/images/hero_tech_summit_1795779547798.jpg",
+      "source_url": "https://unilag.edu.ng",
+      "registration_url": "https://unilag.edu.ng",
+      "eligibility": "Teams of 2–4 university or polytechnic students",
+      "qualifications": [
+        "All team members currently enrolled in tertiary institutions",
+        "At least one developer, designer, or researcher per team"
+      ],
+      "required_skills": [
+        "Rapid Prototyping",
+        "Problem Framing",
+        "3-minute Pitching"
+      ],
+      "benefits": [
+        "Seed prototyping prizes & cloud credits (illustrative)",
+        "Fast-track interviews with partner tech hubs",
+        "Weekend workspace & mentorship access"
+      ],
+      "application_instructions": "Register your team lead first, select your problem track, and submit a 200-word concept summary.",
+      "opening_at": "2026-11-25T05:40:49.892Z",
+      "start_at": "2026-12-17T08:00:00.000Z",
+      "deadline_at": "2026-12-13T22:00:00.000Z",
+      "location": "Lagos Hub & Virtual Discord",
+      "mode": "Hybrid",
+      "fee": "Free",
+      "interest_tags": [
+        "Technology",
+        "Design",
+        "Engineering"
+      ],
+      "status": "published",
+      "is_sample": true,
+      "featured": true,
+      "contributor_id": null,
+      "rejection_reason": null,
+      "verified_at": null,
+      "published_at": "2026-12-01T05:40:49.892Z",
+      "created_at": "2026-11-30T05:40:49.892Z",
+      "updated_at": "2026-12-01T05:40:49.892Z"
+    },
+    {
+      "id": "sample-clean-energy-case-challenge",
+      "slug": "clean-energy-student-case-challenge-sample",
+      "title": "National Clean Energy Student Case Challenge (Sample Listing)",
+      "summary": "Sample demonstration entry: Multidisciplinary student challenge proposing practical campus microgrid and sustainability pilots.",
+      "description": "SAMPLE / DEMO DATA — Illustrative national case competition listing showcasing multi-university participation and structured submission guidelines.\n\nIllustrative Deliverables:\n• 5-page executive brief analysing technical feasibility and student adoption\n• 5-minute virtual pitch for shortlisted finalists.",
+      "category": "Competitions & Challenges",
+      "organiser": "Student Sustainability Network (Sample)",
+      "institution": "University of Ibadan & Partner Campuses",
+      "banner_url": "/src/assets/images/hero_career_internship_1795779548836.jpg",
+      "source_url": "https://unilag.edu.ng",
+      "registration_url": "https://unilag.edu.ng",
+      "eligibility": "Teams of 2–4 undergraduates from any Nigerian university",
+      "qualifications": [
+        "Cross-disciplinary teams encouraged (STEM + Business/Arts)"
+      ],
+      "required_skills": [
+        "Data Analysis",
+        "Slide Storytelling",
+        "Feasibility Costing"
+      ],
+      "benefits": [
+        "Pilot implementation micro-grant for winning campus team",
+        "Mentorship from energy sector analysts"
+      ],
+      "application_instructions": "Submit team member details and upload your 5-page PDF concept brief before the closing window.",
+      "opening_at": "2026-11-20T05:40:49.892Z",
+      "start_at": "2026-12-24T09:00:00.000Z",
+      "deadline_at": "2026-12-16T22:00:00.000Z",
+      "location": "Ibadan & Virtual Pitch Finals",
+      "mode": "Hybrid",
+      "fee": "Free",
+      "interest_tags": [
+        "Entrepreneurship",
+        "Engineering",
+        "Policy & Governance"
+      ],
+      "status": "published",
+      "is_sample": true,
+      "featured": false,
+      "contributor_id": null,
+      "rejection_reason": null,
+      "verified_at": null,
+      "published_at": "2026-11-30T05:40:49.892Z",
+      "created_at": "2026-11-30T05:40:49.893Z",
+      "updated_at": "2026-11-30T05:40:49.893Z"
+    },
+    {
+      "id": "sample-policy-impact-fellowship",
+      "slug": "emerging-policy-social-impact-fellowship-sample",
+      "title": "Emerging Policy & Social Impact Fellowship (Sample Listing)",
+      "summary": "Sample demonstration entry: 12-week online fellowship equipping penultimate and final-year students with research and civic leadership tools.",
+      "description": "SAMPLE / DEMO DATA — Illustrative fellowship listing highlighting multi-week cohort learning, mentorship, and policy brief publication.\n\nIllustrative Cohort Structure:\n• Bi-weekly evening seminars with policy practitioners\n• Capstone brief published in the annual student compendium.",
+      "category": "Fellowships",
+      "organiser": "Future Leaders Civic Institute (Sample)",
+      "institution": "Multi-institution / Online Cohort",
+      "banner_url": "/src/assets/images/hero_scholarship_study_1795779550715.jpg",
+      "source_url": "https://unilag.edu.ng",
+      "registration_url": "https://unilag.edu.ng",
+      "eligibility": "Penultimate, Final-Year Students & Recent Graduates",
+      "qualifications": [
+        "Demonstrated interest in education, urban policy, or civic research"
+      ],
+      "required_skills": [
+        "Policy Writing",
+        "Critical Reading",
+        "Seminar Participation"
+      ],
+      "benefits": [
+        "1-on-1 mentorship with senior policy fellows",
+        "Published capstone brief & graduation badge"
+      ],
+      "application_instructions": "Complete two 250-word essay prompts and attach your academic CV.",
+      "opening_at": "2026-11-24T05:40:49.893Z",
+      "start_at": "2026-12-30T17:00:00.000Z",
+      "deadline_at": "2026-12-19T22:00:00.000Z",
+      "location": "Remote (Live Cohort)",
+      "mode": "Online",
+      "fee": "Free (Fully Funded Fellowship)",
+      "interest_tags": [
+        "Policy & Governance",
+        "Research",
+        "Leadership"
+      ],
+      "status": "published",
+      "is_sample": true,
+      "featured": false,
+      "contributor_id": null,
+      "rejection_reason": null,
+      "verified_at": null,
+      "published_at": "2026-11-29T05:40:49.893Z",
+      "created_at": "2026-11-29T05:40:49.893Z",
+      "updated_at": "2026-11-29T05:40:49.893Z"
+    },
+    {
+      "id": "sample-graduate-rotational-programme",
+      "slug": "early-career-rotational-analyst-programme-sample",
+      "title": "Early-Career Rotational Analyst Programme (Sample Listing)",
+      "summary": "Sample demonstration entry: 18-month graduate scheme rotating across strategy, data operations, and product delivery.",
+      "description": "SAMPLE / DEMO DATA — Illustrative graduate programme record showing eligibility dates, assessment steps, and skills preparation.",
+      "category": "Graduate Programmes",
+      "organiser": "Atlas Financial & Tech Group (Sample)",
+      "institution": "All Accredited Universities (Finalists & NYSC)",
+      "banner_url": "/src/assets/images/hero_career_internship_1795779548836.jpg",
+      "source_url": "https://unilag.edu.ng",
+      "registration_url": "https://unilag.edu.ng",
+      "eligibility": "Final-year students awaiting graduation & NYSC members",
+      "qualifications": [
+        "Expected or completed minimum 2:1 degree in any discipline"
+      ],
+      "required_skills": [
+        "Analytical Reasoning",
+        "SQL or Excel Foundations",
+        "Stakeholder Communication"
+      ],
+      "benefits": [
+        "Competitive graduate salary & healthcare",
+        "Three 6-month structured rotations"
+      ],
+      "application_instructions": "Submit CV via the official portal; shortlisted applicants receive an online numerical reasoning link.",
+      "opening_at": "2026-11-26T05:40:49.893Z",
+      "start_at": "2027-01-31T08:00:00.000Z",
+      "deadline_at": "2026-12-27T22:00:00.000Z",
+      "location": "Victoria Island, Lagos (Hybrid)",
+      "mode": "Hybrid",
+      "fee": "Paid Graduate Role",
+      "interest_tags": [
+        "Business",
+        "Technology",
+        "Leadership"
+      ],
+      "status": "published",
+      "is_sample": true,
+      "featured": false,
+      "contributor_id": null,
+      "rejection_reason": null,
+      "verified_at": null,
+      "published_at": "2026-11-30T05:40:49.893Z",
+      "created_at": "2026-11-30T05:40:49.893Z",
+      "updated_at": "2026-11-30T05:40:49.893Z"
+    },
+    {
+      "id": "sample-campus-leadership-cohort",
+      "slug": "student-leadership-peer-mentorship-cohort-sample",
+      "title": "Campus Ambassadors & Peer Mentorship Cohort (Sample Listing)",
+      "summary": "Sample demonstration entry: Student leadership programme building campus opportunity hubs and hosting first-year orientation clinics.",
+      "description": "SAMPLE / DEMO DATA — Illustrative student leadership programme open to student representatives across universities.",
+      "category": "Student Leadership",
+      "organiser": "National Student Development Network (Sample)",
+      "institution": "Obafemi Awolowo University & Partner Chapters",
+      "banner_url": "/src/assets/images/welcome_students_workshop_1795779547728.jpg",
+      "source_url": "https://unilag.edu.ng",
+      "registration_url": "https://unilag.edu.ng",
+      "eligibility": "200L – 400L active student community builders",
+      "qualifications": [
+        "Prior involvement in a student club, hall, or faculty society"
+      ],
+      "required_skills": [
+        "Event Coordination",
+        "Public Speaking",
+        "Community Outreach"
+      ],
+      "benefits": [
+        "Monthly campus workshop micro-budget",
+        "Leadership summit travel stipend"
+      ],
+      "application_instructions": "Record a 90-second intro video or write a brief outline of one student initiative you want to host.",
+      "opening_at": "2026-11-28T05:40:49.893Z",
+      "start_at": "2026-12-21T09:00:00.000Z",
+      "deadline_at": "2026-12-11T22:00:00.000Z",
+      "location": "Ile-Ife & Partner Campuses",
+      "mode": "Hybrid",
+      "fee": "Free",
+      "interest_tags": [
+        "Leadership",
+        "Community Development"
+      ],
+      "status": "published",
+      "is_sample": true,
+      "featured": false,
+      "contributor_id": null,
+      "rejection_reason": null,
+      "verified_at": null,
+      "published_at": "2026-12-01T05:40:49.893Z",
+      "created_at": "2026-12-01T05:40:49.893Z",
+      "updated_at": "2026-12-01T05:40:49.893Z"
+    },
+    {
+      "id": "sample-venture-builder-entrepreneurship",
+      "slug": "student-venture-builder-incubator-sample",
+      "title": "Student Venture Builder & Seed Pitch Track (Sample Listing)",
+      "summary": "Sample demonstration entry: 8-week virtual venture studio helping student founders validate problems and launch prototypes.",
+      "description": "SAMPLE / DEMO DATA — Illustrative entrepreneurship programme connecting student founders across multiple universities with operator mentors.",
+      "category": "Entrepreneurship",
+      "organiser": "Campus Founders Studio (Sample)",
+      "institution": "University of Nigeria & Partner Incubators",
+      "banner_url": "/src/assets/images/hero_tech_summit_1795779547798.jpg",
+      "source_url": "https://unilag.edu.ng",
+      "registration_url": "https://unilag.edu.ng",
+      "eligibility": "Student solo founders or co-founder pairs",
+      "qualifications": [
+        "Early concept or working MVP built during university"
+      ],
+      "required_skills": [
+        "Customer Discovery",
+        "Financial Basics",
+        "Pitch Clarity"
+      ],
+      "benefits": [
+        "Weekly mentor office hours",
+        "Demo day showcase in front of angel networks"
+      ],
+      "application_instructions": "Submit a 5-slide problem-solution deck or a short product walkthrough link.",
+      "opening_at": "2026-11-23T05:40:49.893Z",
+      "start_at": "2026-12-26T16:00:00.000Z",
+      "deadline_at": "2026-12-15T22:00:00.000Z",
+      "location": "Nsukka & Virtual Studio",
+      "mode": "Online",
+      "fee": "Free (Equity-free)",
+      "interest_tags": [
+        "Entrepreneurship",
+        "Business",
+        "Technology"
+      ],
+      "status": "published",
+      "is_sample": true,
+      "featured": false,
+      "contributor_id": null,
+      "rejection_reason": null,
+      "verified_at": null,
+      "published_at": "2026-11-30T05:40:49.893Z",
+      "created_at": "2026-11-30T05:40:49.893Z",
+      "updated_at": "2026-11-30T05:40:49.893Z"
     }
   ],
   "submissions": [],
@@ -267,6 +689,124 @@
       "cadence": "Future 7:00 AM WAT check (Roadmap)",
       "active": false,
       "roadmap_only": true
+    }
+  ],
+  "categories": [
+    {
+      "id": "cat-internships",
+      "name": "Internships",
+      "description": "Structured industry placements, industrial training (SIWES), and summer roles.",
+      "active": true,
+      "sort_order": 1
+    },
+    {
+      "id": "cat-scholarships-grants",
+      "name": "Scholarships & Grants",
+      "description": "Tuition funding, research grants, bursaries, and academic endowments.",
+      "active": true,
+      "sort_order": 2
+    },
+    {
+      "id": "cat-volunteering",
+      "name": "Volunteering",
+      "description": "Community service, civic impact drives, and non-profit campus initiatives.",
+      "active": true,
+      "sort_order": 3
+    },
+    {
+      "id": "cat-conferences-events",
+      "name": "Conferences & Events",
+      "description": "Symposiums, career fairs, tech summits, and inter-university forums.",
+      "active": true,
+      "sort_order": 4
+    },
+    {
+      "id": "cat-hackathons",
+      "name": "Hackathons",
+      "description": "Timed product sprints, engineering buildathons, and innovation jams.",
+      "active": true,
+      "sort_order": 5
+    },
+    {
+      "id": "cat-competitions-challenges",
+      "name": "Competitions & Challenges",
+      "description": "Case competitions, essay prizes, design challenges, and pitch contests.",
+      "active": true,
+      "sort_order": 6
+    },
+    {
+      "id": "cat-fellowships",
+      "name": "Fellowships",
+      "description": "Multi-month leadership, policy, and research cohorts with mentorship.",
+      "active": true,
+      "sort_order": 7
+    },
+    {
+      "id": "cat-graduate-programmes",
+      "name": "Graduate Programmes",
+      "description": "Rotational analyst tracks and early-career graduate schemes.",
+      "active": true,
+      "sort_order": 8
+    },
+    {
+      "id": "cat-student-leadership",
+      "name": "Student Leadership",
+      "description": "Campus ambassador programmes, guild roles, and peer mentorship.",
+      "active": true,
+      "sort_order": 9
+    },
+    {
+      "id": "cat-training-programmes",
+      "name": "Training Programmes",
+      "description": "Cohort-based bootcamps, technical academies, and skill intensives.",
+      "active": true,
+      "sort_order": 10
+    },
+    {
+      "id": "cat-workshops",
+      "name": "Workshops",
+      "description": "Practical studio clinics, CV reviews, and single-day hands-on labs.",
+      "active": true,
+      "sort_order": 11
+    },
+    {
+      "id": "cat-career-development",
+      "name": "Career Development",
+      "description": "Mentorship circles, mock interviews, and portfolio critiques.",
+      "active": true,
+      "sort_order": 12
+    },
+    {
+      "id": "cat-entrepreneurship",
+      "name": "Entrepreneurship",
+      "description": "Student venture incubators, startup labs, and early-stage pitch funds.",
+      "active": true,
+      "sort_order": 13
+    },
+    {
+      "id": "cat-other",
+      "name": "Other",
+      "description": "Verified educational and professional opportunities beyond the classroom.",
+      "active": true,
+      "sort_order": 14
+    }
+  ],
+  "contributors": [],
+  "newsletter": [],
+  "announcements": [
+    {
+      "id": "ann-welcome-revamp",
+      "title": "Multi-university discovery & Preparation Companion",
+      "body": "Beyond the Classroom now organises opportunities across multiple institutions, with a monthly Events Calendar, Preparation Guides, and personal Deadline Tracker.",
+      "created_at": "2026-12-01T05:40:49.893Z",
+      "active": true
+    },
+    {
+      "id": "ann-contributor-review",
+      "title": "Moderated contributor publishing",
+      "body": "Student societies and verified contributors can sign in on Contribute to submit drafts for moderation review, ensuring every public listing has checked links and dates.",
+      "created_at": "2026-11-30T05:40:49.893Z",
+      "active": true
     }
   ],
   "admin_credential_hash": null

@@ -1,83 +1,130 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
+  Bell,
   Bookmark,
+  Building2,
+  Calendar,
   CalendarPlus,
   Check,
   CheckCircle2,
+  Clock,
   ExternalLink,
   Flag,
+  Gift,
+  GraduationCap,
+  MapPin,
   Share2,
+  ShieldCheck,
+  UserCheck,
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.tsx';
 import { ImageWithFallback } from '../components/ImageWithFallback.tsx';
+import { OpportunityAssistant } from '../components/OpportunityAssistant.tsx';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
 import { fetchOpportunityBySlug, submitIssueReport } from '../lib/api.ts';
-import { downloadOpportunityCalendar } from '../lib/calendar.ts';
-import { formatWatDate, formatWatDateTime } from '../lib/dates.ts';
-import type { Opportunity } from '../shared/types.ts';
+import {
+  downloadOpportunityIcs,
+  formatDeadlineSummary,
+  formatWatDate,
+  formatWatDateTime,
+} from '../lib/dates.ts';
+import {
+  TRACKER_STATUSES,
+  type Opportunity,
+  type TrackerStatus,
+} from '../shared/types.ts';
 
-const REPORT_REASONS = [
-  'Expired or closed early',
-  'Broken or incorrect link',
-  'Inaccurate date, fee, or eligibility',
-  'Duplicate listing',
-  'Suspicious or unverified source',
-];
-
-export const DetailPage: React.FC<{ unreadCount?: number }> = ({
-  unreadCount = 0,
-}) => {
+export const DetailPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
-  const navigate = useNavigate();
-  const { savedIds, toggleSavedId, getPrepState, toggleApplied, toggleSkillCheck, setPrepNote } =
-    useAppStorage();
+  const {
+    savedIds,
+    toggleSavedId,
+    getPrepState,
+    setTrackerStatus,
+    toggleReminder,
+    toggleSkillCheck,
+    setPrepNote,
+  } = useAppStorage();
 
   const [opportunity, setOpportunity] = useState<Opportunity | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [shareFeedback, setShareFeedback] = useState<string | null>(null);
+  const [shareNote, setShareNote] = useState<string | null>(null);
+  const [reminderNotice, setReminderNotice] = useState<string | null>(null);
 
   const [reportOpen, setReportOpen] = useState(false);
-  const [reportReason, setReportReason] = useState(REPORT_REASONS[0]);
+  const [reportReason, setReportReason] = useState('Broken or incorrect link');
   const [reportDetails, setReportDetails] = useState('');
-  const [reportSubmitting, setReportSubmitting] = useState(false);
-  const [reportStatus, setReportStatus] = useState<{
-    type: 'success' | 'error';
-    message: string;
-  } | null>(null);
+  const [reportSending, setReportSending] = useState(false);
+  const [reportSuccess, setReportSuccess] = useState<string | null>(null);
+  const [reportError, setReportError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!slug) return;
-    let cancelled = false;
-    const load = async () => {
-      setLoading(true);
-      setError(null);
-      try {
-        const data = await fetchOpportunityBySlug(slug);
-        if (!cancelled) setOpportunity(data);
-      } catch (err) {
-        if (!cancelled) {
+    let active = true;
+    setLoading(true);
+    setError(null);
+    fetchOpportunityBySlug(slug)
+      .then((opp) => {
+        if (active) setOpportunity(opp);
+      })
+      .catch((err) => {
+        if (active) {
           setError(
             err instanceof Error && err.message === 'NOT_FOUND'
-              ? 'This opportunity could not be found or is no longer public.'
-              : 'Unable to load opportunity details.'
+              ? 'This opportunity listing was not found or is no longer public.'
+              : 'Unable to load opportunity details right now.'
           );
         }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
-    void load();
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
     return () => {
-      cancelled = true;
+      active = false;
     };
   }, [slug]);
 
+  if (loading) {
+    return (
+      <AppShell pageTitle="Loading..." savedCount={savedIds.length}>
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+          <div className="h-64 rounded-3xl bg-[#FFFBF5]/60 dark:bg-[#11251E]/60 animate-pulse" />
+          <div className="h-48 rounded-2xl bg-[#FFFBF5]/60 dark:bg-[#11251E]/60 animate-pulse" />
+        </div>
+      </AppShell>
+    );
+  }
+
+  if (error || !opportunity) {
+    return (
+      <AppShell pageTitle="Not found" savedCount={savedIds.length}>
+        <div className="max-w-2xl mx-auto px-4 sm:px-6 py-16 text-center space-y-4">
+          <h1 className="font-display text-2xl font-bold text-[#242A26] dark:text-[#F4EFE7]">
+            Listing unavailable
+          </h1>
+          <p className="text-sm text-[#747C75] dark:text-[#A6B5AC]">{error}</p>
+          <Link
+            to="/opportunities"
+            className="min-h-[44px] px-5 rounded-xl bg-[#173D32] dark:bg-[#D8C39E] text-[#F7EFE6] dark:text-[#102C25] text-sm font-semibold inline-flex items-center gap-2"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back to Explore</span>
+          </Link>
+        </div>
+      </AppShell>
+    );
+  }
+
+  const isSaved = savedIds.includes(opportunity.id);
+  const prep = getPrepState(opportunity.id);
+  const isClosed =
+    opportunity.status === 'expired' || opportunity.status === 'cancelled';
+
   const handleShare = async () => {
-    if (!opportunity) return;
     const url = window.location.href;
     if (navigator.share) {
       try {
@@ -88,523 +135,505 @@ export const DetailPage: React.FC<{ unreadCount?: number }> = ({
         });
         return;
       } catch {
-        // Fallback to clipboard
+        // Fallback to clipboard copy
       }
     }
     try {
       await navigator.clipboard.writeText(url);
-      setShareFeedback('Link copied');
-      window.setTimeout(() => setShareFeedback(null), 2400);
+      setShareNote('Link copied');
+      window.setTimeout(() => setShareNote(null), 2200);
     } catch {
-      setShareFeedback('Copy failed');
+      setShareNote('Copy link from your address bar');
     }
+  };
+
+  const handleReminder = () => {
+    toggleReminder(opportunity.id);
+    const exported = downloadOpportunityIcs(opportunity);
+    setReminderNotice(
+      exported
+        ? 'Reminder saved & .ics calendar file downloaded.'
+        : 'Reminder saved in your local tracker.'
+    );
+    window.setTimeout(() => setReminderNotice(null), 3500);
   };
 
   const handleReportSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!opportunity) return;
-    setReportSubmitting(true);
-    setReportStatus(null);
+    setReportSending(true);
+    setReportError(null);
+    setReportSuccess(null);
     try {
       const res = await submitIssueReport({
         opportunity_id: opportunity.id,
         reason: reportReason,
         details: reportDetails,
       });
-      setReportStatus({ type: 'success', message: res.message });
+      setReportSuccess(res.message);
       setReportDetails('');
     } catch (err) {
-      setReportStatus({
-        type: 'error',
-        message: err instanceof Error ? err.message : 'Unable to send report.',
-      });
+      setReportError(
+        err instanceof Error ? err.message : 'Unable to send report right now.'
+      );
     } finally {
-      setReportSubmitting(false);
+      setReportSending(false);
     }
   };
 
-  const isSaved = opportunity ? savedIds.includes(opportunity.id) : false;
-  const isExpired = opportunity?.status === 'expired';
-  const isCancelled = opportunity?.status === 'cancelled';
-  const isClosed = isExpired || isCancelled;
-
-  const primaryCtaLabel =
-    opportunity?.category === 'Events' || opportunity?.category === 'Workshops'
-      ? 'Register on Official Site'
-      : 'Apply on Official Site';
-
   return (
-    <AppShell
-      pageTitle="Opportunity Detail"
-      savedCount={savedIds.length}
-      unreadCount={unreadCount}
-      hideBottomNav
-    >
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-5 sm:pt-8 pb-24">
-        {/* Top Utility Row */}
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-          <button
-            type="button"
-            onClick={() => navigate(-1)}
-            className="min-h-[44px] inline-flex items-center gap-2 text-sm font-medium text-[#17251D] dark:text-[#F4F1E6] hover:text-[#0F2F22] dark:hover:text-[#D4A94E] pr-2"
+    <AppShell pageTitle={opportunity.category} savedCount={savedIds.length}>
+      <article className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 pb-24 md:pb-8">
+        {/* Back link & utility bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Link
+            to="/opportunities"
+            className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#173D32] dark:text-[#D8C39E] hover:underline min-h-[44px]"
           >
             <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-            <span>Back</span>
-          </button>
+            <span>Back to Explore</span>
+          </Link>
 
-          {opportunity && (
-            <div className="flex flex-wrap items-center gap-2">
-              {shareFeedback && (
-                <span className="text-xs font-medium text-[#2D8050] dark:text-[#6BCB95]" role="status">
-                  {shareFeedback}
-                </span>
-              )}
-              {!isClosed && (opportunity.start_at || opportunity.deadline_at) && (
-                <button
-                  type="button"
-                  onClick={() => downloadOpportunityCalendar(opportunity)}
-                  aria-label="Download calendar reminder (.ics)"
-                  title="Add to Calendar (.ics)"
-                  className="min-h-[44px] px-3 rounded-xl border border-[#E3E7DB] dark:border-[#233F32] bg-[#FFFCF7] dark:bg-[#11241B] text-xs font-medium text-[#17251D] dark:text-[#F4F1E6] hover:bg-[#E8EFE3] dark:hover:bg-[#162E23] transition-colors inline-flex items-center gap-1.5"
-                >
-                  <CalendarPlus className="w-4 h-4 text-[#0F2F22] dark:text-[#D4A94E]" aria-hidden="true" />
-                  <span className="hidden sm:inline">Add to Calendar</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => void handleShare()}
-                aria-label="Share opportunity link"
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-[#E3E7DB] dark:border-[#233F32] bg-[#FFFCF7] dark:bg-[#11241B] text-[#17251D] dark:text-[#F4F1E6] hover:bg-[#E8EFE3] dark:hover:bg-[#162E23] transition-colors"
-              >
-                <Share2 className="w-4 h-4" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={() => toggleSavedId(opportunity.id)}
-                aria-label={isSaved ? 'Remove from saved' : 'Save opportunity'}
-                aria-pressed={isSaved}
-                className={`min-h-[44px] px-3.5 rounded-xl border text-xs font-medium inline-flex items-center gap-2 transition-colors ${
-                  isSaved
-                    ? 'bg-[#E8EFE3] border-[#0F2F22] text-[#0F2F22] dark:bg-[#162E23] dark:border-[#D4A94E] dark:text-[#D4A94E]'
-                    : 'bg-[#FFFCF7] border-[#E3E7DB] text-[#17251D] hover:bg-[#E8EFE3] dark:bg-[#11241B] dark:border-[#233F32] dark:text-[#F4F1E6] dark:hover:bg-[#162E23]'
-                }`}
-              >
-                <Bookmark
-                  className="w-4 h-4"
-                  fill={isSaved ? 'currentColor' : 'none'}
-                  aria-hidden="true"
-                />
-                <span>{isSaved ? 'Saved' : 'Save'}</span>
-              </button>
-            </div>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => toggleSavedId(opportunity.id)}
+              aria-pressed={isSaved}
+              className={`min-h-[44px] px-4 rounded-xl border text-xs font-semibold inline-flex items-center gap-2 transition-colors ${
+                isSaved
+                  ? 'border-[#173D32] bg-[#173D32] text-[#F7EFE6] dark:border-[#D8C39E] dark:bg-[#D8C39E] dark:text-[#102C25]'
+                  : 'border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] text-[#242A26] dark:text-[#F4EFE7]'
+              }`}
+            >
+              <Bookmark
+                className="w-4 h-4"
+                fill={isSaved ? 'currentColor' : 'none'}
+                aria-hidden="true"
+              />
+              <span>{isSaved ? 'Saved' : 'Save'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleReminder}
+              className={`min-h-[44px] px-4 rounded-xl border text-xs font-semibold inline-flex items-center gap-2 transition-colors ${
+                prep.reminderSet
+                  ? 'border-[#256D4E] bg-[#DCE6DA]/70 text-[#173D32] dark:bg-[#173128] dark:text-[#D8C39E]'
+                  : 'border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] text-[#242A26] dark:text-[#F4EFE7]'
+              }`}
+            >
+              <CalendarPlus className="w-4 h-4" aria-hidden="true" />
+              <span>{prep.reminderSet ? 'Reminder Set' : 'Set Reminder'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleShare()}
+              className="min-h-[44px] px-4 rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] text-xs font-semibold text-[#242A26] dark:text-[#F4EFE7] inline-flex items-center gap-2"
+            >
+              <Share2 className="w-4 h-4" aria-hidden="true" />
+              <span>{shareNote || 'Share'}</span>
+            </button>
+          </div>
         </div>
 
-        {loading && (
-          <div className="space-y-6 animate-pulse" aria-busy="true">
-            <div className="aspect-[16/9] rounded-3xl bg-[#E8EFE3] dark:bg-[#162E23]" />
-            <div className="h-8 w-3/4 rounded bg-[#E8EFE3] dark:bg-[#162E23]" />
-            <div className="h-4 w-1/2 rounded bg-[#E8EFE3] dark:bg-[#162E23]" />
+        {reminderNotice && (
+          <div
+            role="status"
+            className="rounded-xl border border-[#256D4E]/30 bg-[#DCE6DA]/60 dark:bg-[#173128] px-4 py-3 text-xs font-medium text-[#173D32] dark:text-[#D8C39E] flex items-center gap-2"
+          >
+            <Bell className="w-4 h-4 shrink-0" />
+            <span>{reminderNotice}</span>
           </div>
         )}
 
-        {!loading && error && (
-          <div className="rounded-2xl border border-[#E3E7DB] dark:border-[#233F32] bg-[#FFFCF7] dark:bg-[#11241B] p-8 text-center">
-            <h1 className="font-display text-2xl font-semibold text-[#17251D] dark:text-[#F4F1E6]">
-              Opportunity unavailable
-            </h1>
-            <p className="mt-2 text-sm text-[#66746A] dark:text-[#A5B8AC]">{error}</p>
-            <Link
-              to="/opportunities"
-              className="mt-5 inline-flex min-h-[44px] items-center justify-center px-5 rounded-xl bg-[#0F2F22] dark:bg-[#D4A94E] text-sm font-medium text-[#F8F6ED] dark:text-[#0A1711]"
-            >
-              Browse open opportunities
-            </Link>
-          </div>
-        )}
+        {/* Hero Banner + Title Summary */}
+        <section className="rounded-3xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] overflow-hidden">
+          <ImageWithFallback
+            src={opportunity.banner_url}
+            alt={`${opportunity.title} — ${opportunity.organiser}`}
+            category={opportunity.category}
+            aspectClassName="aspect-[16/8] sm:aspect-[21/8]"
+            priority
+          />
 
-        {!loading && !error && opportunity && (
-          <article className="space-y-7">
-            {/* Hero Visual */}
-            <div className="rounded-3xl overflow-hidden border border-[#E3E7DB] dark:border-[#233F32]">
-              <ImageWithFallback
-                src={opportunity.banner_url}
-                alt={`${opportunity.title} — ${opportunity.organiser}`}
-                category={opportunity.category}
-                aspectClassName="aspect-[16/9]"
-                priority
-              />
+          <div className="p-6 sm:p-8 space-y-4">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[#747C75] dark:text-[#A6B5AC]">
+              <span className="font-semibold text-[#173D32] dark:text-[#D8C39E]">
+                {opportunity.category}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="font-medium">
+                {opportunity.is_sample
+                  ? 'Sample / Demo Data'
+                  : opportunity.verified_at
+                    ? `Source verified ${formatWatDate(opportunity.verified_at)}`
+                    : 'Community reviewed'}
+              </span>
+              {isClosed && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-semibold text-[#B44842] dark:text-[#E57D76]">
+                    {opportunity.status === 'cancelled' ? 'Cancelled' : 'Applications Closed'}
+                  </span>
+                </>
+              )}
             </div>
 
-            {/* Closed / Cancelled Warning */}
-            {isClosed && (
-              <div
-                role="alert"
-                className="rounded-2xl border border-[#B84C45]/40 dark:border-[#E57D76]/40 bg-[#FFFCF7] dark:bg-[#11241B] p-4 flex items-start gap-3 text-sm text-[#B84C45] dark:text-[#E57D76]"
-              >
-                <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
-                <div>
-                  <p className="font-semibold">
-                    {isCancelled
-                      ? 'This opportunity has been cancelled.'
-                      : 'This opportunity has closed or expired.'}
-                  </p>
-                  <p className="mt-0.5 text-xs text-[#66746A] dark:text-[#A5B8AC]">
-                    Applications or registrations are no longer active. Check the original announcement for archival updates.
-                  </p>
-                </div>
-              </div>
-            )}
+            <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-[#242A26] dark:text-[#F4EFE7] leading-tight">
+              {opportunity.title}
+            </h1>
 
-            {/* Header & Honest Verification Context */}
-            <header className="space-y-3">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-[#66746A] dark:text-[#A5B8AC]">
-                <span className="font-semibold text-[#0F2F22] dark:text-[#D4A94E]">
-                  {opportunity.category}
-                </span>
-                <span aria-hidden="true">·</span>
-                {opportunity.is_sample ? (
-                  <span className="font-medium text-[#B84C45] dark:text-[#E57D76]">
-                    Sample / Demo Data (Illustrative placeholder)
-                  </span>
-                ) : opportunity.verified_at ? (
-                  <span className="inline-flex items-center gap-1 font-medium text-[#2D8050] dark:text-[#6BCB95]">
-                    <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    Source checked {formatWatDate(opportunity.verified_at)}
-                  </span>
-                ) : (
-                  <span>Community Post</span>
-                )}
-              </div>
-
-              <h1 className="font-display text-2xl sm:text-4xl font-semibold tracking-tight leading-tight text-[#0F2F22] dark:text-[#F4F1E6]">
-                {opportunity.title}
-              </h1>
-              <p className="text-base font-medium text-[#5E8066] dark:text-[#8FB89A]">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-[#747C75] dark:text-[#A6B5AC]">
+              <span className="inline-flex items-center gap-1.5 font-medium text-[#173D32] dark:text-[#D8C39E]">
+                <Building2 className="w-4 h-4" aria-hidden="true" />
                 {opportunity.organiser}
-              </p>
-            </header>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <GraduationCap className="w-4 h-4" aria-hidden="true" />
+                {opportunity.institution}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <MapPin className="w-4 h-4" aria-hidden="true" />
+                {opportunity.mode} · {opportunity.location}
+              </span>
+            </div>
 
-            {/* Structured Fact Grid */}
-            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4 rounded-2xl border border-[#E3E7DB] dark:border-[#233F32] bg-[#FFFCF7] dark:bg-[#11241B] p-5 sm:p-6 text-sm">
-              <div>
-                <dt className="text-xs font-medium text-[#66746A] dark:text-[#A5B8AC]">
-                  Application Deadline (WAT)
-                </dt>
-                <dd className="mt-1 font-medium text-[#17251D] dark:text-[#F4F1E6] tabular-nums">
-                  {formatWatDateTime(opportunity.deadline_at)}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs font-medium text-[#66746A] dark:text-[#A5B8AC]">
-                  Event / Programme Date (WAT)
-                </dt>
-                <dd className="mt-1 font-medium text-[#17251D] dark:text-[#F4F1E6] tabular-nums">
-                  {formatWatDateTime(opportunity.start_at)}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs font-medium text-[#66746A] dark:text-[#A5B8AC]">
-                  Location &amp; Mode
-                </dt>
-                <dd className="mt-1 font-medium text-[#17251D] dark:text-[#F4F1E6]">
-                  {opportunity.mode} · {opportunity.location}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs font-medium text-[#66746A] dark:text-[#A5B8AC]">
-                  Cost / Fee
-                </dt>
-                <dd className="mt-1 font-medium text-[#17251D] dark:text-[#F4F1E6]">
-                  {opportunity.fee}
-                </dd>
-              </div>
-              <div className="sm:col-span-2 pt-2 border-t border-[#E3E7DB] dark:border-[#233F32]">
-                <dt className="text-xs font-medium text-[#66746A] dark:text-[#A5B8AC]">
-                  Eligibility
-                </dt>
-                <dd className="mt-1 text-[#17251D] dark:text-[#F4F1E6]">
-                  {opportunity.eligibility}
-                </dd>
-              </div>
-              {opportunity.required_skills.length > 0 && (
-                <div className="sm:col-span-2">
-                  <dt className="text-xs font-medium text-[#66746A] dark:text-[#A5B8AC]">
-                    What you may need
-                  </dt>
-                  <dd className="mt-1 text-[#17251D] dark:text-[#F4F1E6]">
-                    {opportunity.required_skills.join(' · ')}
-                  </dd>
-                </div>
-              )}
-            </dl>
+            <p className="text-sm sm:text-base text-[#242A26]/90 dark:text-[#F4EFE7]/90 leading-relaxed max-w-3xl">
+              {opportunity.summary}
+            </p>
+          </div>
+        </section>
 
-            {/* Main Description */}
-            <section aria-labelledby="about-opp-heading" className="space-y-3">
-              <h2
-                id="about-opp-heading"
-                className="font-display text-xl font-semibold text-[#17251D] dark:text-[#F4F1E6]"
-              >
+        {/* Main 2-column Detail Grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Left 8 cols: Full Details, Qualifications, Benefits, Instructions, AI Assistant */}
+          <div className="lg:col-span-8 space-y-6">
+            {/* Key Facts Grid */}
+            <section className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#747C75] dark:text-[#A6B5AC]">
+                  Opening Date
+                </p>
+                <p className="mt-1 text-sm font-medium text-[#242A26] dark:text-[#F4EFE7] font-mono tabular-nums">
+                  {opportunity.opening_at
+                    ? formatWatDate(opportunity.opening_at)
+                    : 'Not supplied by source'}
+                </p>
+              </div>
+
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#747C75] dark:text-[#A6B5AC]">
+                  Application Deadline
+                </p>
+                <p
+                  className={`mt-1 text-sm font-semibold font-mono tabular-nums ${
+                    isClosed
+                      ? 'text-[#B44842] dark:text-[#E57D76]'
+                      : 'text-[#173D32] dark:text-[#D8C39E]'
+                  }`}
+                >
+                  {opportunity.deadline_at
+                    ? formatWatDateTime(opportunity.deadline_at)
+                    : 'Open / Rolling'}
+                </p>
+              </div>
+
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#747C75] dark:text-[#A6B5AC]">
+                  Programme / Event Start
+                </p>
+                <p className="mt-1 text-sm font-medium text-[#242A26] dark:text-[#F4EFE7] font-mono tabular-nums">
+                  {opportunity.start_at
+                    ? formatWatDateTime(opportunity.start_at)
+                    : 'Not supplied by source'}
+                </p>
+              </div>
+
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#747C75] dark:text-[#A6B5AC]">
+                  Cost / Compensation
+                </p>
+                <p className="mt-1 text-sm font-medium text-[#242A26] dark:text-[#F4EFE7]">
+                  {opportunity.fee || 'Not supplied by source'}
+                </p>
+              </div>
+            </section>
+
+            {/* About the Opportunity */}
+            <section className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 sm:p-6 space-y-3">
+              <h2 className="font-display text-lg font-semibold text-[#242A26] dark:text-[#F4EFE7]">
                 About this opportunity
               </h2>
-              <div className="space-y-3 text-sm sm:text-base text-[#17251D]/90 dark:text-[#F4F1E6]/90 leading-relaxed max-w-prose">
-                {opportunity.description.split('\n').map((para, idx) =>
-                  para.trim() ? <p key={idx}>{para}</p> : null
-                )}
+              <div className="text-sm sm:text-[15px] text-[#242A26]/90 dark:text-[#F4EFE7]/90 whitespace-pre-line leading-relaxed">
+                {opportunity.description}
               </div>
-              {opportunity.interest_tags.length > 0 && (
-                <p className="pt-2 text-xs text-[#66746A] dark:text-[#A5B8AC]">
-                  Topics: {opportunity.interest_tags.join(' · ')}
+            </section>
+
+            {/* Eligibility & Qualifications */}
+            <section className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 sm:p-6 space-y-4">
+              <div className="flex items-center gap-2">
+                <UserCheck className="w-5 h-5 text-[#173D32] dark:text-[#D8C39E]" />
+                <h2 className="font-display text-lg font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                  Eligibility &amp; required qualifications
+                </h2>
+              </div>
+              <p className="text-sm font-medium text-[#242A26] dark:text-[#F4EFE7]">
+                {opportunity.eligibility || 'Not supplied by source.'}
+              </p>
+
+              {opportunity.qualifications.length > 0 ? (
+                <ul className="space-y-2 text-sm text-[#747C75] dark:text-[#A6B5AC]">
+                  {opportunity.qualifications.map((item) => (
+                    <li key={item} className="flex items-start gap-2.5">
+                      <CheckCircle2
+                        className="w-4 h-4 text-[#256D4E] dark:text-[#7FD1A7] shrink-0 mt-0.5"
+                        aria-hidden="true"
+                      />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">
+                  Additional qualifications: Not supplied by source.
                 </p>
               )}
             </section>
 
-            {/* Personal Readiness & Applied Status (Local Browser Only) */}
-            {(() => {
-              const prep = getPrepState(opportunity.id);
-              return (
-                <section
-                  aria-labelledby="prep-checklist-heading"
-                  className="rounded-2xl border border-[#E3E7DB] dark:border-[#233F32] bg-[#FFFCF7] dark:bg-[#11241B] p-5 sm:p-6 space-y-4"
-                >
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div>
-                      <h2
-                        id="prep-checklist-heading"
-                        className="font-display text-lg font-semibold text-[#17251D] dark:text-[#F4F1E6]"
-                      >
-                        Personal Preparation &amp; Status
-                      </h2>
-                      <p className="text-xs text-[#66746A] dark:text-[#A5B8AC] mt-0.5">
-                        Saved locally in your browser. Saved is not applied until you register on the official site.
-                      </p>
-                    </div>
+            {/* Benefits & Application Requirements Checklist */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+              <section className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 sm:p-6 space-y-3">
+                <div className="flex items-center gap-2">
+                  <Gift className="w-4 h-4 text-[#173D32] dark:text-[#D8C39E]" />
+                  <h2 className="font-display text-base font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                    Benefits
+                  </h2>
+                </div>
+                {opportunity.benefits.length > 0 ? (
+                  <ul className="space-y-2 text-sm text-[#747C75] dark:text-[#A6B5AC]">
+                    {opportunity.benefits.map((b) => (
+                      <li key={b} className="flex items-start gap-2">
+                        <span className="text-[#173D32] dark:text-[#D8C39E] font-bold">·</span>
+                        <span>{b}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">
+                    Not supplied by source.
+                  </p>
+                )}
+              </section>
 
-                    <button
-                      type="button"
-                      aria-pressed={prep.applied}
-                      onClick={() => toggleApplied(opportunity.id)}
-                      className={`min-h-[44px] px-4 rounded-xl border text-xs font-medium inline-flex items-center gap-2 transition-colors self-start sm:self-auto ${
-                        prep.applied
-                          ? 'bg-[#E8EFE3] border-[#0F2F22] text-[#0F2F22] dark:bg-[#162E23] dark:border-[#D4A94E] dark:text-[#D4A94E]'
-                          : 'bg-[#F8F6ED] border-[#E3E7DB] text-[#17251D] hover:border-[#5E8066] dark:bg-[#0A1711] dark:border-[#233F32] dark:text-[#F4F1E6]'
-                      }`}
-                    >
-                      <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>
-                        {prep.applied ? 'Marked as Applied' : 'Mark as Applied'}
-                      </span>
-                    </button>
+              <section className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 sm:p-6 space-y-3">
+                <h2 className="font-display text-base font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                  Preparation checklist
+                </h2>
+                {opportunity.required_skills.length > 0 ? (
+                  <div className="space-y-2">
+                    {opportunity.required_skills.map((skill) => {
+                      const checked = prep.checkedSkills.includes(skill);
+                      return (
+                        <button
+                          key={skill}
+                          type="button"
+                          onClick={() => toggleSkillCheck(opportunity.id, skill)}
+                          aria-pressed={checked}
+                          className="w-full min-h-[40px] flex items-center gap-2.5 text-left text-sm text-[#242A26] dark:text-[#F4EFE7] py-1"
+                        >
+                          <span
+                            className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
+                              checked
+                                ? 'bg-[#173D32] border-[#173D32] text-[#F7EFE6] dark:bg-[#D8C39E] dark:border-[#D8C39E] dark:text-[#102C25]'
+                                : 'border-[#DFD7C8] dark:border-[#214036]'
+                            }`}
+                          >
+                            {checked && <Check className="w-3.5 h-3.5" />}
+                          </span>
+                          <span className={checked ? 'line-through opacity-70' : ''}>
+                            {skill}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
+                ) : (
+                  <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">
+                    No prerequisites listed by source.
+                  </p>
+                )}
+              </section>
+            </div>
 
-                  {opportunity.required_skills.length > 0 && (
-                    <div className="space-y-2 pt-2 border-t border-[#E3E7DB] dark:border-[#233F32]">
-                      <p className="text-xs font-medium text-[#66746A] dark:text-[#A5B8AC]">
-                        Readiness checklist
-                      </p>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {opportunity.required_skills.map((skill) => {
-                          const checked = prep.checkedSkills.includes(skill);
-                          return (
-                            <label
-                              key={skill}
-                              className={`min-h-[44px] px-3 py-2 rounded-xl border flex items-center gap-2.5 text-xs cursor-pointer transition-colors ${
-                                checked
-                                  ? 'bg-[#E8EFE3]/70 border-[#5E8066] text-[#0F2F22] dark:bg-[#162E23] dark:border-[#D4A94E]/60 dark:text-[#F4F1E6]'
-                                  : 'bg-[#F8F6ED] border-[#E3E7DB] text-[#17251D] dark:bg-[#0A1711] dark:border-[#233F32] dark:text-[#F4F1E6]'
-                              }`}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={() => toggleSkillCheck(opportunity.id, skill)}
-                                className="w-4 h-4 accent-[#0F2F22] dark:accent-[#D4A94E]"
-                              />
-                              <span className={checked ? 'line-through opacity-80' : ''}>
-                                {skill}
-                              </span>
-                            </label>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
+            {/* Application Instructions */}
+            <section className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 sm:p-6 space-y-2">
+              <h2 className="font-display text-base font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                Application instructions
+              </h2>
+              <p className="text-sm text-[#747C75] dark:text-[#A6B5AC] leading-relaxed">
+                {opportunity.application_instructions ||
+                  'Follow the official registration link below and verify all instructions directly on the organiser portal.'}
+              </p>
+            </section>
 
-                  <div>
-                    <label
-                      htmlFor="prep-personal-note"
-                      className="block text-xs font-medium text-[#66746A] dark:text-[#A5B8AC] mb-1.5"
-                    >
-                      Personal reminder note (optional)
-                    </label>
-                    <input
-                      id="prep-personal-note"
-                      type="text"
-                      maxLength={240}
-                      value={prep.note}
-                      onChange={(e) => setPrepNote(opportunity.id, e.target.value)}
-                      placeholder="e.g. Draft statement by Thursday, bring student ID..."
-                      className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#E3E7DB] dark:border-[#233F32] bg-[#F8F6ED] dark:bg-[#0A1711] text-xs sm:text-sm text-[#17251D] dark:text-[#F4F1E6] placeholder:text-[#66746A] dark:placeholder:text-[#A5B8AC]"
-                    />
-                  </div>
-                </section>
-              );
-            })()}
+            {/* AI Assistant Companion (Screen 6 Item 17) */}
+            <OpportunityAssistant
+              opportunityId={opportunity.id}
+              opportunityTitle={opportunity.title}
+            />
+          </div>
 
-            {/* Source Verification & Report Actions */}
-            <section className="rounded-2xl border border-[#E3E7DB] dark:border-[#233F32] bg-[#FFFCF7] dark:bg-[#11241B] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="space-y-1">
-                <p className="text-xs font-medium text-[#66746A] dark:text-[#A5B8AC]">
-                  Official Source Reference
-                </p>
-                <a
-                  href={opportunity.source_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-sm font-medium text-[#0F2F22] dark:text-[#D4A94E] hover:underline"
+          {/* Right 4 cols: Apply CTA, Tracker Status, Personal Notes, Official Source, Report */}
+          <aside className="lg:col-span-4 space-y-5 lg:sticky lg:top-20">
+            {/* Primary Apply Box */}
+            <section className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#173D32] dark:bg-[#173128] text-[#F7EFE6] p-5 sm:p-6 space-y-4">
+              <div className="flex items-center gap-2 text-xs font-mono text-[#D8C39E]">
+                <Clock className="w-4 h-4" aria-hidden="true" />
+                <span>
+                  {formatDeadlineSummary(opportunity.deadline_at, opportunity.status)}
+                </span>
+              </div>
+
+              <a
+                href={opportunity.registration_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full min-h-[48px] px-5 rounded-xl bg-[#E9DDCB] text-[#102C25] hover:bg-[#FFFBF5] text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                <span>{isClosed ? 'Visit Archived Link' : 'Apply / Official Portal'}</span>
+                <ExternalLink className="w-4 h-4" aria-hidden="true" />
+              </a>
+
+              <a
+                href={opportunity.source_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full min-h-[42px] px-4 rounded-xl border border-[#F7EFE6]/20 text-xs font-medium text-[#DCE6DA] hover:bg-[#102C25]/50 inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                <ShieldCheck className="w-4 h-4 text-[#D8C39E]" aria-hidden="true" />
+                <span>Inspect Official Source URL</span>
+              </a>
+            </section>
+
+            {/* Personal Application Tracker */}
+            <section className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="font-display text-sm font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                  Your Application Tracker
+                </h2>
+                <Link
+                  to="/tracker"
+                  className="text-xs font-semibold text-[#173D32] dark:text-[#D8C39E] hover:underline"
                 >
-                  <span>View original announcement</span>
-                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                </a>
+                  Open Tracker →
+                </Link>
+              </div>
+
+              <div>
+                <label htmlFor="detail-tracker-status" className="sr-only">
+                  Application status
+                </label>
+                <select
+                  id="detail-tracker-status"
+                  value={prep.trackerStatus}
+                  onChange={(e) =>
+                    setTrackerStatus(opportunity.id, e.target.value as TrackerStatus)
+                  }
+                  className="w-full min-h-[44px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3 text-sm font-medium text-[#242A26] dark:text-[#F4EFE7]"
+                >
+                  {TRACKER_STATUSES.map((st) => (
+                    <option key={st} value={st}>
+                      Status: {st}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="detail-prep-note"
+                  className="block text-xs font-medium text-[#747C75] dark:text-[#A6B5AC] mb-1"
+                >
+                  Personal prep notes (stored on this device)
+                </label>
+                <textarea
+                  id="detail-prep-note"
+                  rows={3}
+                  value={prep.note}
+                  onChange={(e) => setPrepNote(opportunity.id, e.target.value)}
+                  placeholder="Referee contact, essay draft notes, documents needed..."
+                  className="w-full rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] p-3 text-xs sm:text-sm text-[#242A26] dark:text-[#F4EFE7] placeholder:text-[#747C75]"
+                />
+              </div>
+            </section>
+
+            {/* Source Attribution & Report Incorrect Info */}
+            <section className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-3">
+              <div className="flex items-start gap-2.5 text-xs text-[#747C75] dark:text-[#A6B5AC]">
+                <Calendar className="w-4 h-4 shrink-0 mt-0.5 text-[#173D32] dark:text-[#D8C39E]" />
+                <span>
+                  {opportunity.is_sample
+                    ? 'Illustrative demo record showing structure and timeline tracking.'
+                    : 'Submitted via contributor moderation. Please verify dates on the official link.'}
+                </span>
               </div>
 
               <button
                 type="button"
                 onClick={() => setReportOpen((v) => !v)}
-                className="min-h-[44px] px-3.5 rounded-xl border border-[#E3E7DB] dark:border-[#233F32] text-xs font-medium text-[#66746A] dark:text-[#A5B8AC] hover:text-[#17251D] dark:hover:text-[#F4F1E6] hover:bg-[#F8F6ED] dark:hover:bg-[#162E23] inline-flex items-center gap-2 self-start sm:self-auto"
+                className="w-full min-h-[42px] px-3 rounded-xl border border-[#DFD7C8] dark:border-[#214036] text-xs font-medium text-[#747C75] dark:text-[#A6B5AC] hover:text-[#B44842] dark:hover:text-[#E57D76] inline-flex items-center justify-center gap-2 transition-colors"
               >
                 <Flag className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Report incorrect information</span>
+                <span>Report outdated or incorrect info</span>
               </button>
-            </section>
 
-            {/* Inline Report Form */}
-            {reportOpen && (
-              <form
-                onSubmit={handleReportSubmit}
-                className="rounded-2xl border border-[#E3E7DB] dark:border-[#233F32] bg-[#FFFCF7] dark:bg-[#11241B] p-5 space-y-4"
-              >
-                <h3 className="font-display text-base font-semibold text-[#17251D] dark:text-[#F4F1E6]">
-                  Flag a correction or broken link
-                </h3>
-                <div>
-                  <label
-                    htmlFor="report-reason"
-                    className="block text-xs font-medium text-[#66746A] dark:text-[#A5B8AC] mb-1.5"
-                  >
-                    Reason
-                  </label>
+              {reportOpen && (
+                <form onSubmit={handleReportSubmit} className="space-y-3 pt-2 border-t border-[#DFD7C8] dark:border-[#214036]">
                   <select
-                    id="report-reason"
                     value={reportReason}
                     onChange={(e) => setReportReason(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded-xl border border-[#E3E7DB] dark:border-[#233F32] bg-[#F8F6ED] dark:bg-[#0A1711] text-sm text-[#17251D] dark:text-[#F4F1E6]"
+                    className="w-full min-h-[40px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3 text-xs text-[#242A26] dark:text-[#F4EFE7]"
                   >
-                    {REPORT_REASONS.map((r) => (
-                      <option key={r} value={r}>
-                        {r}
-                      </option>
-                    ))}
+                    <option value="Expired or closed early">Expired or closed early</option>
+                    <option value="Broken or incorrect link">Broken or incorrect link</option>
+                    <option value="Inaccurate date, fee, or eligibility">
+                      Inaccurate date, fee, or eligibility
+                    </option>
+                    <option value="Duplicate listing">Duplicate listing</option>
+                    <option value="Suspicious or unverified source">
+                      Suspicious or unverified source
+                    </option>
                   </select>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="report-details"
-                    className="block text-xs font-medium text-[#66746A] dark:text-[#A5B8AC] mb-1.5"
-                  >
-                    Details
-                  </label>
                   <textarea
-                    id="report-details"
+                    rows={2}
                     required
-                    minLength={5}
-                    rows={3}
                     value={reportDetails}
                     onChange={(e) => setReportDetails(e.target.value)}
-                    placeholder="Share what changed or the corrected link/date..."
-                    className="w-full p-3 rounded-xl border border-[#E3E7DB] dark:border-[#233F32] bg-[#F8F6ED] dark:bg-[#0A1711] text-sm text-[#17251D] dark:text-[#F4F1E6] placeholder:text-[#66746A] dark:placeholder:text-[#A5B8AC]"
+                    placeholder="Briefly explain what needs correction..."
+                    className="w-full rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] p-2.5 text-xs text-[#242A26] dark:text-[#F4EFE7]"
                   />
-                </div>
-
-                {reportStatus && (
-                  <p
-                    role="status"
-                    className={`text-xs font-medium ${
-                      reportStatus.type === 'success'
-                        ? 'text-[#2D8050] dark:text-[#6BCB95]'
-                        : 'text-[#B84C45] dark:text-[#E57D76]'
-                    }`}
-                  >
-                    {reportStatus.message}
-                  </p>
-                )}
-
-                <div className="flex items-center justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setReportOpen(false)}
-                    className="min-h-[44px] px-4 rounded-xl text-xs font-medium text-[#66746A] dark:text-[#A5B8AC]"
-                  >
-                    Cancel
-                  </button>
                   <button
                     type="submit"
-                    disabled={reportSubmitting}
-                    className="min-h-[44px] px-5 rounded-xl bg-[#0F2F22] dark:bg-[#D4A94E] text-xs font-medium text-[#F8F6ED] dark:text-[#0A1711] disabled:opacity-60"
+                    disabled={reportSending}
+                    className="w-full min-h-[40px] rounded-xl bg-[#173D32] dark:bg-[#D8C39E] text-[#F7EFE6] dark:text-[#102C25] text-xs font-semibold"
                   >
-                    {reportSubmitting ? 'Sending...' : 'Submit Report'}
+                    {reportSending ? 'Submitting...' : 'Send Report'}
                   </button>
-                </div>
-              </form>
-            )}
-
-            {/* Desktop Inline CTA */}
-            <div className="hidden md:flex items-center justify-between pt-2">
-              <p className="text-xs text-[#66746A] dark:text-[#A5B8AC]">
-                External links open the organiser&apos;s official page in a new tab.
-              </p>
-              {isClosed ? (
-                <span className="px-5 py-3 rounded-xl bg-[#E3E7DB] dark:bg-[#162E23] text-sm font-medium text-[#66746A] dark:text-[#A5B8AC]">
-                  Registration Closed
-                </span>
-              ) : (
-                <a
-                  href={opportunity.registration_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="min-h-[48px] px-6 py-3 rounded-xl bg-[#0F2F22] dark:bg-[#D4A94E] text-sm font-medium text-[#F8F6ED] dark:text-[#0A1711] hover:bg-[#173E2E] dark:hover:bg-[#E1BA66] transition-colors inline-flex items-center gap-2"
-                >
-                  <span>{primaryCtaLabel}</span>
-                  <ExternalLink className="w-4 h-4" aria-hidden="true" />
-                </a>
+                  {reportSuccess && (
+                    <p className="text-xs text-[#256D4E] dark:text-[#7FD1A7]">{reportSuccess}</p>
+                  )}
+                  {reportError && (
+                    <p className="text-xs text-[#B44842] dark:text-[#E57D76] flex items-center gap-1">
+                      <AlertTriangle className="w-3.5 h-3.5" />
+                      {reportError}
+                    </p>
+                  )}
+                </form>
               )}
-            </div>
-          </article>
-        )}
-      </div>
-
-      {/* Mobile Sticky Bottom CTA (<= 10% viewport height) */}
-      {!loading && !error && opportunity && (
-        <div className="md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-[#E3E7DB] dark:border-[#233F32] bg-[#FFFCF7]/95 dark:bg-[#11241B]/95 backdrop-blur-md px-4 py-3 pb-safe">
-          {isClosed ? (
-            <div className="w-full h-11 rounded-xl bg-[#E3E7DB] dark:bg-[#162E23] text-[#66746A] dark:text-[#A5B8AC] text-sm font-medium flex items-center justify-center">
-              {isCancelled ? 'Event Cancelled' : 'Applications Closed'}
-            </div>
-          ) : (
-            <a
-              href={opportunity.registration_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full h-12 rounded-xl bg-[#0F2F22] dark:bg-[#D4A94E] text-[#F8F6ED] dark:text-[#0A1711] text-sm font-medium flex items-center justify-center gap-2 active:scale-[0.99] transition-transform"
-            >
-              <span>{primaryCtaLabel}</span>
-              <ExternalLink className="w-4 h-4" aria-hidden="true" />
-            </a>
-          )}
+            </section>
+          </aside>
         </div>
-      )}
+      </article>
     </AppShell>
   );
 };

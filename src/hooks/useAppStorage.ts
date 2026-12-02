@@ -2,17 +2,24 @@ import { useCallback, useEffect, useState } from 'react';
 import type {
   InterestTag,
   OpportunityCategory,
+  StudentProfile,
+  TrackerStatus,
   UserPreferences,
 } from '../shared/types.ts';
 
 const PREFS_KEY = 'btc_preferences_v1';
+const PROFILE_KEY = 'btc_student_profile_v1';
 const SAVED_KEY = 'btc_saved_ids_v1';
 const READ_UPDATES_KEY = 'btc_read_updates_v1';
 const PREP_STATE_KEY = 'btc_prep_state_v1';
+const NEWSLETTER_KEY = 'btc_newsletter_email_v1';
+const INTRO_SEEN_KEY = 'btc_intro_seen_v1';
 const STORAGE_SYNC_EVENT = 'btc-storage-sync';
 
 export interface OpportunityPrepState {
   applied: boolean;
+  trackerStatus: TrackerStatus;
+  reminderSet: boolean;
   checkedSkills: string[];
   note: string;
 }
@@ -21,6 +28,29 @@ const DEFAULT_PREFERENCES: UserPreferences = {
   categories: [],
   tags: [],
   onboardingComplete: false,
+  emailDigestEnabled: false,
+  pushRemindersEnabled: false,
+  updatedAt: null,
+};
+
+const DEFAULT_PROFILE: StudentProfile = {
+  name: '',
+  email: '',
+  institution: '',
+  course: '',
+  academicLevel: '',
+  location: '',
+  skills: [],
+  experienceAreas: '',
+  workExperience: '',
+  volunteeringExperience: '',
+  leadershipExperience: '',
+  projectsCompleted: '',
+  certifications: '',
+  achievements: '',
+  portfolioLinks: '',
+  careerInterests: '',
+  aiConsentGranted: false,
   updatedAt: null,
 };
 
@@ -43,6 +73,22 @@ function safeWriteJson<T>(key: string, value: T): void {
   }
 }
 
+function normalizePrepEntry(raw?: Partial<OpportunityPrepState>): OpportunityPrepState {
+  const applied = Boolean(raw?.applied);
+  const trackerStatus: TrackerStatus = raw?.trackerStatus
+    ? raw.trackerStatus
+    : applied
+      ? 'Applied'
+      : 'Interested';
+  return {
+    applied: trackerStatus === 'Applied' || applied,
+    trackerStatus,
+    reminderSet: Boolean(raw?.reminderSet),
+    checkedSkills: Array.isArray(raw?.checkedSkills) ? raw.checkedSkills : [],
+    note: typeof raw?.note === 'string' ? raw.note : '',
+  };
+}
+
 export function getStoredPreferences(): UserPreferences {
   const parsed = safeReadJson<Partial<UserPreferences>>(PREFS_KEY, DEFAULT_PREFERENCES);
   return {
@@ -51,6 +97,37 @@ export function getStoredPreferences(): UserPreferences {
       : [],
     tags: Array.isArray(parsed.tags) ? (parsed.tags as InterestTag[]) : [],
     onboardingComplete: Boolean(parsed.onboardingComplete),
+    emailDigestEnabled: Boolean(parsed.emailDigestEnabled),
+    pushRemindersEnabled: Boolean(parsed.pushRemindersEnabled),
+    updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : null,
+  };
+}
+
+export function getStoredProfile(): StudentProfile {
+  const parsed = safeReadJson<Partial<StudentProfile>>(PROFILE_KEY, DEFAULT_PROFILE);
+  return {
+    name: typeof parsed.name === 'string' ? parsed.name : '',
+    email: typeof parsed.email === 'string' ? parsed.email : '',
+    institution: typeof parsed.institution === 'string' ? parsed.institution : '',
+    course: typeof parsed.course === 'string' ? parsed.course : '',
+    academicLevel: typeof parsed.academicLevel === 'string' ? parsed.academicLevel : '',
+    location: typeof parsed.location === 'string' ? parsed.location : '',
+    skills: Array.isArray(parsed.skills) ? parsed.skills : [],
+    experienceAreas:
+      typeof parsed.experienceAreas === 'string' ? parsed.experienceAreas : '',
+    workExperience: typeof parsed.workExperience === 'string' ? parsed.workExperience : '',
+    volunteeringExperience:
+      typeof parsed.volunteeringExperience === 'string' ? parsed.volunteeringExperience : '',
+    leadershipExperience:
+      typeof parsed.leadershipExperience === 'string' ? parsed.leadershipExperience : '',
+    projectsCompleted:
+      typeof parsed.projectsCompleted === 'string' ? parsed.projectsCompleted : '',
+    certifications: typeof parsed.certifications === 'string' ? parsed.certifications : '',
+    achievements: typeof parsed.achievements === 'string' ? parsed.achievements : '',
+    portfolioLinks: typeof parsed.portfolioLinks === 'string' ? parsed.portfolioLinks : '',
+    careerInterests:
+      typeof parsed.careerInterests === 'string' ? parsed.careerInterests : '',
+    aiConsentGranted: Boolean(parsed.aiConsentGranted),
     updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : null,
   };
 }
@@ -58,6 +135,9 @@ export function getStoredPreferences(): UserPreferences {
 export function useAppStorage() {
   const [preferences, setPreferencesState] = useState<UserPreferences>(() =>
     getStoredPreferences()
+  );
+  const [profile, setProfileState] = useState<StudentProfile>(() =>
+    getStoredProfile()
   );
   const [savedIds, setSavedIdsState] = useState<string[]>(() =>
     safeReadJson<string[]>(SAVED_KEY, [])
@@ -68,19 +148,36 @@ export function useAppStorage() {
   const [prepMap, setPrepMapState] = useState<Record<string, OpportunityPrepState>>(() =>
     safeReadJson<Record<string, OpportunityPrepState>>(PREP_STATE_KEY, {})
   );
+  const [newsletterEmail, setNewsletterEmailState] = useState<string>(() =>
+    safeReadJson<string>(NEWSLETTER_KEY, '')
+  );
+  const [hasSeenIntro, setHasSeenIntroState] = useState<boolean>(() =>
+    safeReadJson<boolean>(INTRO_SEEN_KEY, false)
+  );
 
   useEffect(() => {
     const syncAll = () => {
       setPreferencesState(getStoredPreferences());
+      setProfileState(getStoredProfile());
       setSavedIdsState(safeReadJson<string[]>(SAVED_KEY, []));
       setReadUpdateIdsState(safeReadJson<string[]>(READ_UPDATES_KEY, []));
       setPrepMapState(safeReadJson<Record<string, OpportunityPrepState>>(PREP_STATE_KEY, {}));
+      setNewsletterEmailState(safeReadJson<string>(NEWSLETTER_KEY, ''));
+      setHasSeenIntroState(safeReadJson<boolean>(INTRO_SEEN_KEY, false));
     };
 
     const handleStorage = (e: StorageEvent) => {
       if (
         !e.key ||
-        [PREFS_KEY, SAVED_KEY, READ_UPDATES_KEY, PREP_STATE_KEY].includes(e.key)
+        [
+          PREFS_KEY,
+          PROFILE_KEY,
+          SAVED_KEY,
+          READ_UPDATES_KEY,
+          PREP_STATE_KEY,
+          NEWSLETTER_KEY,
+          INTRO_SEEN_KEY,
+        ].includes(e.key)
       ) {
         syncAll();
       }
@@ -105,8 +202,26 @@ export function useAppStorage() {
     setPreferencesState(updated);
   }, []);
 
+  const saveProfile = useCallback((next: Partial<StudentProfile>) => {
+    const current = getStoredProfile();
+    const updated: StudentProfile = {
+      ...current,
+      ...next,
+      updatedAt: new Date().toISOString(),
+    };
+    safeWriteJson(PROFILE_KEY, updated);
+    setProfileState(updated);
+  }, []);
+
+  const clearProfile = useCallback(() => {
+    safeWriteJson(PROFILE_KEY, DEFAULT_PROFILE);
+    setProfileState(DEFAULT_PROFILE);
+  }, []);
+
   const clearPreferences = useCallback(() => {
+    const current = getStoredPreferences();
     const cleared: UserPreferences = {
+      ...current,
       categories: [],
       tags: [],
       onboardingComplete: true,
@@ -152,17 +267,47 @@ export function useAppStorage() {
   }, []);
 
   const getPrepState = useCallback(
-    (id: string): OpportunityPrepState =>
-      prepMap[id] || { applied: false, checkedSkills: [], note: '' },
+    (id: string): OpportunityPrepState => normalizePrepEntry(prepMap[id]),
     [prepMap]
   );
 
-  const toggleApplied = useCallback((id: string) => {
+  const setTrackerStatus = useCallback((id: string, trackerStatus: TrackerStatus) => {
     const current = safeReadJson<Record<string, OpportunityPrepState>>(PREP_STATE_KEY, {});
-    const prev = current[id] || { applied: false, checkedSkills: [], note: '' };
+    const prev = normalizePrepEntry(current[id]);
     const nextMap = {
       ...current,
-      [id]: { ...prev, applied: !prev.applied },
+      [id]: {
+        ...prev,
+        trackerStatus,
+        applied: trackerStatus === 'Applied' || trackerStatus === 'Completed',
+      },
+    };
+    safeWriteJson(PREP_STATE_KEY, nextMap);
+    setPrepMapState(nextMap);
+  }, []);
+
+  const toggleApplied = useCallback((id: string) => {
+    const current = safeReadJson<Record<string, OpportunityPrepState>>(PREP_STATE_KEY, {});
+    const prev = normalizePrepEntry(current[id]);
+    const nextApplied = !prev.applied;
+    const nextMap = {
+      ...current,
+      [id]: {
+        ...prev,
+        applied: nextApplied,
+        trackerStatus: nextApplied ? ('Applied' as const) : ('Preparing' as const),
+      },
+    };
+    safeWriteJson(PREP_STATE_KEY, nextMap);
+    setPrepMapState(nextMap);
+  }, []);
+
+  const toggleReminder = useCallback((id: string) => {
+    const current = safeReadJson<Record<string, OpportunityPrepState>>(PREP_STATE_KEY, {});
+    const prev = normalizePrepEntry(current[id]);
+    const nextMap = {
+      ...current,
+      [id]: { ...prev, reminderSet: !prev.reminderSet },
     };
     safeWriteJson(PREP_STATE_KEY, nextMap);
     setPrepMapState(nextMap);
@@ -170,7 +315,7 @@ export function useAppStorage() {
 
   const toggleSkillCheck = useCallback((id: string, skill: string) => {
     const current = safeReadJson<Record<string, OpportunityPrepState>>(PREP_STATE_KEY, {});
-    const prev = current[id] || { applied: false, checkedSkills: [], note: '' };
+    const prev = normalizePrepEntry(current[id]);
     const exists = prev.checkedSkills.includes(skill);
     const nextSkills = exists
       ? prev.checkedSkills.filter((s) => s !== skill)
@@ -185,7 +330,7 @@ export function useAppStorage() {
 
   const setPrepNote = useCallback((id: string, note: string) => {
     const current = safeReadJson<Record<string, OpportunityPrepState>>(PREP_STATE_KEY, {});
-    const prev = current[id] || { applied: false, checkedSkills: [], note: '' };
+    const prev = normalizePrepEntry(current[id]);
     const nextMap = {
       ...current,
       [id]: { ...prev, note },
@@ -194,11 +339,29 @@ export function useAppStorage() {
     setPrepMapState(nextMap);
   }, []);
 
+  const setNewsletterEmail = useCallback((email: string) => {
+    safeWriteJson(NEWSLETTER_KEY, email);
+    setNewsletterEmailState(email);
+  }, []);
+
+  const markIntroSeen = useCallback(() => {
+    safeWriteJson(INTRO_SEEN_KEY, true);
+    setHasSeenIntroState(true);
+  }, []);
+
+  const resetIntroSeen = useCallback(() => {
+    safeWriteJson(INTRO_SEEN_KEY, false);
+    setHasSeenIntroState(false);
+  }, []);
+
   return {
     preferences,
     savePreferences,
     clearPreferences,
     resetOnboarding,
+    profile,
+    saveProfile,
+    clearProfile,
     savedIds,
     toggleSavedId,
     clearSaved,
@@ -207,8 +370,15 @@ export function useAppStorage() {
     markAllUpdatesRead,
     prepMap,
     getPrepState,
+    setTrackerStatus,
     toggleApplied,
+    toggleReminder,
     toggleSkillCheck,
     setPrepNote,
+    newsletterEmail,
+    setNewsletterEmail,
+    hasSeenIntro,
+    markIntroSeen,
+    resetIntroSeen,
   };
 }

@@ -1,32 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  Award,
-  Briefcase,
-  Calendar,
-  Compass,
-  HeartHandshake,
-  Trophy,
-  Wrench,
-} from 'lucide-react';
-import type { OpportunityCategory } from '../shared/types.ts';
+import { getCategoryIcon } from '../lib/categoryIcons.ts';
 
 interface ImageWithFallbackProps {
   src?: string;
   alt: string;
-  category?: OpportunityCategory;
+  category?: string;
   className?: string;
   aspectClassName?: string;
   priority?: boolean;
 }
-
-const categoryIconMap: Record<OpportunityCategory, React.ComponentType<{ className?: string }>> = {
-  Events: Calendar,
-  Volunteering: HeartHandshake,
-  Internships: Briefcase,
-  Scholarships: Award,
-  Competitions: Trophy,
-  Workshops: Wrench,
-};
 
 export const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
   src,
@@ -39,7 +21,7 @@ export const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
   const imgRef = useRef<HTMLImageElement | null>(null);
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
-  const Icon = category ? categoryIconMap[category] : Compass;
+  const Icon = getCategoryIcon(category);
 
   useEffect(() => {
     setFailed(false);
@@ -55,10 +37,10 @@ export const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
       <div
         role="img"
         aria-label={alt}
-        className={`${aspectClassName} w-full bg-gradient-to-br from-[#E8EFE3] via-[#F8F6ED] to-[#DDE7D5] dark:from-[#162E23] dark:via-[#11241B] dark:to-[#0A1711] flex flex-col items-center justify-center p-4 text-[#0F2F22] dark:text-[#F4F1E6] ${className}`}
+        className={`${aspectClassName} w-full bg-gradient-to-br from-[#DCE6DA] via-[#F7EFE6] to-[#E9DDCB] dark:from-[#173128] dark:via-[#11251E] dark:to-[#0B1A15] flex flex-col items-center justify-center p-4 text-[#173D32] dark:text-[#F4EFE7] ${className}`}
       >
         <Icon className="w-8 h-8 opacity-75" />
-        <span className="mt-2 text-xs font-medium tracking-wide text-[#5E8066] dark:text-[#A5B8AC]">
+        <span className="mt-2 text-xs font-medium tracking-wide text-[#747C75] dark:text-[#A6B5AC]">
           {category || 'Beyond the Classroom'}
         </span>
       </div>
@@ -66,7 +48,7 @@ export const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
   }
 
   return (
-    <div className={`${aspectClassName} w-full overflow-hidden bg-[#E8EFE3] dark:bg-[#162E23] ${className}`}>
+    <div className={`${aspectClassName} w-full overflow-hidden bg-[#DCE6DA]/60 dark:bg-[#173128] ${className}`}>
       <img
         ref={imgRef}
         src={src}

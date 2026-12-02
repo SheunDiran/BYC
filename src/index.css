@@ -2,21 +2,23 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --color-forest: #0F2F22;
-  --color-forest-deep: #091E15;
-  --color-sage: #5E8066;
-  --color-pale-sage: #E8EFE3;
-  --color-cream: #F8F6ED;
-  --color-off-white: #FFFCF7;
-  --color-gold: #D4A94E;
-  --color-ink: #17251D;
-  --color-muted: #66746A;
-  --color-border: #E3E7DB;
-  --color-danger: #B84C45;
-  --color-success: #2D8050;
+  --color-forest: #103D2B;
+  --color-forest-deep: #09291F;
+  --color-emerald-accent: #20A66A;
+  --color-cream: #FFF8EA;
+  --color-cream-card: #FFFDF8;
+  --color-sage: #B7CDB9;
+  --color-sand: #E9DDCB;
+  --color-gold: #D8B66A;
+  --color-ink: #16221C;
+  --color-muted: #5C6D63;
+  --color-border: #DDD4C3;
+  --color-danger: #B44842;
+  --color-success: #20A66A;
 
-  --font-display: "Fraunces", Georgia, serif;
-  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-display: "Sora", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
 @layer base {
@@ -25,17 +27,17 @@
     -webkit-tap-highlight-color: transparent;
   }
 
-  h1, h2, h3, .font-display {
+  h1, h2, h3, h4, .font-display {
     font-family: var(--font-display);
   }
 
   :focus-visible {
-    outline: 2px solid #0F2F22;
+    outline: 2px solid #173D32;
     outline-offset: 2px;
   }
 
   .dark :focus-visible {
-    outline-color: #D4A94E;
+    outline-color: #D8C39E;
   }
 }
 

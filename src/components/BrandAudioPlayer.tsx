@@ -4,13 +4,12 @@ import { Loader2, Pause, Play, Volume2, VolumeX } from 'lucide-react';
 export const BRAND_TRANSCRIPT =
   'Beyond the Classroom. Discover opportunities, explore what interests you, and take your next step beyond lectures.';
 
-type PlayerStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'waiting_gesture' | 'error';
+type PlayerStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'error';
 
 interface BrandAudioPlayerProps {
   compact?: boolean;
   className?: string;
   autoPlay?: boolean;
-  preload?: boolean;
   onEmeraldSurface?: boolean;
 }
 
@@ -25,7 +24,6 @@ export const BrandAudioPlayer: React.FC<BrandAudioPlayerProps> = ({
   const mutedRef = useRef(false);
   const mountedRef = useRef(true);
   const triedFallbackUrlRef = useRef(false);
-  const autoAttemptedRef = useRef(false);
 
   const [status, setStatus] = useState<PlayerStatus>('idle');
   const [muted, setMuted] = useState(false);
@@ -55,14 +53,14 @@ export const BrandAudioPlayer: React.FC<BrandAudioPlayerProps> = ({
       utterance.rate = 0.98;
       utterance.volume = isMuted ? 0 : 1;
       utterance.onend = () => updateStatus('idle');
-      utterance.onerror = () => updateStatus('waiting_gesture');
+      utterance.onerror = () => updateStatus('idle');
       window.speechSynthesis.speak(utterance);
       return true;
     },
     [updateStatus]
   );
 
-  const playAudioSync = useCallback(
+  const playAudio = useCallback(
     (audio: HTMLAudioElement) => {
       audio.volume = 1;
       audio.muted = mutedRef.current;
@@ -73,8 +71,7 @@ export const BrandAudioPlayer: React.FC<BrandAudioPlayerProps> = ({
             updateStatus('playing');
           })
           .catch(() => {
-            // Browser blocked unmuted autoplay without user gesture; wait cleanly for first tap
-            updateStatus('waiting_gesture');
+            updateStatus('idle');
           });
       } else {
         updateStatus('playing');
@@ -83,53 +80,36 @@ export const BrandAudioPlayer: React.FC<BrandAudioPlayerProps> = ({
     [updateStatus]
   );
 
-  // Create and preload the static WAV audio element synchronously on mount
   useEffect(() => {
     mountedRef.current = true;
     triedFallbackUrlRef.current = false;
 
     const audio = new Audio('/brand-intro.wav');
-    audio.preload = 'auto';
+    audio.preload = 'metadata';
     audio.volume = 1;
     audio.muted = mutedRef.current;
 
-    audio.onplaying = () => {
-      updateStatus('playing');
-    };
+    audio.onplaying = () => updateStatus('playing');
     audio.onpause = () => {
       if (mountedRef.current && !audio.ended && statusRef.current === 'playing') {
         updateStatus('paused');
       }
     };
-    audio.onended = () => {
-      updateStatus('idle');
-    };
+    audio.onended = () => updateStatus('idle');
     audio.onerror = () => {
       if (!triedFallbackUrlRef.current) {
         triedFallbackUrlRef.current = true;
         audio.src = '/api/brand-audio';
         audio.load();
-        if (autoPlay) {
-          playAudioSync(audio);
-        }
         return;
       }
-      if (speakWithBrowserFallback(mutedRef.current)) {
-        updateStatus('playing');
-      } else {
-        updateStatus('error');
-        if (mountedRef.current) {
-          setErrorText('Unable to play voice audio in this browser.');
-        }
-      }
+      updateStatus('idle');
     };
 
     audioRef.current = audio;
 
-    // Immediately attempt playback on page entry if autoPlay is enabled
-    if (autoPlay && !autoAttemptedRef.current) {
-      autoAttemptedRef.current = true;
-      playAudioSync(audio);
+    if (autoPlay) {
+      playAudio(audio);
     }
 
     return () => {
@@ -142,33 +122,7 @@ export const BrandAudioPlayer: React.FC<BrandAudioPlayerProps> = ({
       audioRef.current = null;
       stopSpeechFallback();
     };
-  }, [autoPlay, playAudioSync, speakWithBrowserFallback, stopSpeechFallback, updateStatus]);
-
-  // If browser blocked initial autoplay before user gesture, start immediately on the first tap/key anywhere OUTSIDE this button
-  useEffect(() => {
-    if (status !== 'waiting_gesture') return;
-
-    const resumeOnPageGesture = (event: Event) => {
-      const target = event.target;
-      // If user clicked our own audio button, let the button's onClick handle it without race conditions
-      if (target instanceof Element && target.closest('[data-brand-audio-control]')) {
-        return;
-      }
-      const audio = audioRef.current;
-      if (audio) {
-        playAudioSync(audio);
-      } else if (speakWithBrowserFallback(mutedRef.current)) {
-        updateStatus('playing');
-      }
-    };
-
-    window.addEventListener('pointerdown', resumeOnPageGesture, { capture: true });
-    window.addEventListener('keydown', resumeOnPageGesture, { capture: true });
-    return () => {
-      window.removeEventListener('pointerdown', resumeOnPageGesture, { capture: true });
-      window.removeEventListener('keydown', resumeOnPageGesture, { capture: true });
-    };
-  }, [playAudioSync, speakWithBrowserFallback, status, updateStatus]);
+  }, [autoPlay, playAudio, stopSpeechFallback, updateStatus]);
 
   const handleTogglePlay = () => {
     const audio = audioRef.current;
@@ -189,7 +143,7 @@ export const BrandAudioPlayer: React.FC<BrandAudioPlayerProps> = ({
       if (audio.ended) {
         audio.currentTime = 0;
       }
-      playAudioSync(audio);
+      playAudio(audio);
       return;
     }
 
@@ -197,7 +151,7 @@ export const BrandAudioPlayer: React.FC<BrandAudioPlayerProps> = ({
       updateStatus('playing');
     } else {
       updateStatus('error');
-      setErrorText('Voice audio unavailable right now.');
+      setErrorText('Voice audio unavailable in this browser.');
     }
   };
 
@@ -213,26 +167,20 @@ export const BrandAudioPlayer: React.FC<BrandAudioPlayerProps> = ({
     }
   };
 
-  const buttonSurfaceClass =
-    status === 'waiting_gesture'
-      ? 'border-[#0F2F22] bg-[#0F2F22] text-[#F8F6ED] dark:border-[#D4A94E] dark:bg-[#D4A94E] dark:text-[#0A1711] hover:opacity-95'
-      : onEmeraldSurface
-        ? 'border-[#F8F6ED]/25 bg-[#0A1711]/55 text-[#F8F6ED] hover:bg-[#162E23]'
-        : 'border-[#E3E7DB] dark:border-[#233F32] bg-[#FFFCF7] dark:bg-[#11241B] text-[#0F2F22] dark:text-[#F4F1E6] hover:bg-[#E8EFE3] dark:hover:bg-[#162E23]';
+  const buttonSurfaceClass = onEmeraldSurface
+    ? 'border-[#F7EFE6]/25 bg-[#102C25]/70 text-[#F7EFE6] hover:bg-[#173D32]'
+    : 'border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] text-[#173D32] dark:text-[#F4EFE7] hover:bg-[#DCE6DA]/50 dark:hover:bg-[#173128]';
 
   const secondaryLinkClass = onEmeraldSurface
-    ? 'text-[#E8EFE3]/85 hover:text-[#F8F6ED]'
-    : 'text-[#5E8066] dark:text-[#8FB89A] hover:text-[#0F2F22] dark:hover:text-[#F4F1E6]';
+    ? 'text-[#DCE6DA]/85 hover:text-[#F7EFE6]'
+    : 'text-[#747C75] dark:text-[#A6B5AC] hover:text-[#173D32] dark:hover:text-[#F4EFE7]';
 
-  const iconAccentClass =
-    status === 'waiting_gesture'
-      ? 'text-[#D4A94E] dark:text-[#0A1711]'
-      : onEmeraldSurface
-        ? 'text-[#D4A94E]'
-        : 'text-[#0F2F22] dark:text-[#D4A94E]';
+  const iconAccentClass = onEmeraldSurface
+    ? 'text-[#D8C39E]'
+    : 'text-[#173D32] dark:text-[#D8C39E]';
 
   return (
-    <div className={`space-y-2.5 ${className}`} data-brand-audio-control="true">
+    <div className={`space-y-2 ${className}`} data-brand-audio-control="true">
       <div className="inline-flex flex-wrap items-center justify-center gap-2">
         <button
           type="button"
@@ -246,21 +194,17 @@ export const BrandAudioPlayer: React.FC<BrandAudioPlayerProps> = ({
             <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
           ) : status === 'playing' ? (
             <Pause className={`w-4 h-4 ${iconAccentClass}`} aria-hidden="true" />
-          ) : status === 'waiting_gesture' ? (
-            <Volume2 className={`w-4 h-4 ${iconAccentClass}`} aria-hidden="true" />
           ) : (
             <Play className={`w-4 h-4 ${iconAccentClass}`} aria-hidden="true" />
           )}
           <span>
             {status === 'loading'
-              ? 'Loading voiceover...'
+              ? 'Loading audio...'
               : status === 'playing'
                 ? 'Pause voiceover'
                 : status === 'paused'
                   ? 'Resume voiceover'
-                  : status === 'waiting_gesture'
-                    ? 'Tap anywhere to play sound'
-                    : "Hear what we're about"}
+                  : 'Listen to intro'}
           </span>
         </button>
 
@@ -284,7 +228,7 @@ export const BrandAudioPlayer: React.FC<BrandAudioPlayerProps> = ({
           onClick={() => setShowTranscript((v) => !v)}
           className={`min-h-[44px] px-2.5 text-xs font-medium transition-colors ${secondaryLinkClass}`}
         >
-          {showTranscript ? 'Hide transcript' : 'Read transcript'}
+          {showTranscript ? 'Hide transcript' : 'Transcript'}
         </button>
       </div>
 
@@ -293,20 +237,20 @@ export const BrandAudioPlayer: React.FC<BrandAudioPlayerProps> = ({
           aria-live="polite"
           className={`rounded-xl border px-4 py-3 text-xs leading-relaxed max-w-md text-left ${
             onEmeraldSurface
-              ? 'border-[#F8F6ED]/20 bg-[#0A1711]/75 text-[#F8F6ED]'
-              : 'border-[#E3E7DB] dark:border-[#233F32] bg-[#FFFCF7] dark:bg-[#11241B] text-[#17251D] dark:text-[#F4F1E6]'
+              ? 'border-[#F7EFE6]/20 bg-[#102C25]/85 text-[#F7EFE6]'
+              : 'border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] text-[#242A26] dark:text-[#F4EFE7]'
           }`}
         >
           <p
             className={`font-medium mb-0.5 ${
-              onEmeraldSurface ? 'text-[#D4A94E]' : 'text-[#5E8066] dark:text-[#8FB89A]'
+              onEmeraldSurface ? 'text-[#D8C39E]' : 'text-[#173D32] dark:text-[#D8C39E]'
             }`}
           >
             Voice Transcript
           </p>
           <p>&ldquo;{BRAND_TRANSCRIPT}&rdquo;</p>
           {errorText && (
-            <p className="mt-1.5 text-[#E57D76] font-medium">
+            <p className="mt-1.5 text-[#B44842] dark:text-[#E57D76] font-medium">
               {errorText}
             </p>
           )}

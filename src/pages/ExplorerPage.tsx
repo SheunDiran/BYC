@@ -1,416 +1,488 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  Award,
-  Briefcase,
-  Calendar,
-  HeartHandshake,
   LayoutGrid,
   List,
   RotateCcw,
   Search,
   SlidersHorizontal,
-  Trophy,
-  Wrench,
+  X,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { AppShell } from '../components/AppShell.tsx';
 import { OpportunityCard } from '../components/OpportunityCard.tsx';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
-import { fetchOpportunities } from '../lib/api.ts';
+import { fetchCategories, fetchOpportunities } from '../lib/api.ts';
+import { deriveInAppUpdates } from '../lib/updates.ts';
+import { INITIAL_CATEGORIES } from '../server/seedData.ts';
 import {
-  INTEREST_TAGS,
-  OPPORTUNITY_CATEGORIES,
   PARTICIPATION_MODES,
+  type CategoryEntry,
   type Opportunity,
 } from '../shared/types.ts';
 
-const EXPLORE_CATEGORY_ICONS: Record<
-  string,
-  React.ComponentType<{ className?: string }>
-> = {
-  All: LayoutGrid,
-  Events: Calendar,
-  Volunteering: HeartHandshake,
-  Internships: Briefcase,
-  Scholarships: Award,
-  Competitions: Trophy,
-  Workshops: Wrench,
-};
-
-export const ExplorerPage: React.FC<{ unreadCount?: number }> = ({
-  unreadCount = 0,
-}) => {
+export const ExplorerPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { savedIds, toggleSavedId } = useAppStorage();
+  const { preferences, savedIds, toggleSavedId, readUpdateIds } = useAppStorage();
 
-  const qParam = searchParams.get('q') || '';
-  const categoryParam = searchParams.get('category') || 'All';
-  const modeParam = searchParams.get('mode') || 'All';
-  const tagParam = searchParams.get('tag') || '';
-  const locationParam = searchParams.get('location') || '';
-  const sortParam = searchParams.get('sort') || 'closing_soon';
-  const includeClosedParam = searchParams.get('includeClosed') === 'true';
-
-  const [searchInput, setSearchInput] = useState(qParam);
-  const [locationInput, setLocationInput] = useState(locationParam);
-  const [showFilters, setShowFilters] = useState(
-    Boolean(modeParam !== 'All' || tagParam || locationParam || includeClosedParam)
+  const [q, setQ] = useState(searchParams.get('q') || '');
+  const [category, setCategory] = useState(searchParams.get('category') || 'All');
+  const [institution, setInstitution] = useState(
+    searchParams.get('institution') || 'All'
   );
+  const [locationFilter, setLocationFilter] = useState(
+    searchParams.get('location') || ''
+  );
+  const [mode, setMode] = useState(searchParams.get('mode') || 'All');
+  const [deadlineWindow, setDeadlineWindow] = useState(
+    searchParams.get('deadlineWindow') || 'all'
+  );
+  const [includeClosed, setIncludeClosed] = useState(
+    searchParams.get('includeClosed') === 'true'
+  );
+  const [sort, setSort] = useState(searchParams.get('sort') || 'closing_soon');
   const [viewMode, setViewMode] = useState<'grid' | 'row'>('grid');
+  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
+  const [categories, setCategories] = useState<CategoryEntry[]>(INITIAL_CATEGORIES);
+  const [allCatalog, setAllCatalog] = useState<Opportunity[]>([]);
   const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setSearchInput(qParam);
-  }, [qParam]);
+    fetchCategories().then((cats) => {
+      if (cats.length > 0) setCategories(cats);
+    });
+    fetchOpportunities({ includeClosed: true }).then(setAllCatalog).catch(() => {});
+  }, []);
+
+  // Sync URL query params cleanly
+  useEffect(() => {
+    const next = new URLSearchParams();
+    if (q.trim()) next.set('q', q.trim());
+    if (category !== 'All') next.set('category', category);
+    if (institution !== 'All') next.set('institution', institution);
+    if (locationFilter.trim()) next.set('location', locationFilter.trim());
+    if (mode !== 'All') next.set('mode', mode);
+    if (deadlineWindow !== 'all') next.set('deadlineWindow', deadlineWindow);
+    if (includeClosed) next.set('includeClosed', 'true');
+    if (sort !== 'closing_soon') next.set('sort', sort);
+    setSearchParams(next, { replace: true });
+  }, [
+    q,
+    category,
+    institution,
+    locationFilter,
+    mode,
+    deadlineWindow,
+    includeClosed,
+    sort,
+    setSearchParams,
+  ]);
 
   useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      setLoading(true);
-      setError(null);
-      try {
-        const results = await fetchOpportunities({
-          q: qParam,
-          category: categoryParam,
-          mode: modeParam,
-          tag: tagParam,
-          location: locationParam,
-          sort: sortParam,
-          includeClosed: includeClosedParam,
-        });
-        if (!cancelled) {
-          setOpportunities(results);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Unable to load opportunities.');
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
-    };
-    void load();
+    let active = true;
+    setLoading(true);
+    fetchOpportunities({
+      q: q.trim() || undefined,
+      category,
+      institution,
+      location: locationFilter.trim() || undefined,
+      mode,
+      deadlineWindow,
+      includeClosed,
+      sort,
+    })
+      .then((list) => {
+        if (active) setOpportunities(list);
+      })
+      .catch(() => {
+        if (active) setOpportunities([]);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
     return () => {
-      cancelled = true;
+      active = false;
     };
-  }, [qParam, categoryParam, modeParam, tagParam, locationParam, sortParam, includeClosedParam]);
+  }, [q, category, institution, locationFilter, mode, deadlineWindow, includeClosed, sort]);
 
-  const updateParam = (key: string, value: string | null) => {
-    const next = new URLSearchParams(searchParams);
-    if (!value || value === 'All' || value === 'false') {
-      next.delete(key);
-    } else {
-      next.set(key, value);
+  const uniqueInstitutions = useMemo(() => {
+    const set = new Set<string>();
+    for (const o of allCatalog) {
+      if (o.institution) set.add(o.institution);
     }
-    setSearchParams(next, { replace: true });
+    return ['All', ...Array.from(set).sort()];
+  }, [allCatalog]);
+
+  const unreadCount = useMemo(() => {
+    const items = deriveInAppUpdates(allCatalog, savedIds, preferences);
+    return items.filter((item) => !readUpdateIds.includes(item.id)).length;
+  }, [allCatalog, savedIds, preferences, readUpdateIds]);
+
+  const activeFilterCount = [
+    category !== 'All',
+    institution !== 'All',
+    Boolean(locationFilter.trim()),
+    mode !== 'All',
+    deadlineWindow !== 'all',
+    includeClosed,
+  ].filter(Boolean).length;
+
+  const resetFilters = () => {
+    setQ('');
+    setCategory('All');
+    setInstitution('All');
+    setLocationFilter('');
+    setMode('All');
+    setDeadlineWindow('all');
+    setIncludeClosed(false);
+    setSort('closing_soon');
   };
 
-  const resetAllFilters = () => {
-    setSearchInput('');
-    setLocationInput('');
-    setSearchParams(new URLSearchParams(), { replace: true });
-  };
+  const FilterControls = () => (
+    <div className="space-y-4">
+      <div>
+        <label
+          htmlFor="filter-category"
+          className="block text-xs font-semibold text-[#242A26] dark:text-[#F4EFE7] mb-1.5"
+        >
+          Category
+        </label>
+        <select
+          id="filter-category"
+          value={category}
+          onChange={(e) => setCategory(e.target.value)}
+          className="w-full min-h-[44px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#0B1A15] px-3 text-sm text-[#242A26] dark:text-[#F4EFE7]"
+        >
+          <option value="All">All categories</option>
+          {categories.map((cat) => (
+            <option key={cat.id} value={cat.name}>
+              {cat.name}
+            </option>
+          ))}
+        </select>
+      </div>
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const next = new URLSearchParams(searchParams);
-    if (searchInput.trim()) {
-      next.set('q', searchInput.trim());
-    } else {
-      next.delete('q');
-    }
-    if (locationInput.trim()) {
-      next.set('location', locationInput.trim());
-    } else {
-      next.delete('location');
-    }
-    setSearchParams(next, { replace: true });
-  };
+      <div>
+        <label
+          htmlFor="filter-institution"
+          className="block text-xs font-semibold text-[#242A26] dark:text-[#F4EFE7] mb-1.5"
+        >
+          Institution / Host
+        </label>
+        <select
+          id="filter-institution"
+          value={institution}
+          onChange={(e) => setInstitution(e.target.value)}
+          className="w-full min-h-[44px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#0B1A15] px-3 text-sm text-[#242A26] dark:text-[#F4EFE7]"
+        >
+          {uniqueInstitutions.map((inst) => (
+            <option key={inst} value={inst}>
+              {inst === 'All' ? 'All institutions' : inst}
+            </option>
+          ))}
+        </select>
+      </div>
 
-  const allTabs = ['All', ...OPPORTUNITY_CATEGORIES];
+      <div>
+        <label
+          htmlFor="filter-location"
+          className="block text-xs font-semibold text-[#242A26] dark:text-[#F4EFE7] mb-1.5"
+        >
+          City or Location
+        </label>
+        <input
+          id="filter-location"
+          type="text"
+          value={locationFilter}
+          onChange={(e) => setLocationFilter(e.target.value)}
+          placeholder="e.g. Lagos, Ibadan, Remote"
+          className="w-full min-h-[44px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#0B1A15] px-3 text-sm text-[#242A26] dark:text-[#F4EFE7] placeholder:text-[#747C75]"
+        />
+      </div>
+
+      <div>
+        <label
+          htmlFor="filter-mode"
+          className="block text-xs font-semibold text-[#242A26] dark:text-[#F4EFE7] mb-1.5"
+        >
+          Remote / Physical / Hybrid
+        </label>
+        <select
+          id="filter-mode"
+          value={mode}
+          onChange={(e) => setMode(e.target.value)}
+          className="w-full min-h-[44px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#0B1A15] px-3 text-sm text-[#242A26] dark:text-[#F4EFE7]"
+        >
+          <option value="All">All delivery modes</option>
+          {PARTICIPATION_MODES.map((m) => (
+            <option key={m} value={m}>
+              {m}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div>
+        <label
+          htmlFor="filter-deadline"
+          className="block text-xs font-semibold text-[#242A26] dark:text-[#F4EFE7] mb-1.5"
+        >
+          Deadline window
+        </label>
+        <select
+          id="filter-deadline"
+          value={deadlineWindow}
+          onChange={(e) => setDeadlineWindow(e.target.value)}
+          className="w-full min-h-[44px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#0B1A15] px-3 text-sm text-[#242A26] dark:text-[#F4EFE7]"
+        >
+          <option value="all">Any deadline</option>
+          <option value="week">Closing within 7 days</option>
+          <option value="two_weeks">Closing within 14 days</option>
+          <option value="month">Closing within 30 days</option>
+          <option value="rolling">Open / Rolling deadline</option>
+        </select>
+      </div>
+
+      <label className="flex items-center gap-2.5 text-xs sm:text-sm text-[#242A26] dark:text-[#F4EFE7] cursor-pointer py-1">
+        <input
+          type="checkbox"
+          checked={includeClosed}
+          onChange={(e) => setIncludeClosed(e.target.checked)}
+          className="w-4 h-4 rounded accent-[#173D32]"
+        />
+        <span>Include closed &amp; expired listings</span>
+      </label>
+
+      {activeFilterCount > 0 && (
+        <button
+          type="button"
+          onClick={resetFilters}
+          className="w-full min-h-[44px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] text-xs font-semibold text-[#173D32] dark:text-[#D8C39E] hover:bg-[#DCE6DA]/50 dark:hover:bg-[#173128] inline-flex items-center justify-center gap-1.5 transition-colors"
+        >
+          <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Reset all filters</span>
+        </button>
+      )}
+    </div>
+  );
 
   return (
     <AppShell
       pageTitle="Explore"
-      savedCount={savedIds.length}
       unreadCount={unreadCount}
+      savedCount={savedIds.length}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8 space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div>
-            <h1 className="font-display text-2xl sm:text-4xl font-semibold text-[#0F2F22] dark:text-[#F4F1E6]">
-              Explore Opportunities
-            </h1>
-            <p className="mt-1 text-sm text-[#66746A] dark:text-[#A5B8AC]">
-              Filter by category, participation mode, topic, or upcoming deadline (WAT).
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+        {/* Header & Search */}
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#242A26] dark:text-[#F4EFE7]">
+                Explore Opportunities
+              </h1>
+              <p className="text-xs sm:text-sm text-[#747C75] dark:text-[#A6B5AC] mt-1">
+                Filter across categories, universities, locations, delivery modes, and closing timelines.
+              </p>
+            </div>
+            <p className="text-xs font-mono tabular-nums text-[#747C75] dark:text-[#A6B5AC]">
+              {loading ? 'Loading...' : `${opportunities.length} listings shown`}
             </p>
           </div>
-          <p className="text-xs text-[#66746A] dark:text-[#A5B8AC] tabular-nums">
-            {loading ? 'Loading...' : `${opportunities.length} listing${opportunities.length === 1 ? '' : 's'}`}
-          </p>
-        </div>
 
-        {/* Search + Filter Toggle + Layout Switch */}
-        <form onSubmit={handleSearchSubmit} className="flex flex-col sm:flex-row gap-3">
-          <div className="relative flex-1 flex items-center">
-            <Search
-              className="w-4 h-4 text-[#66746A] dark:text-[#A5B8AC] absolute left-4 pointer-events-none"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Keyword, organiser, skill, or venue..."
-              aria-label="Search opportunities"
-              className="w-full min-h-[46px] pl-11 pr-20 rounded-xl border border-[#E3E7DB] dark:border-[#233F32] bg-[#FFFCF7] dark:bg-[#11241B] text-sm text-[#17251D] dark:text-[#F4F1E6] placeholder:text-[#66746A] dark:placeholder:text-[#A5B8AC] focus:border-[#0F2F22] dark:focus:border-[#D4A94E] focus:outline-none"
-            />
-            <button
-              type="submit"
-              className="absolute right-1.5 min-h-[36px] px-3.5 rounded-lg bg-[#0F2F22] dark:bg-[#D4A94E] text-xs font-semibold text-[#F8F6ED] dark:text-[#0A1711] hover:bg-[#173E2E] dark:hover:bg-[#E1BA66] transition-colors"
-            >
-              Apply
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex-1 sm:flex-initial min-w-[140px]">
-              <label className="sr-only" htmlFor="category-select">
-                Category
-              </label>
-              <select
-                id="category-select"
-                value={categoryParam}
-                onChange={(e) => updateParam('category', e.target.value)}
-                className="w-full min-h-[46px] px-3.5 rounded-xl border border-[#E3E7DB] dark:border-[#233F32] bg-[#FFFCF7] dark:bg-[#11241B] text-sm font-medium text-[#17251D] dark:text-[#F4F1E6] focus:border-[#0F2F22] dark:focus:border-[#D4A94E] focus:outline-none"
-              >
-                {allTabs.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat === 'All' ? 'All Categories' : cat}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setShowFilters((v) => !v)}
-              aria-expanded={showFilters}
-              className={`min-h-[46px] px-4 rounded-xl border text-sm font-medium inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
-                showFilters
-                  ? 'bg-[#E8EFE3] border-[#0F2F22] text-[#0F2F22] dark:bg-[#162E23] dark:border-[#D4A94E] dark:text-[#F4F1E6]'
-                  : 'bg-[#FFFCF7] border-[#E3E7DB] text-[#17251D] hover:bg-[#E8EFE3] dark:bg-[#11241B] dark:border-[#233F32] dark:text-[#F4F1E6] dark:hover:bg-[#162E23]'
-              }`}
-            >
-              <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
-              <span>Filters</span>
-            </button>
-
-            <label className="sr-only" htmlFor="sort-select">
-              Sort opportunities
-            </label>
-            <select
-              id="sort-select"
-              value={sortParam}
-              onChange={(e) => updateParam('sort', e.target.value)}
-              className="min-h-[46px] flex-1 sm:flex-initial px-3.5 rounded-xl border border-[#E3E7DB] dark:border-[#233F32] bg-[#FFFCF7] dark:bg-[#11241B] text-sm font-medium text-[#17251D] dark:text-[#F4F1E6] focus:border-[#0F2F22] dark:focus:border-[#D4A94E] focus:outline-none"
-            >
-              <option value="closing_soon">Closing soon</option>
-              <option value="newest">Newest added</option>
-              <option value="upcoming_start">Upcoming start date</option>
-            </select>
-
-            <div className="inline-flex items-center p-1 rounded-xl border border-[#E3E7DB] dark:border-[#233F32] bg-[#FFFCF7] dark:bg-[#11241B]">
-              <button
-                type="button"
-                onClick={() => setViewMode('grid')}
-                aria-label="Card grid view"
-                aria-pressed={viewMode === 'grid'}
-                className={`min-h-[38px] min-w-[38px] rounded-lg flex items-center justify-center transition-colors ${
-                  viewMode === 'grid'
-                    ? 'bg-[#0F2F22] dark:bg-[#D4A94E] text-[#F8F6ED] dark:text-[#0A1711]'
-                    : 'text-[#66746A] dark:text-[#A5B8AC]'
-                }`}
-              >
-                <LayoutGrid className="w-4 h-4" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('row')}
-                aria-label="Compact list view"
-                aria-pressed={viewMode === 'row'}
-                className={`min-h-[38px] min-w-[38px] rounded-lg flex items-center justify-center transition-colors ${
-                  viewMode === 'row'
-                    ? 'bg-[#0F2F22] dark:bg-[#D4A94E] text-[#F8F6ED] dark:text-[#0A1711]'
-                    : 'text-[#66746A] dark:text-[#A5B8AC]'
-                }`}
-              >
-                <List className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-        </form>
-
-        {/* Expandable Advanced Filters */}
-        {showFilters && (
-          <div className="rounded-2xl border border-[#E3E7DB] dark:border-[#233F32] bg-[#FFFCF7] dark:bg-[#11241B] p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div>
-              <label
-                htmlFor="filter-mode"
-                className="block text-xs font-medium text-[#66746A] dark:text-[#A5B8AC] mb-1.5"
-              >
-                Participation Mode
-              </label>
-              <select
-                id="filter-mode"
-                value={modeParam}
-                onChange={(e) => updateParam('mode', e.target.value)}
-                className="w-full min-h-[44px] px-3 rounded-xl border border-[#E3E7DB] dark:border-[#233F32] bg-[#F8F6ED] dark:bg-[#0A1711] text-sm text-[#17251D] dark:text-[#F4F1E6]"
-              >
-                <option value="All">All modes</option>
-                {PARTICIPATION_MODES.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label
-                htmlFor="filter-tag"
-                className="block text-xs font-medium text-[#66746A] dark:text-[#A5B8AC] mb-1.5"
-              >
-                Topic / Field
-              </label>
-              <select
-                id="filter-tag"
-                value={tagParam}
-                onChange={(e) => updateParam('tag', e.target.value)}
-                className="w-full min-h-[44px] px-3 rounded-xl border border-[#E3E7DB] dark:border-[#233F32] bg-[#F8F6ED] dark:bg-[#0A1711] text-sm text-[#17251D] dark:text-[#F4F1E6]"
-              >
-                <option value="">All topics</option>
-                {INTEREST_TAGS.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label
-                htmlFor="filter-location"
-                className="block text-xs font-medium text-[#66746A] dark:text-[#A5B8AC] mb-1.5"
-              >
-                Location contains
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="relative flex-1 min-w-[220px]">
+              <Search
+                className="w-4 h-4 text-[#747C75] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <label htmlFor="explore-search" className="sr-only">
+                Search opportunities
               </label>
               <input
-                id="filter-location"
-                type="text"
-                value={locationInput}
-                onChange={(e) => {
-                  setLocationInput(e.target.value);
-                  updateParam('location', e.target.value.trim() || null);
-                }}
-                placeholder="e.g. UNILAG, Lagos, Nigeria"
-                className="w-full min-h-[44px] px-3 rounded-xl border border-[#E3E7DB] dark:border-[#233F32] bg-[#F8F6ED] dark:bg-[#0A1711] text-sm text-[#17251D] dark:text-[#F4F1E6] placeholder:text-[#66746A] dark:placeholder:text-[#A5B8AC]"
+                id="explore-search"
+                type="search"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Search title, skills, organiser, university..."
+                className="w-full min-h-[46px] pl-10 pr-4 rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] text-sm text-[#242A26] dark:text-[#F4EFE7] placeholder:text-[#747C75]"
               />
             </div>
 
-            <div className="flex flex-col justify-between gap-2">
-              <label className="flex items-center gap-2.5 min-h-[44px] cursor-pointer text-sm text-[#17251D] dark:text-[#F4F1E6]">
-                <input
-                  type="checkbox"
-                  checked={includeClosedParam}
-                  onChange={(e) =>
-                    updateParam('includeClosed', e.target.checked ? 'true' : null)
-                  }
-                  className="w-4 h-4 accent-[#0F2F22] dark:accent-[#D4A94E]"
-                />
-                <span>Include expired &amp; cancelled</span>
-              </label>
-
-              <button
-                type="button"
-                onClick={resetAllFilters}
-                className="text-xs font-medium text-[#0F2F22] dark:text-[#D4A94E] hover:underline inline-flex items-center gap-1 self-start py-1"
-              >
-                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Reset all filters</span>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Results */}
-        {loading && (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5" aria-busy="true">
-            {[1, 2, 3, 4, 5, 6].map((n) => (
-              <div
-                key={n}
-                className="rounded-2xl border border-[#E3E7DB] dark:border-[#233F32] bg-[#FFFCF7] dark:bg-[#11241B] overflow-hidden animate-pulse"
-              >
-                <div className="aspect-[16/10] bg-[#E8EFE3] dark:bg-[#162E23]" />
-                <div className="p-5 space-y-3">
-                  <div className="h-3 w-24 rounded bg-[#E8EFE3] dark:bg-[#162E23]" />
-                  <div className="h-5 w-4/5 rounded bg-[#E8EFE3] dark:bg-[#162E23]" />
-                  <div className="h-4 w-full rounded bg-[#E8EFE3] dark:bg-[#162E23]" />
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {!loading && error && (
-          <div className="rounded-2xl border border-[#B84C45]/30 dark:border-[#E57D76]/30 bg-[#FFFCF7] dark:bg-[#11241B] p-6 text-center">
-            <p className="text-sm text-[#B84C45] dark:text-[#E57D76] font-medium">{error}</p>
-          </div>
-        )}
-
-        {!loading && !error && opportunities.length === 0 && (
-          <div className="rounded-2xl border border-[#E3E7DB] dark:border-[#233F32] bg-[#FFFCF7] dark:bg-[#11241B] p-8 sm:p-10 text-center max-w-lg mx-auto">
-            <h2 className="font-display text-xl font-semibold text-[#17251D] dark:text-[#F4F1E6]">
-              Nothing matches those filters yet
-            </h2>
-            <p className="mt-2 text-sm text-[#66746A] dark:text-[#A5B8AC]">
-              Try clearing a keyword, switching categories, or resetting your active filters.
-            </p>
             <button
               type="button"
-              onClick={resetAllFilters}
-              className="mt-5 min-h-[44px] px-5 rounded-xl bg-[#0F2F22] dark:bg-[#D4A94E] text-sm font-medium text-[#F8F6ED] dark:text-[#0A1711] hover:bg-[#173E2E] dark:hover:bg-[#E1BA66] transition-colors"
+              onClick={() => setMobileFilterOpen(true)}
+              className="lg:hidden min-h-[46px] px-4 rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] text-xs sm:text-sm font-semibold text-[#242A26] dark:text-[#F4EFE7] inline-flex items-center gap-2"
             >
-              Reset Filters
+              <SlidersHorizontal className="w-4 h-4 text-[#173D32] dark:text-[#D8C39E]" />
+              <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
             </button>
-          </div>
-        )}
 
-        {!loading && !error && opportunities.length > 0 && (
-          <div
-            className={
-              viewMode === 'row'
-                ? 'grid grid-cols-1 lg:grid-cols-2 gap-3.5'
-                : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5'
-            }
-          >
-            {opportunities.map((opp) => (
-              <OpportunityCard
-                key={opp.id}
-                opportunity={opp}
-                isSaved={savedIds.includes(opp.id)}
-                onToggleSave={toggleSavedId}
-                layout={viewMode}
-              />
-            ))}
+            <div className="flex items-center gap-2">
+              <label htmlFor="explore-sort" className="sr-only">
+                Sort opportunities
+              </label>
+              <select
+                id="explore-sort"
+                value={sort}
+                onChange={(e) => setSort(e.target.value)}
+                className="min-h-[46px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] px-3 text-xs sm:text-sm font-medium text-[#242A26] dark:text-[#F4EFE7]"
+              >
+                <option value="closing_soon">Sort: Closing soon</option>
+                <option value="newest">Sort: Recently added</option>
+                <option value="upcoming_start">Sort: Upcoming start</option>
+              </select>
+
+              <div className="hidden sm:inline-flex rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-1">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('grid')}
+                  aria-label="Grid view"
+                  className={`min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center transition-colors ${
+                    viewMode === 'grid'
+                      ? 'bg-[#173D32] text-[#F7EFE6] dark:bg-[#D8C39E] dark:text-[#102C25]'
+                      : 'text-[#747C75] dark:text-[#A6B5AC]'
+                  }`}
+                >
+                  <LayoutGrid className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('row')}
+                  aria-label="List view"
+                  className={`min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center transition-colors ${
+                    viewMode === 'row'
+                      ? 'bg-[#173D32] text-[#F7EFE6] dark:bg-[#D8C39E] dark:text-[#102C25]'
+                      : 'text-[#747C75] dark:text-[#A6B5AC]'
+                  }`}
+                >
+                  <List className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Desktop Sidebar + Results Grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <aside className="hidden lg:block lg:col-span-3 rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 sticky top-20">
+            <div className="flex items-center justify-between pb-3 mb-4 border-b border-[#DFD7C8] dark:border-[#214036]">
+              <h2 className="font-display text-sm font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                Filter directory
+              </h2>
+              {activeFilterCount > 0 && (
+                <span className="text-xs font-mono text-[#173D32] dark:text-[#D8C39E]">
+                  {activeFilterCount} active
+                </span>
+              )}
+            </div>
+            <FilterControls />
+          </aside>
+
+          <div className="lg:col-span-9">
+            {loading ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                {[1, 2, 3, 4, 5, 6].map((idx) => (
+                  <div
+                    key={idx}
+                    className="h-80 rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5]/60 dark:bg-[#11251E]/60 animate-pulse"
+                  />
+                ))}
+              </div>
+            ) : opportunities.length === 0 ? (
+              <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-10 text-center space-y-3">
+                <h3 className="font-display text-lg font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                  No opportunities match those filters
+                </h3>
+                <p className="text-sm text-[#747C75] dark:text-[#A6B5AC] max-w-md mx-auto">
+                  Try widening your deadline window, clearing the institution filter, or including recently closed listings.
+                </p>
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="min-h-[44px] px-5 rounded-xl bg-[#173D32] dark:bg-[#D8C39E] text-[#F7EFE6] dark:text-[#102C25] text-sm font-semibold inline-flex items-center gap-2"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>Reset filters</span>
+                </button>
+              </div>
+            ) : viewMode === 'row' ? (
+              <div className="space-y-3">
+                {opportunities.map((opp, idx) => (
+                  <OpportunityCard
+                    key={opp.id}
+                    opportunity={opp}
+                    isSaved={savedIds.includes(opp.id)}
+                    onToggleSave={toggleSavedId}
+                    layout="row"
+                    priority={idx < 2}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
+                {opportunities.map((opp, idx) => (
+                  <OpportunityCard
+                    key={opp.id}
+                    opportunity={opp}
+                    isSaved={savedIds.includes(opp.id)}
+                    onToggleSave={toggleSavedId}
+                    priority={idx < 3}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Mobile Bottom-Sheet Filter Drawer */}
+      <AnimatePresence>
+        {mobileFilterOpen && (
+          <div className="fixed inset-0 z-50 lg:hidden">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setMobileFilterOpen(false)}
+              className="absolute inset-0 bg-[#0B1A15]/70 backdrop-blur-xs"
+            />
+            <motion.div
+              initial={{ y: '100%' }}
+              animate={{ y: 0 }}
+              exit={{ y: '100%' }}
+              transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Filter opportunities"
+              className="absolute bottom-0 left-0 right-0 max-h-[85vh] overflow-y-auto rounded-t-3xl border-t border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-6 pb-8 shadow-2xl"
+            >
+              <div className="flex items-center justify-between pb-4 mb-4 border-b border-[#DFD7C8] dark:border-[#214036]">
+                <h2 className="font-display text-lg font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                  Filter opportunities
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setMobileFilterOpen(false)}
+                  aria-label="Close filters"
+                  className="min-h-[44px] min-w-[44px] -mr-2 flex items-center justify-center rounded-xl text-[#747C75] dark:text-[#A6B5AC]"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <FilterControls />
+              <button
+                type="button"
+                onClick={() => setMobileFilterOpen(false)}
+                className="mt-6 w-full min-h-[46px] rounded-xl bg-[#173D32] dark:bg-[#D8C39E] text-[#F7EFE6] dark:text-[#102C25] text-sm font-semibold"
+              >
+                Show {opportunities.length} opportunities
+              </button>
+            </motion.div>
           </div>
         )}
-      </div>
+      </AnimatePresence>
     </AppShell>
   );
 };

@@ -27,27 +27,27 @@ export const BrandMark: React.FC<BrandMarkProps> = ({
 
   const strokeClass =
     tone === 'light-on-dark'
-      ? 'stroke-[#F8F6ED]'
+      ? 'stroke-[#FFF8EA]'
       : tone === 'dark-on-light' || tone === 'monochrome'
-        ? 'stroke-[#0F2F22]'
-        : 'stroke-[#0F2F22] dark:stroke-[#F4F1E6]';
+        ? 'stroke-[#103D2B]'
+        : 'stroke-[#103D2B] dark:stroke-[#FFF8EA]';
 
   const fillClass =
     tone === 'light-on-dark'
-      ? 'fill-[#0F2F22]'
+      ? 'fill-[#09291F]'
       : tone === 'dark-on-light' || tone === 'monochrome'
-        ? 'fill-[#F8F6ED]'
-        : 'fill-[#F8F6ED] dark:fill-[#11241B]';
+        ? 'fill-[#FFF8EA]'
+        : 'fill-[#FFF8EA] dark:fill-[#09291F]';
 
   const sparkleClass =
-    tone === 'monochrome' ? 'fill-[#0F2F22]' : 'fill-[#D4A94E]';
+    tone === 'monochrome' ? 'fill-[#103D2B]' : 'fill-[#D8B66A]';
 
   const textClass =
     tone === 'light-on-dark'
-      ? 'text-[#F8F6ED]'
+      ? 'text-[#FFF8EA]'
       : tone === 'dark-on-light' || tone === 'monochrome'
-        ? 'text-[#0F2F22]'
-        : 'text-[#0F2F22] dark:text-[#F4F1E6]';
+        ? 'text-[#103D2B]'
+        : 'text-[#103D2B] dark:text-[#FFF8EA]';
 
   return (
     <span className={`inline-flex items-center gap-2.5 shrink-0 ${className}`}>
@@ -74,7 +74,7 @@ export const BrandMark: React.FC<BrandMarkProps> = ({
         />
         <path
           d="M48 27.5V41"
-          stroke={tone === 'monochrome' ? '#0F2F22' : '#D4A94E'}
+          stroke={tone === 'monochrome' ? '#103D2B' : '#D8B66A'}
           strokeWidth="2.6"
           strokeLinecap="round"
         />

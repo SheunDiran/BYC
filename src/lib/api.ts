@@ -1,17 +1,28 @@
 import type {
+  BeyondAIAssessment,
+  CategoryEntry,
   Opportunity,
+  PlatformAnnouncement,
+  PublicContributor,
   ReportRecord,
   SourceRegistryEntry,
+  StudentProfile,
   SubmissionRecord,
 } from '../shared/types.ts';
-import { INITIAL_SAMPLE_OPPORTUNITIES } from '../server/seedData.ts';
+import {
+  INITIAL_ANNOUNCEMENTS,
+  INITIAL_CATEGORIES,
+  INITIAL_SAMPLE_OPPORTUNITIES,
+} from '../server/seedData.ts';
 
-interface OpportunityQuery {
+export interface OpportunityQuery {
   q?: string;
   category?: string;
   mode?: string;
   tag?: string;
   location?: string;
+  institution?: string;
+  deadlineWindow?: string;
   includeClosed?: boolean;
   sort?: string;
 }
@@ -53,6 +64,27 @@ function queryStaticSamples(params?: OpportunityQuery): Opportunity[] {
     const loc = params.location.toLowerCase();
     list = list.filter((o) => o.location.toLowerCase().includes(loc));
   }
+  if (params?.institution && params.institution !== 'All') {
+    const inst = params.institution.toLowerCase();
+    list = list.filter(
+      (o) =>
+        o.institution.toLowerCase().includes(inst) ||
+        o.location.toLowerCase().includes(inst)
+    );
+  }
+  if (params?.deadlineWindow && params.deadlineWindow !== 'all') {
+    list = list.filter((o) => {
+      if (params.deadlineWindow === 'rolling') return !o.deadline_at;
+      if (!o.deadline_at) return false;
+      const ms = Date.parse(o.deadline_at);
+      if (Number.isNaN(ms) || ms < now) return false;
+      const days = (ms - now) / (1000 * 60 * 60 * 24);
+      if (params.deadlineWindow === 'week') return days <= 7;
+      if (params.deadlineWindow === 'two_weeks') return days <= 14;
+      if (params.deadlineWindow === 'month') return days <= 30;
+      return true;
+    });
+  }
   if (params?.q) {
     const q = params.q.toLowerCase();
     list = list.filter(
@@ -60,6 +92,7 @@ function queryStaticSamples(params?: OpportunityQuery): Opportunity[] {
         o.title.toLowerCase().includes(q) ||
         o.summary.toLowerCase().includes(q) ||
         o.organiser.toLowerCase().includes(q) ||
+        o.institution.toLowerCase().includes(q) ||
         o.location.toLowerCase().includes(q) ||
         o.category.toLowerCase().includes(q)
     );
@@ -78,6 +111,9 @@ function queryStaticSamples(params?: OpportunityQuery): Opportunity[] {
       const bTime = b.start_at ? Date.parse(b.start_at) : Number.MAX_SAFE_INTEGER;
       return aTime - bTime;
     }
+    const aOpen = a.status === 'published' ? 0 : 1;
+    const bOpen = b.status === 'published' ? 0 : 1;
+    if (aOpen !== bOpen) return aOpen - bOpen;
     const aDead = a.deadline_at ? Date.parse(a.deadline_at) : Number.MAX_SAFE_INTEGER;
     const bDead = b.deadline_at ? Date.parse(b.deadline_at) : Number.MAX_SAFE_INTEGER;
     return aDead - bDead;
@@ -90,7 +126,7 @@ async function parseJsonOrThrow(res: Response, fallbackMsg: string) {
   const ct = res.headers.get('content-type') || '';
   if (!ct.includes('application/json')) {
     throw new Error(
-      'This feature requires the Beyond the Classroom backend server (not available on static-only hosting).'
+      'This feature requires the Beyond the Classroom backend server.'
     );
   }
   const data = await res.json();
@@ -104,6 +140,34 @@ async function parseJsonOrThrow(res: Response, fallbackMsg: string) {
   return data;
 }
 
+export async function fetchCategories(): Promise<CategoryEntry[]> {
+  try {
+    const res = await fetch('/api/categories');
+    const ct = res.headers.get('content-type') || '';
+    if (!res.ok || !ct.includes('application/json')) {
+      return INITIAL_CATEGORIES;
+    }
+    const data = (await res.json()) as { categories: CategoryEntry[] };
+    return data.categories;
+  } catch {
+    return INITIAL_CATEGORIES;
+  }
+}
+
+export async function fetchAnnouncements(): Promise<PlatformAnnouncement[]> {
+  try {
+    const res = await fetch('/api/announcements');
+    const ct = res.headers.get('content-type') || '';
+    if (!res.ok || !ct.includes('application/json')) {
+      return INITIAL_ANNOUNCEMENTS;
+    }
+    const data = (await res.json()) as { announcements: PlatformAnnouncement[] };
+    return data.announcements;
+  } catch {
+    return INITIAL_ANNOUNCEMENTS;
+  }
+}
+
 export async function fetchOpportunities(params?: OpportunityQuery): Promise<Opportunity[]> {
   const qs = new URLSearchParams();
   if (params?.q) qs.set('q', params.q);
@@ -111,6 +175,10 @@ export async function fetchOpportunities(params?: OpportunityQuery): Promise<Opp
   if (params?.mode && params.mode !== 'All') qs.set('mode', params.mode);
   if (params?.tag) qs.set('tag', params.tag);
   if (params?.location) qs.set('location', params.location);
+  if (params?.institution && params.institution !== 'All') qs.set('institution', params.institution);
+  if (params?.deadlineWindow && params.deadlineWindow !== 'all') {
+    qs.set('deadlineWindow', params.deadlineWindow);
+  }
   if (params?.includeClosed) qs.set('includeClosed', 'true');
   if (params?.sort) qs.set('sort', params.sort);
 
@@ -165,24 +233,120 @@ export async function fetchOpportunityBySlug(slug: string): Promise<Opportunity>
   }
 }
 
-export async function submitOpportunity(payload: Record<string, unknown>) {
-  const res = await fetch('/api/submissions', {
+export interface BeyondAIRequest {
+  opportunityId: string;
+  mode?: 'assess' | 'chat';
+  question?: string;
+  studentProfile?: StudentProfile | null;
+  extraContext?: string;
+  clarificationAnswers?: { question: string; answer: string }[];
+}
+
+export async function runBeyondAIAssessment(
+  payload: BeyondAIRequest
+): Promise<{ assessment: BeyondAIAssessment; answer: string; disclaimer: string }> {
+  const p = payload.studentProfile;
+  const student_profile =
+    p && p.aiConsentGranted
+      ? {
+          institution: p.institution,
+          course: p.course,
+          academicLevel: p.academicLevel,
+          location: p.location,
+          skills: p.skills,
+          experienceAreas: p.experienceAreas,
+          workExperience: p.workExperience,
+          volunteeringExperience: p.volunteeringExperience,
+          leadershipExperience: p.leadershipExperience,
+          projectsCompleted: p.projectsCompleted,
+          certifications: p.certifications,
+          achievements: p.achievements,
+          portfolioLinks: p.portfolioLinks,
+          careerInterests: p.careerInterests,
+          extraContext: payload.extraContext || '',
+        }
+      : payload.extraContext?.trim()
+        ? { extraContext: payload.extraContext.trim() }
+        : null;
+
+  const res = await fetch('/api/ai/explain', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      opportunity_id: payload.opportunityId,
+      mode: payload.mode || 'assess',
+      question: payload.question || '',
+      student_profile,
+      clarification_answers: payload.clarificationAnswers || [],
+    }),
+  });
+  return parseJsonOrThrow(res, 'Could not get a response from Beyond AI.');
+}
+
+export async function askOpportunityAssistant(
+  opportunityId: string,
+  question: string
+): Promise<{ answer: string; disclaimer: string }> {
+  return runBeyondAIAssessment({ opportunityId, mode: 'chat', question });
+}
+
+export interface ExtractedCvProfile {
+  institution?: string;
+  course?: string;
+  academicLevel?: string;
+  location?: string;
+  skills?: string[];
+  workExperience?: string;
+  volunteeringExperience?: string;
+  leadershipExperience?: string;
+  projectsCompleted?: string;
+  certifications?: string;
+  achievements?: string;
+  portfolioLinks?: string;
+  careerInterests?: string;
+  extractionNotes?: string;
+}
+
+export async function parseCvWithConsent(
+  cvText: string,
+  consent: boolean
+): Promise<ExtractedCvProfile> {
+  const res = await fetch('/api/ai/parse-cv', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cv_text: cvText, consent }),
+  });
+  const data = await parseJsonOrThrow(res, 'Could not extract CV fields.');
+  return (data.extracted || {}) as ExtractedCvProfile;
+}
+
+export async function subscribeNewsletter(payload: {
+  first_name: string;
+  email: string;
+  consent: boolean;
+}) {
+  const res = await fetch('/api/newsletter', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  const data = (await parseJsonOrThrow(res, 'Could not post opportunity.')) as {
+  return (await parseJsonOrThrow(res, 'Could not subscribe right now.')) as {
     ok: true;
-    id: string;
-    slug?: string;
-    status: string;
-    opportunity?: Opportunity;
+    email: string;
     message: string;
   };
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new Event('btc:opportunities-updated'));
-  }
-  return data;
+}
+
+export async function unsubscribeNewsletter(email: string) {
+  const res = await fetch('/api/newsletter', {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  });
+  return (await parseJsonOrThrow(res, 'Could not unsubscribe right now.')) as {
+    ok: true;
+    message: string;
+  };
 }
 
 export async function submitIssueReport(payload: {
@@ -201,6 +365,77 @@ export async function submitIssueReport(payload: {
   };
 }
 
+// Contributor Portal APIs
+export async function contributorRegister(payload: {
+  name: string;
+  email: string;
+  organisation: string;
+  institution: string;
+  password: string;
+}): Promise<{ token: string; contributor: PublicContributor }> {
+  const res = await fetch('/api/contributor/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow(res, 'Could not create contributor account.');
+}
+
+export async function contributorLogin(payload: {
+  email: string;
+  password: string;
+}): Promise<{ token: string; contributor: PublicContributor }> {
+  const res = await fetch('/api/contributor/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow(res, 'Sign-in failed.');
+}
+
+export async function fetchContributorSubmissions(
+  token: string
+): Promise<SubmissionRecord[]> {
+  const res = await fetch('/api/contributor/submissions', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (res.status === 401) throw new Error('UNAUTHORIZED');
+  const data = await parseJsonOrThrow(res, 'Could not load submissions.');
+  return data.submissions as SubmissionRecord[];
+}
+
+export async function contributorCreateSubmission(
+  token: string,
+  payload: Record<string, unknown>
+): Promise<{ ok: true; submission: SubmissionRecord; message: string }> {
+  const res = await fetch('/api/contributor/submissions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow(res, 'Could not submit opportunity.');
+}
+
+export async function contributorUpdateSubmission(
+  token: string,
+  id: string,
+  payload: Record<string, unknown>
+): Promise<{ ok: true; submission: SubmissionRecord; message: string }> {
+  const res = await fetch(`/api/contributor/submissions/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow(res, 'Could not update submission.');
+}
+
+// Admin Moderation APIs
 export async function getAdminAuthStatus(): Promise<{
   envConfigured: boolean;
   needsClaim: boolean;
@@ -231,17 +466,22 @@ export async function loginAdmin(passcode: string): Promise<string> {
 
 export interface AdminOverviewData {
   counts: {
-    pending: number;
+    pendingSubmissions: number;
     published: number;
     expired: number;
     cancelled: number;
     rejected: number;
     archived: number;
     openReports: number;
+    contributors: number;
+    newsletterCount: number;
   };
   opportunities: Opportunity[];
   submissions: SubmissionRecord[];
   reports: ReportRecord[];
+  categories: CategoryEntry[];
+  contributors: PublicContributor[];
+  announcements: PlatformAnnouncement[];
   source_registry: SourceRegistryEntry[];
   duplicateFlags: Record<string, string[]>;
 }
@@ -252,6 +492,26 @@ export async function fetchAdminOverview(token: string): Promise<AdminOverviewDa
   });
   if (res.status === 401) throw new Error('UNAUTHORIZED');
   return parseJsonOrThrow(res, 'Failed to load moderation queue.');
+}
+
+export async function adminReviewSubmission(
+  token: string,
+  id: string,
+  payload: { action: 'approve' | 'reject'; review_note?: string; featured?: boolean }
+): Promise<{ submission: SubmissionRecord; opportunity?: Opportunity }> {
+  const res = await fetch(`/api/admin/submissions/${encodeURIComponent(id)}/review`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonOrThrow(res, 'Moderation decision failed.');
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('btc:opportunities-updated'));
+  }
+  return data;
 }
 
 export async function adminCreateOpportunity(
@@ -267,6 +527,9 @@ export async function adminCreateOpportunity(
     body: JSON.stringify(payload),
   });
   const data = await parseJsonOrThrow(res, 'Failed to create listing.');
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('btc:opportunities-updated'));
+  }
   return data.opportunity as Opportunity;
 }
 
@@ -284,7 +547,93 @@ export async function adminPatchOpportunity(
     body: JSON.stringify(payload),
   });
   const data = await parseJsonOrThrow(res, 'Failed to update listing.');
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('btc:opportunities-updated'));
+  }
   return data.opportunity as Opportunity;
+}
+
+export async function adminCreateCategory(
+  token: string,
+  payload: { name: string; description: string }
+): Promise<CategoryEntry> {
+  const res = await fetch('/api/admin/categories', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonOrThrow(res, 'Failed to create category.');
+  return data.category as CategoryEntry;
+}
+
+export async function adminUpdateCategory(
+  token: string,
+  id: string,
+  payload: { name?: string; description?: string; active?: boolean }
+): Promise<CategoryEntry> {
+  const res = await fetch(`/api/admin/categories/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonOrThrow(res, 'Failed to update category.');
+  return data.category as CategoryEntry;
+}
+
+export async function adminUpdateContributor(
+  token: string,
+  id: string,
+  status: 'approved' | 'pending' | 'suspended'
+): Promise<PublicContributor> {
+  const res = await fetch(`/api/admin/contributors/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ status }),
+  });
+  const data = await parseJsonOrThrow(res, 'Failed to update contributor status.');
+  return data.contributor as PublicContributor;
+}
+
+export async function adminCreateAnnouncement(
+  token: string,
+  payload: { title: string; body: string }
+): Promise<PlatformAnnouncement> {
+  const res = await fetch('/api/admin/announcements', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonOrThrow(res, 'Failed to post announcement.');
+  return data.announcement as PlatformAnnouncement;
+}
+
+export async function adminUpdateAnnouncement(
+  token: string,
+  id: string,
+  active: boolean
+): Promise<PlatformAnnouncement> {
+  const res = await fetch(`/api/admin/announcements/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ active }),
+  });
+  const data = await parseJsonOrThrow(res, 'Failed to update announcement.');
+  return data.announcement as PlatformAnnouncement;
 }
 
 export async function adminUpdateReport(
@@ -302,4 +651,56 @@ export async function adminUpdateReport(
   });
   const data = await parseJsonOrThrow(res, 'Failed to update report.');
   return data.report as ReportRecord;
+}
+
+export interface IngestionPreviewResult {
+  extractorMode: 'gemini-structured' | 'heuristic-fallback';
+  sourceChannel: string;
+  preview: {
+    title: string;
+    category: string;
+    organiser: string;
+    institution: string;
+    location: string;
+    mode: 'Physical' | 'Online' | 'Hybrid';
+    eligibility: string;
+    deadline_note: string;
+    fee: string;
+    source_url: string;
+    registration_url: string;
+    summary: string;
+    description: string;
+    missingOrAmbiguousFields: string[];
+  };
+}
+
+export async function adminPreviewIngestion(
+  token: string,
+  payload: { raw_text: string; source_channel?: string }
+): Promise<IngestionPreviewResult> {
+  const res = await fetch('/api/admin/ingestion-preview', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow(res, 'Failed to extract announcement preview.');
+}
+
+export async function adminQueueIngestionDraft(
+  token: string,
+  payload: Record<string, unknown>
+): Promise<SubmissionRecord> {
+  const res = await fetch('/api/admin/ingestion-queue', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonOrThrow(res, 'Failed to queue extracted draft for review.');
+  return data.submission as SubmissionRecord;
 }

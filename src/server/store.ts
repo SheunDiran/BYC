@@ -2,31 +2,135 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import type {
+  CategoryEntry,
+  ContributorAccount,
+  NewsletterSubscription,
   Opportunity,
+  PlatformAnnouncement,
+  PublicContributor,
   ReportRecord,
   SourceRegistryEntry,
   SubmissionRecord,
 } from '../shared/types.ts';
 import {
+  INITIAL_ANNOUNCEMENTS,
+  INITIAL_CATEGORIES,
   INITIAL_SAMPLE_OPPORTUNITIES,
   INITIAL_SOURCE_REGISTRY,
 } from './seedData.ts';
 
-interface StoreData {
+export interface StoreData {
   opportunities: Opportunity[];
   submissions: SubmissionRecord[];
   reports: ReportRecord[];
   source_registry: SourceRegistryEntry[];
+  categories: CategoryEntry[];
+  contributors: ContributorAccount[];
+  newsletter: NewsletterSubscription[];
+  announcements: PlatformAnnouncement[];
   admin_credential_hash: string | null;
 }
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const STORE_PATH = path.resolve(DATA_DIR, 'store.json');
 
-// Ephemeral fallback signing key when ADMIN_SESSION_SECRET isn't provided
 const SESSION_SECRET =
   process.env.ADMIN_SESSION_SECRET?.trim() ||
   crypto.randomBytes(32).toString('hex');
+
+const LEGACY_CATEGORY_MAP: Record<string, string> = {
+  Events: 'Conferences & Events',
+  Scholarships: 'Scholarships & Grants',
+  Competitions: 'Competitions & Challenges',
+};
+
+function normalizeCategoryName(cat: unknown): string {
+  if (typeof cat !== 'string' || !cat.trim()) return 'Other';
+  return LEGACY_CATEGORY_MAP[cat.trim()] || cat.trim();
+}
+
+function normalizeOpportunity(raw: Partial<Opportunity>): Opportunity {
+  const nowIso = new Date().toISOString();
+  return {
+    id: raw.id || `opp-${crypto.randomUUID()}`,
+    slug: raw.slug || `opportunity-${crypto.randomUUID().slice(0, 8)}`,
+    title: raw.title || 'Untitled Opportunity',
+    summary: raw.summary || '',
+    description: raw.description || '',
+    category: normalizeCategoryName(raw.category),
+    organiser: raw.organiser || 'Student Organiser',
+    institution:
+      typeof raw.institution === 'string' && raw.institution.trim()
+        ? raw.institution.trim()
+        : 'Multi-institution / Open',
+    banner_url: raw.banner_url || '',
+    source_url: raw.source_url || 'https://unilag.edu.ng',
+    registration_url: raw.registration_url || raw.source_url || 'https://unilag.edu.ng',
+    eligibility: raw.eligibility || 'Open to eligible students',
+    qualifications: Array.isArray(raw.qualifications) ? raw.qualifications : [],
+    required_skills: Array.isArray(raw.required_skills) ? raw.required_skills : [],
+    benefits: Array.isArray(raw.benefits) ? raw.benefits : [],
+    application_instructions:
+      typeof raw.application_instructions === 'string' ? raw.application_instructions : '',
+    opening_at: raw.opening_at ?? null,
+    start_at: raw.start_at ?? null,
+    deadline_at: raw.deadline_at ?? null,
+    location: raw.location || 'Nigeria / Remote',
+    mode: raw.mode || 'Hybrid',
+    fee: raw.fee || 'Free',
+    interest_tags: Array.isArray(raw.interest_tags) ? raw.interest_tags : [],
+    status: raw.status || 'published',
+    is_sample: Boolean(raw.is_sample),
+    featured: Boolean(raw.featured),
+    contributor_id: raw.contributor_id ?? null,
+    rejection_reason: raw.rejection_reason ?? null,
+    verified_at: raw.verified_at ?? null,
+    published_at: raw.published_at ?? null,
+    created_at: raw.created_at || nowIso,
+    updated_at: raw.updated_at || nowIso,
+  };
+}
+
+function normalizeSubmission(raw: Partial<SubmissionRecord>): SubmissionRecord {
+  const nowIso = new Date().toISOString();
+  const pf = (raw.proposed_fields || {}) as Partial<SubmissionRecord['proposed_fields']>;
+  return {
+    id: raw.id || `sub-${crypto.randomUUID()}`,
+    contributor_id: raw.contributor_id ?? null,
+    contributor_name: raw.contributor_name ?? null,
+    submitter_contact_private: raw.submitter_contact_private || '',
+    proposed_fields: {
+      title: pf.title || 'Untitled submission',
+      category: normalizeCategoryName(pf.category),
+      organiser: pf.organiser || '',
+      institution: pf.institution || 'Multi-institution / Open',
+      summary: pf.summary || '',
+      description: pf.description || '',
+      opening_at: pf.opening_at ?? null,
+      start_at: pf.start_at ?? null,
+      deadline_at: pf.deadline_at ?? null,
+      location: pf.location || '',
+      mode: pf.mode || 'Hybrid',
+      eligibility: pf.eligibility || '',
+      qualifications: Array.isArray(pf.qualifications) ? pf.qualifications : [],
+      required_skills: Array.isArray(pf.required_skills) ? pf.required_skills : [],
+      benefits: Array.isArray(pf.benefits) ? pf.benefits : [],
+      application_instructions: pf.application_instructions || '',
+      fee: pf.fee || 'Free',
+      source_url: pf.source_url || '',
+      registration_url: pf.registration_url || '',
+      banner_url: pf.banner_url || '',
+      interest_tags: Array.isArray(pf.interest_tags) ? pf.interest_tags : [],
+    },
+    status: raw.status || 'pending',
+    review_note: raw.review_note ?? null,
+    reviewer: raw.reviewer ?? null,
+    opportunity_id: raw.opportunity_id ?? null,
+    created_at: raw.created_at || nowIso,
+    updated_at: raw.updated_at || raw.created_at || nowIso,
+    reviewed_at: raw.reviewed_at ?? null,
+  };
+}
 
 function ensureStoreFile(): StoreData {
   if (!fs.existsSync(DATA_DIR)) {
@@ -38,6 +142,10 @@ function ensureStoreFile(): StoreData {
       submissions: [],
       reports: [],
       source_registry: INITIAL_SOURCE_REGISTRY,
+      categories: INITIAL_CATEGORIES,
+      contributors: [],
+      newsletter: [],
+      announcements: INITIAL_ANNOUNCEMENTS,
       admin_credential_hash: null,
     };
     writeStoreAtomic(initial);
@@ -45,15 +153,41 @@ function ensureStoreFile(): StoreData {
   }
   const raw = fs.readFileSync(STORE_PATH, 'utf8');
   const parsed = JSON.parse(raw) as Partial<StoreData>;
+
+  const rawOpps = Array.isArray(parsed.opportunities)
+    ? parsed.opportunities.map(normalizeOpportunity)
+    : INITIAL_SAMPLE_OPPORTUNITIES;
+
+  // Ensure newer rich multi-institution seed entries are present if this store only had the old 7-item starter set
+  const existingIds = new Set(rawOpps.map((o) => o.id));
+  const mergedOpps = [...rawOpps];
+  if (rawOpps.every((o) => o.is_sample)) {
+    for (const seed of INITIAL_SAMPLE_OPPORTUNITIES) {
+      if (!existingIds.has(seed.id)) {
+        mergedOpps.push(seed);
+      }
+    }
+  }
+
   return {
-    opportunities: Array.isArray(parsed.opportunities)
-      ? parsed.opportunities
-      : INITIAL_SAMPLE_OPPORTUNITIES,
-    submissions: Array.isArray(parsed.submissions) ? parsed.submissions : [],
+    opportunities: mergedOpps,
+    submissions: Array.isArray(parsed.submissions)
+      ? parsed.submissions.map(normalizeSubmission)
+      : [],
     reports: Array.isArray(parsed.reports) ? parsed.reports : [],
     source_registry: Array.isArray(parsed.source_registry)
       ? parsed.source_registry
       : INITIAL_SOURCE_REGISTRY,
+    categories:
+      Array.isArray(parsed.categories) && parsed.categories.length > 0
+        ? parsed.categories
+        : INITIAL_CATEGORIES,
+    contributors: Array.isArray(parsed.contributors) ? parsed.contributors : [],
+    newsletter: Array.isArray(parsed.newsletter) ? parsed.newsletter : [],
+    announcements:
+      Array.isArray(parsed.announcements) && parsed.announcements.length > 0
+        ? parsed.announcements
+        : INITIAL_ANNOUNCEMENTS,
     admin_credential_hash:
       typeof parsed.admin_credential_hash === 'string'
         ? parsed.admin_credential_hash
@@ -76,7 +210,6 @@ export function getStore(): StoreData {
   if (!storeCache) {
     storeCache = ensureStoreFile();
   }
-  // Auto-mark published items whose deadline has passed as expired
   const now = Date.now();
   let changed = false;
   for (const opp of storeCache.opportunities) {
@@ -175,11 +308,8 @@ export function claimInitialAdminPasscode(passcode: string): boolean {
   return true;
 }
 
-export function issueAdminToken(): string {
-  const exp = Date.now() + 12 * 60 * 60 * 1000; // 12 hours
-  const payload = Buffer.from(
-    JSON.stringify({ role: 'admin', exp, nonce: crypto.randomBytes(8).toString('hex') })
-  ).toString('base64url');
+function signTokenPayload(payloadObj: Record<string, unknown>): string {
+  const payload = Buffer.from(JSON.stringify(payloadObj)).toString('base64url');
   const sig = crypto
     .createHmac('sha256', SESSION_SECRET)
     .update(payload)
@@ -187,9 +317,9 @@ export function issueAdminToken(): string {
   return `${payload}.${sig}`;
 }
 
-export function verifyAdminToken(token: string): boolean {
+function verifyTokenPayload(token: string): Record<string, unknown> | null {
   const parts = token.split('.');
-  if (parts.length !== 2) return false;
+  if (parts.length !== 2) return null;
   const [payload, sig] = parts;
   const expectedSig = crypto
     .createHmac('sha256', SESSION_SECRET)
@@ -198,12 +328,50 @@ export function verifyAdminToken(token: string): boolean {
   const a = Buffer.from(sig);
   const b = Buffer.from(expectedSig);
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-    return false;
+    return null;
   }
   try {
     const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-    return parsed.role === 'admin' && typeof parsed.exp === 'number' && parsed.exp > Date.now();
+    if (typeof parsed.exp !== 'number' || parsed.exp <= Date.now()) {
+      return null;
+    }
+    return parsed as Record<string, unknown>;
   } catch {
-    return false;
+    return null;
   }
+}
+
+export function issueAdminToken(): string {
+  return signTokenPayload({
+    role: 'admin',
+    exp: Date.now() + 12 * 60 * 60 * 1000,
+    nonce: crypto.randomBytes(8).toString('hex'),
+  });
+}
+
+export function verifyAdminToken(token: string): boolean {
+  const parsed = verifyTokenPayload(token);
+  return Boolean(parsed && parsed.role === 'admin');
+}
+
+export function issueContributorToken(contributorId: string): string {
+  return signTokenPayload({
+    role: 'contributor',
+    sub: contributorId,
+    exp: Date.now() + 24 * 60 * 60 * 1000,
+    nonce: crypto.randomBytes(8).toString('hex'),
+  });
+}
+
+export function verifyContributorToken(token: string): string | null {
+  const parsed = verifyTokenPayload(token);
+  if (!parsed || parsed.role !== 'contributor' || typeof parsed.sub !== 'string') {
+    return null;
+  }
+  return parsed.sub;
+}
+
+export function sanitizePublicContributor(account: ContributorAccount): PublicContributor {
+  const { password_hash: _omit, ...rest } = account;
+  return rest;
 }

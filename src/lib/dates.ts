@@ -1,3 +1,5 @@
+import type { Opportunity } from '../shared/types.ts';
+
 export function getTimeGreeting(date = new Date()): 'Good morning' | 'Good afternoon' | 'Good evening' {
   const hour = date.getHours();
   if (hour < 12) return 'Good morning';
@@ -51,4 +53,47 @@ export function formatDeadlineSummary(iso: string | null, status: string): strin
   if (days === 1) return 'Closes tomorrow';
   if (days <= 7) return `Closes in ${days} days · ${formatWatDate(iso)}`;
   return `Closes ${formatWatDate(iso)}`;
+}
+
+function toIcsUtc(iso: string): string {
+  return new Date(iso).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+}
+
+function escapeIcsText(val: string): string {
+  return val.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
+}
+
+export function downloadOpportunityIcs(opp: Opportunity): boolean {
+  const targetIso = opp.deadline_at || opp.start_at;
+  if (!targetIso) return false;
+  const startMs = Date.parse(targetIso);
+  if (Number.isNaN(startMs)) return false;
+  const endIso = new Date(startMs + 60 * 60 * 1000).toISOString();
+
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Beyond the Classroom//Student Opportunity Companion//EN',
+    'BEGIN:VEVENT',
+    `UID:${opp.id}@beyondtheclassroom`,
+    `DTSTAMP:${toIcsUtc(new Date().toISOString())}`,
+    `DTSTART:${toIcsUtc(targetIso)}`,
+    `DTEND:${toIcsUtc(endIso)}`,
+    `SUMMARY:${escapeIcsText(opp.deadline_at ? `Deadline: ${opp.title}` : opp.title)}`,
+    `DESCRIPTION:${escapeIcsText(`${opp.organiser} (${opp.institution}) — ${opp.summary}\nOfficial link: ${opp.registration_url}`)}`,
+    `LOCATION:${escapeIcsText(opp.location)}`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
+
+  const blob = new Blob([lines], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${opp.slug}.ics`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  return true;
 }

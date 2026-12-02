@@ -1,4 +1,8 @@
-import type { Opportunity, UserPreferences } from '../shared/types.ts';
+import type {
+  Opportunity,
+  PlatformAnnouncement,
+  UserPreferences,
+} from '../shared/types.ts';
 import { daysUntil, formatWatDate } from './dates.ts';
 
 export interface InAppUpdateItem {
@@ -7,7 +11,7 @@ export interface InAppUpdateItem {
   slug: string;
   title: string;
   body: string;
-  kind: 'deadline' | 'match' | 'status' | 'new';
+  kind: 'deadline' | 'match' | 'status' | 'new' | 'announcement';
   section: 'Today' | 'Earlier';
   timestamp: string;
 }
@@ -15,11 +19,27 @@ export interface InAppUpdateItem {
 export function deriveInAppUpdates(
   opportunities: Opportunity[],
   savedIds: string[],
-  preferences: UserPreferences
+  preferences: UserPreferences,
+  announcements: PlatformAnnouncement[] = []
 ): InAppUpdateItem[] {
   const items: InAppUpdateItem[] = [];
   const nowMs = Date.now();
   const oneDayMs = 24 * 60 * 60 * 1000;
+
+  for (const ann of announcements) {
+    if (!ann.active) continue;
+    const ageMs = nowMs - Date.parse(ann.created_at);
+    items.push({
+      id: `upd-ann-${ann.id}`,
+      opportunityId: ann.id,
+      slug: '',
+      title: ann.title,
+      body: ann.body,
+      kind: 'announcement',
+      section: !Number.isNaN(ageMs) && ageMs <= oneDayMs ? 'Today' : 'Earlier',
+      timestamp: ann.created_at,
+    });
+  }
 
   for (const opp of opportunities) {
     const isSaved = savedIds.includes(opp.id);
@@ -71,7 +91,24 @@ export function deriveInAppUpdates(
       }
     }
 
-    // 3. Published listing matching selected interests (within 7 days)
+    // 3. Upcoming event announcement (starts within 10 days)
+    if (opp.status === 'published' && opp.start_at) {
+      const daysToStart = daysUntil(opp.start_at);
+      if (daysToStart !== null && daysToStart >= 0 && daysToStart <= 10) {
+        items.push({
+          id: `upd-event-${opp.id}`,
+          opportunityId: opp.id,
+          slug: opp.slug,
+          title: `Upcoming programme: ${opp.title}`,
+          body: `${opp.category} · Starts ${formatWatDate(opp.start_at)} · ${opp.location}`,
+          kind: 'new',
+          section: daysToStart <= 3 ? 'Today' : 'Earlier',
+          timestamp: opp.published_at || opp.created_at,
+        });
+      }
+    }
+
+    // 4. Published listing matching selected interests (within 7 days)
     if (opp.status === 'published' && matchesInterest) {
       const pubIso = opp.published_at || opp.created_at;
       const ageMs = nowMs - Date.parse(pubIso);
