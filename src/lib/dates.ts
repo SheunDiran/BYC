@@ -55,6 +55,32 @@ export function formatDeadlineSummary(iso: string | null, status: string): strin
   return `Closes ${formatWatDate(iso)}`;
 }
 
+export function getVerifiedRemainingTime(
+  iso: string | null,
+  status: string,
+  nowMs = Date.now()
+): { label: string; urgent: boolean } | null {
+  if (!iso || status === 'expired' || status === 'cancelled' || status === 'archived') {
+    return null;
+  }
+  const targetMs = Date.parse(iso);
+  if (Number.isNaN(targetMs)) return null;
+  const diffMs = targetMs - nowMs;
+  if (diffMs <= 0) return null;
+
+  const hours = Math.floor(diffMs / (1000 * 60 * 60));
+  if (hours < 24) {
+    return {
+      label: hours <= 1 ? 'Under 1 hour left' : `${hours} hours left`,
+      urgent: true,
+    };
+  }
+  const days = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+  if (days === 1) return { label: '1 day left', urgent: true };
+  if (days <= 7) return { label: `${days} days left`, urgent: true };
+  return { label: `${days} days left`, urgent: false };
+}
+
 function toIcsUtc(iso: string): string {
   return new Date(iso).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
 }

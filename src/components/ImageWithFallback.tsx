@@ -37,10 +37,10 @@ export const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
       <div
         role="img"
         aria-label={alt}
-        className={`${aspectClassName} w-full bg-gradient-to-br from-[#DCE6DA] via-[#F7EFE6] to-[#E9DDCB] dark:from-[#173128] dark:via-[#11251E] dark:to-[#0B1A15] flex flex-col items-center justify-center p-4 text-[#173D32] dark:text-[#F4EFE7] ${className}`}
+        className={`${aspectClassName} w-full bg-gradient-to-br from-[#DCEBFF] via-[#FFFFFF] to-[#F0ECFE] dark:from-[#242854] dark:via-[#1D1F3D] dark:to-[#14152B] flex flex-col items-center justify-center p-4 text-[#3948D8] dark:text-[#A99AF7] ${className}`}
       >
-        <Icon className="w-8 h-8 opacity-75" />
-        <span className="mt-2 text-xs font-medium tracking-wide text-[#747C75] dark:text-[#A6B5AC]">
+        <Icon className="w-8 h-8 opacity-80" />
+        <span className="mt-2 text-xs font-medium tracking-wide text-[#52557A] dark:text-[#B9BFE3]">
           {category || 'Beyond the Classroom'}
         </span>
       </div>
@@ -48,7 +48,7 @@ export const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
   }
 
   return (
-    <div className={`${aspectClassName} w-full overflow-hidden bg-[#DCE6DA]/60 dark:bg-[#173128] ${className}`}>
+    <div className={`${aspectClassName} w-full overflow-hidden bg-[#DCEBFF]/70 dark:bg-[#1D1F3D] ${className}`}>
       <img
         ref={imgRef}
         src={src}

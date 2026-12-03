@@ -14,9 +14,12 @@ import {
   Upload,
   User,
 } from 'lucide-react';
+import profileHeroImg from '../assets/images/hero_career_internship_1795779548836.jpg';
 import { AppShell } from '../components/AppShell.tsx';
 import { NewsletterCard } from '../components/NewsletterCard.tsx';
+import { PageHeroBanner } from '../components/PageHeroBanner.tsx';
 import { PWAInstallButton } from '../components/PWAInstallButton.tsx';
+import { ScrollReveal } from '../components/ScrollReveal.tsx';
 import { ThemeToggle } from '../components/ThemeToggle.tsx';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
 import { parseCvWithConsent, type ExtractedCvProfile } from '../lib/api.ts';
@@ -177,86 +180,88 @@ export const ProfilePage: React.FC = () => {
 
   return (
     <AppShell pageTitle="Profile" savedCount={savedIds.length}>
+      <PageHeroBanner
+        imageSrc={profileHeroImg}
+        imageAlt="Student reviewing career opportunities and portfolio readiness"
+        eyebrow="Personal Workspace"
+        title="Profile & Preferences"
+        subtitle="Optional student companion details saved locally on this device—add as much or as little as you want for tailored Beyond AI guidance."
+        compact
+        rightSlot={
+          <div className="rounded-xl bg-[#0B221B]/80 backdrop-blur-md border border-[#FFFFFF]/20 p-1">
+            <ThemeToggle showLabel className="!text-[#FFFFFF]" />
+          </div>
+        }
+      />
+
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-8">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#242A26] dark:text-[#F4EFE7]">
-              Profile &amp; Preferences
-            </h1>
-            <p className="text-xs sm:text-sm text-[#747C75] dark:text-[#A6B5AC] mt-1">
-              Optional student companion details saved locally on this device—add as much or as little as you want.
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <ThemeToggle showLabel />
-          </div>
-        </div>
-
         {/* Quick Shortcuts */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <Link
-            to="/saved"
-            className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-4 flex items-center justify-between hover:border-[#173D32] dark:hover:border-[#D8C39E] transition-colors"
-          >
-            <div>
-              <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">Saved &amp; Tracker</p>
-              <p className="font-display text-lg font-semibold text-[#242A26] dark:text-[#F4EFE7] font-mono">
-                {savedIds.length} saved
-              </p>
-            </div>
-            <Bookmark className="w-5 h-5 text-[#173D32] dark:text-[#D8C39E]" />
-          </Link>
+        <ScrollReveal>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <Link
+              to="/saved"
+              className="rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-4 flex items-center justify-between hover:border-[#0F766E] transition-colors"
+            >
+              <div>
+                <p className="text-xs text-[#52525B] dark:text-[#B9BFE3]">Saved &amp; Tracker</p>
+                <p className="font-display text-lg font-semibold text-[#18181B] dark:text-[#F4F6FF] font-mono">
+                  {savedIds.length} saved
+                </p>
+              </div>
+              <Bookmark className="w-5 h-5 text-[#0F766E] dark:text-[#5EEAD4]" />
+            </Link>
 
-          <Link
-            to="/interests"
-            className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-4 flex items-center justify-between hover:border-[#173D32] dark:hover:border-[#D8C39E] transition-colors"
-          >
-            <div>
-              <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">Selected Interests</p>
-              <p className="font-display text-lg font-semibold text-[#242A26] dark:text-[#F4EFE7] font-mono">
-                {preferences.categories.length} categories
-              </p>
-            </div>
-            <SlidersHorizontal className="w-5 h-5 text-[#173D32] dark:text-[#D8C39E]" />
-          </Link>
+            <Link
+              to="/interests"
+              className="rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-4 flex items-center justify-between hover:border-[#0F766E] transition-colors"
+            >
+              <div>
+                <p className="text-xs text-[#52525B] dark:text-[#B9BFE3]">Selected Interests</p>
+                <p className="font-display text-lg font-semibold text-[#18181B] dark:text-[#F4F6FF] font-mono">
+                  {preferences.categories.length} categories
+                </p>
+              </div>
+              <SlidersHorizontal className="w-5 h-5 text-[#0F766E] dark:text-[#5EEAD4]" />
+            </Link>
 
-          <Link
-            to="/assistant"
-            className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-4 flex items-center justify-between hover:border-[#173D32] dark:hover:border-[#D8C39E] transition-colors"
-          >
-            <div>
-              <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">Beyond AI</p>
-              <p className="font-display text-sm font-semibold text-[#173D32] dark:text-[#D8C39E]">
-                Check eligibility →
-              </p>
-            </div>
-            <Sparkles className="w-5 h-5 text-[#173D32] dark:text-[#D8C39E]" />
-          </Link>
+            <Link
+              to="/assistant"
+              className="rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-4 flex items-center justify-between hover:border-[#0F766E] transition-colors"
+            >
+              <div>
+                <p className="text-xs text-[#52525B] dark:text-[#B9BFE3]">Beyond AI</p>
+                <p className="font-display text-sm font-semibold text-[#0F766E] dark:text-[#5EEAD4]">
+                  Check eligibility →
+                </p>
+              </div>
+              <Sparkles className="w-5 h-5 text-[#0F766E] dark:text-[#5EEAD4]" />
+            </Link>
 
-          <Link
-            to="/contribute"
-            className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-4 flex items-center justify-between hover:border-[#173D32] dark:hover:border-[#D8C39E] transition-colors"
-          >
-            <div>
-              <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">Contributor Portal</p>
-              <p className="font-display text-sm font-semibold text-[#173D32] dark:text-[#D8C39E]">
-                Post opportunity →
-              </p>
-            </div>
-            <PlusCircle className="w-5 h-5 text-[#173D32] dark:text-[#D8C39E]" />
-          </Link>
-        </div>
+            <Link
+              to="/contribute"
+              className="rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-4 flex items-center justify-between hover:border-[#0F766E] transition-colors"
+            >
+              <div>
+                <p className="text-xs text-[#52525B] dark:text-[#B9BFE3]">Contributor Portal</p>
+                <p className="font-display text-sm font-semibold text-[#0F766E] dark:text-[#5EEAD4]">
+                  Post opportunity →
+                </p>
+              </div>
+              <PlusCircle className="w-5 h-5 text-[#0F766E] dark:text-[#5EEAD4]" />
+            </Link>
+          </div>
+        </ScrollReveal>
 
         {/* Consent-Based Student Companion Profile Form */}
-        <section className="rounded-3xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-6 sm:p-8 space-y-5">
+        <section className="rounded-3xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-6 sm:p-8 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <User className="w-5 h-5 text-[#173D32] dark:text-[#D8C39E]" />
+              <User className="w-5 h-5 text-[#0F766E] dark:text-[#5EEAD4]" />
               <div>
-                <h2 className="font-display text-lg font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                <h2 className="font-display text-lg font-semibold text-[#18181B] dark:text-[#F4F6FF]">
                   Student Companion Profile (Local Device)
                 </h2>
-                <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">
+                <p className="text-xs text-[#52525B] dark:text-[#B9BFE3]">
                   Build gradually over time. Used by Beyond AI only if you grant explicit consent below.
                 </p>
               </div>
@@ -274,7 +279,7 @@ export const ProfilePage: React.FC = () => {
               className={`min-h-[42px] px-4 rounded-xl border text-xs font-semibold inline-flex items-center gap-2 transition-colors shrink-0 ${
                 aiConsentGranted
                   ? 'border-[#256D4E] bg-[#DCE6DA] text-[#173D32] dark:bg-[#173128] dark:text-[#7FD1A7]'
-                  : 'border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/60 dark:bg-[#0B1A15] text-[#747C75] dark:text-[#A6B5AC]'
+                  : 'border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/60 dark:bg-[#0B1A15] text-[#52525B] dark:text-[#B9BFE3]'
               }`}
             >
               <ShieldCheck className="w-4 h-4" aria-hidden="true" />
@@ -299,7 +304,7 @@ export const ProfilePage: React.FC = () => {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. Amina Bello"
-                  className="w-full min-h-[44px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3.5 text-sm"
+                  className="w-full min-h-[44px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#111424] px-3.5 text-sm"
                 />
               </div>
 
@@ -313,7 +318,7 @@ export const ProfilePage: React.FC = () => {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@university.edu.ng"
-                  className="w-full min-h-[44px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3.5 text-sm"
+                  className="w-full min-h-[44px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#111424] px-3.5 text-sm"
                 />
               </div>
 
@@ -327,7 +332,7 @@ export const ProfilePage: React.FC = () => {
                   value={institution}
                   onChange={(e) => setInstitution(e.target.value)}
                   placeholder="e.g. University of Lagos"
-                  className="w-full min-h-[44px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3.5 text-sm"
+                  className="w-full min-h-[44px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#111424] px-3.5 text-sm"
                 />
               </div>
 
@@ -341,7 +346,7 @@ export const ProfilePage: React.FC = () => {
                   value={course}
                   onChange={(e) => setCourse(e.target.value)}
                   placeholder="e.g. Systems Engineering"
-                  className="w-full min-h-[44px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3.5 text-sm"
+                  className="w-full min-h-[44px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#111424] px-3.5 text-sm"
                 />
               </div>
 
@@ -353,7 +358,7 @@ export const ProfilePage: React.FC = () => {
                   id="prof-level"
                   value={academicLevel}
                   onChange={(e) => setAcademicLevel(e.target.value)}
-                  className="w-full min-h-[44px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3.5 text-sm"
+                  className="w-full min-h-[44px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#111424] px-3.5 text-sm"
                 >
                   <option value="">Select level (optional)</option>
                   <option value="100 Level">100 Level</option>
@@ -377,7 +382,7 @@ export const ProfilePage: React.FC = () => {
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
                   placeholder="e.g. Lagos, Abuja, Remote"
-                  className="w-full min-h-[44px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3.5 text-sm"
+                  className="w-full min-h-[44px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#111424] px-3.5 text-sm"
                 />
               </div>
             </div>
@@ -393,7 +398,7 @@ export const ProfilePage: React.FC = () => {
                   value={skillsText}
                   onChange={(e) => setSkillsText(e.target.value)}
                   placeholder="e.g. Python, UI Research, Public Speaking, Excel"
-                  className="w-full min-h-[44px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3.5 text-sm"
+                  className="w-full min-h-[44px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#111424] px-3.5 text-sm"
                 />
               </div>
 
@@ -407,7 +412,7 @@ export const ProfilePage: React.FC = () => {
                   value={careerInterests}
                   onChange={(e) => setCareerInterests(e.target.value)}
                   placeholder="e.g. Product engineering, climate policy, social impact"
-                  className="w-full min-h-[44px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3.5 text-sm"
+                  className="w-full min-h-[44px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#111424] px-3.5 text-sm"
                 />
               </div>
             </div>
@@ -425,7 +430,7 @@ export const ProfilePage: React.FC = () => {
               )}
               className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/40 dark:bg-[#0B1A15]/60 p-4 sm:p-5 space-y-4"
             >
-              <summary className="cursor-pointer font-display text-sm font-semibold text-[#173D32] dark:text-[#D8C39E]">
+              <summary className="cursor-pointer font-display text-sm font-semibold text-[#0F766E] dark:text-[#5EEAD4]">
                 Experience, Volunteering, Projects &amp; Links (Optional — expand to add)
               </summary>
 
@@ -440,7 +445,7 @@ export const ProfilePage: React.FC = () => {
                     value={workExperience}
                     onChange={(e) => setWorkExperience(e.target.value)}
                     placeholder="Past roles, SIWES, part-time jobs, freelance work..."
-                    className="w-full rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-3 text-xs sm:text-sm"
+                    className="w-full rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-3 text-xs sm:text-sm"
                   />
                 </div>
 
@@ -454,7 +459,7 @@ export const ProfilePage: React.FC = () => {
                     value={volunteeringExperience}
                     onChange={(e) => setVolunteeringExperience(e.target.value)}
                     placeholder="Community service, NGOs, campus outreach..."
-                    className="w-full rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-3 text-xs sm:text-sm"
+                    className="w-full rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-3 text-xs sm:text-sm"
                   />
                 </div>
 
@@ -468,7 +473,7 @@ export const ProfilePage: React.FC = () => {
                     value={leadershipExperience}
                     onChange={(e) => setLeadershipExperience(e.target.value)}
                     placeholder="Club executive, class rep, project team lead..."
-                    className="w-full rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-3 text-xs sm:text-sm"
+                    className="w-full rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-3 text-xs sm:text-sm"
                   />
                 </div>
 
@@ -482,7 +487,7 @@ export const ProfilePage: React.FC = () => {
                     value={projectsCompleted}
                     onChange={(e) => setProjectsCompleted(e.target.value)}
                     placeholder="Apps, design case studies, research papers, prototypes..."
-                    className="w-full rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-3 text-xs sm:text-sm"
+                    className="w-full rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-3 text-xs sm:text-sm"
                   />
                 </div>
 
@@ -496,7 +501,7 @@ export const ProfilePage: React.FC = () => {
                     value={certifications}
                     onChange={(e) => setCertifications(e.target.value)}
                     placeholder="e.g. Google UX Certificate, Coursera Data Analysis"
-                    className="w-full min-h-[42px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] px-3 text-xs sm:text-sm"
+                    className="w-full min-h-[42px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] px-3 text-xs sm:text-sm"
                   />
                 </div>
 
@@ -510,7 +515,7 @@ export const ProfilePage: React.FC = () => {
                     value={achievements}
                     onChange={(e) => setAchievements(e.target.value)}
                     placeholder="e.g. Dean’s list, Hackathon finalist"
-                    className="w-full min-h-[42px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] px-3 text-xs sm:text-sm"
+                    className="w-full min-h-[42px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] px-3 text-xs sm:text-sm"
                   />
                 </div>
               </div>
@@ -526,7 +531,7 @@ export const ProfilePage: React.FC = () => {
                     value={portfolioLinks}
                     onChange={(e) => setPortfolioLinks(e.target.value)}
                     placeholder="https://github.com/... or portfolio URL"
-                    className="w-full min-h-[42px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] px-3 text-xs sm:text-sm"
+                    className="w-full min-h-[42px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] px-3 text-xs sm:text-sm"
                   />
                 </div>
 
@@ -540,7 +545,7 @@ export const ProfilePage: React.FC = () => {
                     value={experienceAreas}
                     onChange={(e) => setExperienceAreas(e.target.value)}
                     placeholder="What opportunities are you targeting this semester?"
-                    className="w-full min-h-[42px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] px-3 text-xs sm:text-sm"
+                    className="w-full min-h-[42px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] px-3 text-xs sm:text-sm"
                   />
                 </div>
               </div>
@@ -550,13 +555,13 @@ export const ProfilePage: React.FC = () => {
               <div className="flex flex-wrap items-center gap-3">
                 <button
                   type="submit"
-                  className="min-h-[44px] px-6 rounded-xl bg-[#173D32] dark:bg-[#D8C39E] text-[#F7EFE6] dark:text-[#102C25] text-sm font-semibold"
+                  className="min-h-[44px] px-6 rounded-xl bg-[#0F766E] text-[#FFFFFF] hover:bg-[#0D5F59] text-sm font-semibold"
                 >
                   Save Local Profile
                 </button>
                 <Link
                   to="/assistant"
-                  className="min-h-[44px] px-4 rounded-xl border border-[#DFD7C8] dark:border-[#214036] text-xs font-semibold text-[#173D32] dark:text-[#D8C39E] inline-flex items-center gap-1.5"
+                  className="min-h-[44px] px-4 rounded-xl border border-[#DFD7C8] dark:border-[#214036] text-xs font-semibold text-[#0F766E] dark:text-[#5EEAD4] inline-flex items-center gap-1.5"
                 >
                   <Sparkles className="w-4 h-4" aria-hidden="true" />
                   <span>Test with Beyond AI</span>
@@ -574,14 +579,14 @@ export const ProfilePage: React.FC = () => {
         </section>
 
         {/* Consent-Gated CV Extraction Tool */}
-        <section className="rounded-3xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-6 sm:p-8 space-y-4">
+        <section className="rounded-3xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-6 sm:p-8 space-y-4">
           <div className="flex items-start gap-3">
-            <FileText className="w-5 h-5 text-[#173D32] dark:text-[#D8C39E] mt-0.5 shrink-0" />
+            <FileText className="w-5 h-5 text-[#0F766E] dark:text-[#5EEAD4] mt-0.5 shrink-0" />
             <div>
-              <h2 className="font-display text-lg font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+              <h2 className="font-display text-lg font-semibold text-[#18181B] dark:text-[#F4F6FF]">
                 Extract from CV (Consent-Gated Preview)
               </h2>
-              <p className="text-xs text-[#747C75] dark:text-[#A6B5AC] mt-0.5">
+              <p className="text-xs text-[#52525B] dark:text-[#B9BFE3] mt-0.5">
                 Upload a plain-text CV (.txt/.md) or paste your CV highlights below. Nothing is extracted without your explicit checkbox consent, and nothing is saved until you review and confirm.
               </p>
             </div>
@@ -603,7 +608,7 @@ export const ProfilePage: React.FC = () => {
                   className="sr-only"
                 />
               </label>
-              <span className="text-[11px] text-[#747C75] dark:text-[#A6B5AC]">
+              <span className="text-[11px] text-[#52525B] dark:text-[#B9BFE3]">
                 For PDF/Word CVs, copy and paste the text below so you can inspect what gets shared.
               </span>
             </div>
@@ -613,10 +618,10 @@ export const ProfilePage: React.FC = () => {
               value={cvText}
               onChange={(e) => setCvText(e.target.value)}
               placeholder="Paste CV text here (education, skills, projects, volunteering, leadership)..."
-              className="w-full rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] p-3 text-xs sm:text-sm"
+              className="w-full rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#111424] p-3 text-xs sm:text-sm"
             />
 
-            <label className="flex items-start gap-2.5 text-xs text-[#242A26] dark:text-[#F4EFE7] cursor-pointer">
+            <label className="flex items-start gap-2.5 text-xs text-[#18181B] dark:text-[#F4F6FF] cursor-pointer">
               <input
                 type="checkbox"
                 checked={cvConsentChecked}
@@ -637,7 +642,7 @@ export const ProfilePage: React.FC = () => {
             <button
               type="submit"
               disabled={cvBusy || !cvConsentChecked || cvText.trim().length < 40}
-              className="min-h-[42px] px-5 rounded-xl bg-[#173D32] dark:bg-[#D8C39E] text-[#F7EFE6] dark:text-[#102C25] text-xs font-semibold inline-flex items-center gap-2 disabled:opacity-50"
+              className="min-h-[42px] px-5 rounded-xl bg-[#0F766E] text-[#FFFFFF] hover:bg-[#0D5F59] text-xs font-semibold inline-flex items-center gap-2 disabled:opacity-50"
             >
               {cvBusy ? (
                 <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
@@ -650,10 +655,10 @@ export const ProfilePage: React.FC = () => {
 
           {cvPreview && (
             <div className="rounded-2xl border border-[#256D4E]/30 bg-[#DCE6DA]/40 dark:bg-[#173128]/70 p-4 space-y-3">
-              <p className="text-xs font-semibold text-[#173D32] dark:text-[#D8C39E]">
+              <p className="text-xs font-semibold text-[#0F766E] dark:text-[#5EEAD4]">
                 Extracted Preview — Inspect before applying to your profile form
               </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-[#242A26] dark:text-[#F4EFE7]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-[#18181B] dark:text-[#F4F6FF]">
                 {cvPreview.course && (
                   <p>
                     <strong>Course:</strong> {cvPreview.course}
@@ -699,7 +704,7 @@ export const ProfilePage: React.FC = () => {
                 <button
                   type="button"
                   onClick={applyCvPreviewToForm}
-                  className="min-h-[38px] px-4 rounded-xl bg-[#173D32] dark:bg-[#D8C39E] text-[#F7EFE6] dark:text-[#102C25] text-xs font-semibold"
+                  className="min-h-[38px] px-4 rounded-xl bg-[#0F766E] text-[#FFFFFF] hover:bg-[#0D5F59] text-xs font-semibold"
                 >
                   Apply to Profile Form Above
                 </button>
@@ -717,10 +722,10 @@ export const ProfilePage: React.FC = () => {
         <NewsletterCard />
 
         {/* Privacy, PWA Install & Local Data Reset */}
-        <section className="rounded-3xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-6 sm:p-8 space-y-4">
+        <section className="rounded-3xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-6 sm:p-8 space-y-4">
           <div className="flex items-center gap-2.5">
-            <Shield className="w-5 h-5 text-[#173D32] dark:text-[#D8C39E]" />
-            <h2 className="font-display text-lg font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+            <Shield className="w-5 h-5 text-[#0F766E] dark:text-[#5EEAD4]" />
+            <h2 className="font-display text-lg font-semibold text-[#18181B] dark:text-[#F4F6FF]">
               App Installation &amp; Privacy Controls
             </h2>
           </div>
@@ -758,13 +763,13 @@ export const ProfilePage: React.FC = () => {
             </button>
           </div>
 
-          <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">
+          <p className="text-xs text-[#52525B] dark:text-[#B9BFE3]">
             Review our{' '}
-            <Link to="/legal#privacy" className="font-semibold text-[#173D32] dark:text-[#D8C39E] underline">
+            <Link to="/legal#privacy" className="font-semibold text-[#0F766E] dark:text-[#5EEAD4] underline">
               Privacy Policy &amp; Terms
             </Link>{' '}
             or visit{' '}
-            <Link to="/about" className="font-semibold text-[#173D32] dark:text-[#D8C39E] underline">
+            <Link to="/about" className="font-semibold text-[#0F766E] dark:text-[#5EEAD4] underline">
               About &amp; Support
             </Link>
             .

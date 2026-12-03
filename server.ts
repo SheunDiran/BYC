@@ -20,21 +20,31 @@ import {
   verifyContributorToken,
   verifyPasswordHash,
 } from './src/server/store.ts';
-import type {
-  BeyondAIAssessment,
-  CategoryEntry,
-  ContributorAccount,
-  EligibilityCategory,
-  InterestTag,
-  NewsletterSubscription,
-  Opportunity,
-  OpportunityCategory,
-  ParticipationMode,
-  PlatformAnnouncement,
-  ReportRecord,
-  SubmissionProposedFields,
-  SubmissionRecord,
+import {
+  DEFAULT_OPPORTUNITY_CATEGORIES,
+  normalizeOpportunityCategory,
+  type AdminAuditEntry,
+  type BeyondAIAssessment,
+  type CategoryEntry,
+  type ContributorAccount,
+  type EligibilityCategory,
+  type EmailFrequency,
+  type InterestTag,
+  type NewsletterSubscription,
+  type Opportunity,
+  type OpportunityCategory,
+  type ParticipationMode,
+  type PlatformAnnouncement,
+  type PublicConfigResponse,
+  type ReportRecord,
+  type SubmissionProposedFields,
+  type SubmissionRecord,
 } from './src/shared/types.ts';
+import {
+  deriveOpportunityFacets,
+  filterOpportunitiesList,
+  sortOpportunitiesList,
+} from './src/lib/opportunityIntelligence.ts';
 import {
   adminOpportunityPatchSchema,
   aiExplainSchema,
@@ -43,6 +53,7 @@ import {
   cvParseSchema,
   ingestionPreviewSchema,
   newsletterSchema,
+  newsletterUpdateSchema,
   reportSchema,
   submissionSchema,
 } from './src/shared/validation.ts';
@@ -122,9 +133,49 @@ function sanitizePublicOpportunity(opp: Opportunity): Omit<Opportunity, 'rejecti
   return rest;
 }
 
+function appendAuditLog(
+  store: ReturnType<typeof getStore>,
+  entry: Omit<AdminAuditEntry, 'id' | 'timestamp'>
+) {
+  if (!Array.isArray(store.audit_logs)) {
+    store.audit_logs = [];
+  }
+  store.audit_logs.unshift({
+    id: `aud-${crypto.randomUUID()}`,
+    timestamp: new Date().toISOString(),
+    ...entry,
+  });
+  if (store.audit_logs.length > 300) {
+    store.audit_logs = store.audit_logs.slice(0, 300);
+  }
+}
+
+function normalizeUrlForCompare(raw: string): string {
+  try {
+    const parsed = new URL(raw.trim());
+    return `${parsed.hostname.replace(/^www\./, '').toLowerCase()}${parsed.pathname.replace(/\/+$/, '').toLowerCase()}`;
+  } catch {
+    return raw.trim().toLowerCase();
+  }
+}
+
 // Health check
 app.get('/api/health', (_req: Request, res: Response) => {
   res.json({ ok: true, timezone: 'Africa/Lagos (WAT, UTC+1)' });
+});
+
+// Public runtime configuration status (exposes zero secrets; reveals WhatsApp dispatch number only if configured)
+app.get('/api/config/public', (_req: Request, res: Response) => {
+  const rawWa = process.env.BTC_WHATSAPP_NUMBER?.replace(/\D/g, '') || '';
+  const whatsappConfigured = rawWa.length >= 8 && rawWa.length <= 16;
+  const geminiKey = process.env.GEMINI_API_KEY?.trim() || '';
+  const payload: PublicConfigResponse = {
+    whatsappConfigured,
+    whatsappDigits: whatsappConfigured ? rawWa : null,
+    emailServiceConfigured: Boolean(process.env.RESEND_API_KEY?.trim()),
+    aiConfigured: Boolean(geminiKey && geminiKey !== 'MY_GEMINI_API_KEY'),
+  };
+  res.json(payload);
 });
 
 function wrapPcmAsWavIfNeeded(buf: Buffer, mimeType?: string): Buffer {
@@ -243,6 +294,135 @@ app.get('/api/brand-audio', async (_req: Request, res: Response) => {
   }
 });
 
+// Sleek per-section intro voice narration via Gemini TTS (cached in memory + data/)
+const INTRO_VOICE_SCRIPTS: Record<string, string> = {
+  '1': 'Every breakthrough starts as a single signal, waiting just beyond your lecture hall.',
+  '2': 'Beyond the Classroom gathers scattered campus notices into one clear, verified space.',
+  '3': 'Explore real internships, scholarships, and fellowships across universities and global communities.',
+  '4': 'Understand eligibility early, check your CV readiness, and apply with genuine confidence.',
+  '5': 'Beyond the Classroom. Discover opportunities, and go further.',
+};
+
+const introVoiceMemoryCache = new Map<string, Buffer>();
+const introVoiceInflight = new Map<string, Promise<Buffer>>();
+let sharedTtsClient: GoogleGenAI | null = null;
+let sharedTtsKey = '';
+
+function getTtsClient(apiKey: string): GoogleGenAI {
+  if (!sharedTtsClient || sharedTtsKey !== apiKey) {
+    sharedTtsKey = apiKey;
+    sharedTtsClient = new GoogleGenAI({
+      apiKey,
+      apiVersion: 'v1beta',
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+  }
+  return sharedTtsClient;
+}
+
+app.get('/api/intro-voice/:act', async (req: Request, res: Response) => {
+  const act = String(req.params.act || '').trim();
+  const scriptText = INTRO_VOICE_SCRIPTS[act];
+  if (!scriptText) {
+    return res.status(404).json({ error: 'Unknown intro voice act.' });
+  }
+
+  try {
+    const memCached = introVoiceMemoryCache.get(act);
+    if (memCached) {
+      res.setHeader('Content-Type', 'audio/wav');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      return res.send(memCached);
+    }
+
+    const diskPath = path.resolve(process.cwd(), 'data', `intro-voice-act-${act}.wav`);
+    if (fs.existsSync(diskPath)) {
+      const diskBuf = fs.readFileSync(diskPath);
+      if (diskBuf.length > 44) {
+        introVoiceMemoryCache.set(act, diskBuf);
+        res.setHeader('Content-Type', 'audio/wav');
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        return res.send(diskBuf);
+      }
+    }
+
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+      return res.status(503).json({
+        error: 'Intro voice TTS requires GEMINI_API_KEY on the server.',
+      });
+    }
+
+    let pending = introVoiceInflight.get(act);
+    if (!pending) {
+      pending = (async () => {
+        const ttsAi = getTtsClient(apiKey);
+        const ttsResponse = await ttsAi.models.generateContent({
+          model: 'gemini-3.8-flash-lite-tts',
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                {
+                  text: scriptText,
+                  speechMetadata: {
+                    style:
+                      'Sleek, warm, modern studio narrator — poised, calm, articulate, and inspiring editorial delivery with natural pacing',
+                  },
+                },
+              ],
+            },
+          ],
+          config: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName: 'Zephyr' },
+              },
+            },
+          },
+        });
+
+        const parts = ttsResponse.candidates?.[0]?.content?.parts || [];
+        const audioPart = parts.find((p) => p.inlineData?.data);
+        const base64Audio = audioPart?.inlineData?.data;
+        const mimeType = audioPart?.inlineData?.mimeType;
+        if (!base64Audio) {
+          throw new Error('Empty audio stream returned by Gemini TTS.');
+        }
+
+        const rawBuffer = Buffer.from(base64Audio, 'base64');
+        const wavBuffer = wrapPcmAsWavIfNeeded(rawBuffer, mimeType);
+        const dataDir = path.dirname(diskPath);
+        if (!fs.existsSync(dataDir)) {
+          fs.mkdirSync(dataDir, { recursive: true });
+        }
+        fs.writeFileSync(diskPath, wavBuffer);
+        introVoiceMemoryCache.set(act, wavBuffer);
+        return wavBuffer;
+      })().finally(() => {
+        introVoiceInflight.delete(act);
+      });
+      introVoiceInflight.set(act, pending);
+    }
+
+    const wavBuffer = await pending;
+    res.setHeader('Content-Type', 'audio/wav');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    return res.send(wavBuffer);
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : 'Unknown TTS error';
+    console.error(`Intro voice act ${act} TTS error:`, detail);
+    return res.status(502).json({
+      error: 'Unable to synthesize intro narration right now.',
+    });
+  }
+});
+
 // Public GET categories (expandable via Admin)
 app.get('/api/categories', (_req: Request, res: Response) => {
   const store = getStore();
@@ -261,109 +441,108 @@ app.get('/api/announcements', (_req: Request, res: Response) => {
   res.json({ announcements });
 });
 
-// Public GET opportunities
+// Public GET opportunities with rich search, A–G filtering, 6-mode sorting, facet counts & pagination
 app.get('/api/opportunities', (req: Request, res: Response) => {
   const store = getStore();
-  const q = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
-  const category = typeof req.query.category === 'string' ? req.query.category.trim() : '';
-  const mode = typeof req.query.mode === 'string' ? req.query.mode.trim() : '';
-  const tag = typeof req.query.tag === 'string' ? req.query.tag.trim() : '';
-  const location =
-    typeof req.query.location === 'string' ? req.query.location.trim().toLowerCase() : '';
-  const institution =
-    typeof req.query.institution === 'string' ? req.query.institution.trim().toLowerCase() : '';
-  const deadlineWindow =
-    typeof req.query.deadlineWindow === 'string' ? req.query.deadlineWindow.trim() : '';
+  const strParam = (name: string) =>
+    typeof req.query[name] === 'string' ? (req.query[name] as string).trim() : '';
+
+  const q = strParam('q');
+  const category = strParam('category');
+  const mode = strParam('mode');
+  const tag = strParam('tag');
+  const location = strParam('location');
+  const locationGroup = strParam('locationGroup');
+  const institution = strParam('institution');
+  const institutionType = strParam('institutionType');
+  const academicLevel = strParam('academicLevel');
+  const eligibilityFilter = strParam('eligibilityFilter');
+  const deadlineWindow = strParam('deadlineWindow');
+  const fundingType = strParam('fundingType');
+  const experienceLevel = strParam('experienceLevel');
   const includeClosed = req.query.includeClosed === 'true';
-  const sort = typeof req.query.sort === 'string' ? req.query.sort : 'closing_soon';
+  const sort = strParam('sort') || (q ? 'relevance' : 'closing_soon');
 
-  let list = store.opportunities.filter((item) => {
-    if (includeClosed) {
-      return (
-        item.status === 'published' ||
-        item.status === 'expired' ||
-        item.status === 'cancelled'
-      );
-    }
-    return item.status === 'published';
+  const page = Math.max(1, Number.parseInt(strParam('page') || '1', 10) || 1);
+  const requestedLimit = Number.parseInt(strParam('limit') || '0', 10);
+  const limit =
+    requestedLimit > 0 ? Math.min(50, requestedLimit) : Math.max(50, store.opportunities.length);
+
+  const filtered = filterOpportunitiesList(store.opportunities, {
+    q,
+    category,
+    mode,
+    tag,
+    location,
+    locationGroup,
+    institution,
+    institutionType,
+    academicLevel,
+    eligibilityFilter,
+    deadlineWindow,
+    fundingType,
+    experienceLevel,
+    includeClosed,
   });
 
-  if (category && category !== 'All') {
-    list = list.filter((item) => item.category === category);
-  }
-  if (mode && mode !== 'All') {
-    list = list.filter((item) => item.mode === mode);
-  }
-  if (tag) {
-    list = list.filter((item) => item.interest_tags.includes(tag as InterestTag));
-  }
-  if (location) {
-    list = list.filter((item) => item.location.toLowerCase().includes(location));
-  }
-  if (institution && institution !== 'all') {
-    list = list.filter(
-      (item) =>
-        item.institution.toLowerCase().includes(institution) ||
-        item.location.toLowerCase().includes(institution)
-    );
-  }
-  if (deadlineWindow && deadlineWindow !== 'all') {
-    const now = Date.now();
-    list = list.filter((item) => {
-      if (deadlineWindow === 'rolling') return !item.deadline_at;
-      if (!item.deadline_at) return false;
-      const ms = Date.parse(item.deadline_at);
-      if (Number.isNaN(ms) || ms < now) return false;
-      const days = (ms - now) / (1000 * 60 * 60 * 24);
-      if (deadlineWindow === 'week') return days <= 7;
-      if (deadlineWindow === 'two_weeks') return days <= 14;
-      if (deadlineWindow === 'month') return days <= 30;
-      return true;
-    });
-  }
-  if (q) {
-    list = list.filter((item) => {
-      const haystack = [
-        item.title,
-        item.summary,
-        item.organiser,
-        item.institution,
-        item.location,
-        item.category,
-        item.eligibility,
-        ...item.qualifications,
-        ...item.required_skills,
-        ...item.interest_tags,
-      ]
-        .join(' ')
-        .toLowerCase();
-      return haystack.includes(q);
-    });
-  }
+  const sorted = sortOpportunitiesList(filtered, sort, q);
+  const total = sorted.length;
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+  const safePage = Math.min(page, totalPages);
+  const startIdx = (safePage - 1) * limit;
+  const paged = sorted.slice(startIdx, startIdx + limit);
 
-  list.sort((a, b) => {
-    if (sort === 'newest') {
-      return (
-        Date.parse(b.published_at || b.created_at) -
-        Date.parse(a.published_at || a.created_at)
-      );
+  // Compute open category counts and active facet availability from live public opportunities
+  const publicPool = store.opportunities.filter((o) =>
+    includeClosed
+      ? o.status === 'published' || o.status === 'expired' || o.status === 'cancelled'
+      : o.status === 'published'
+  );
+
+  const categoryCounts: Record<string, number> = {};
+  for (const cat of DEFAULT_OPPORTUNITY_CATEGORIES) {
+    categoryCounts[cat] = 0;
+  }
+  const facetCounts = {
+    locationGroups: {} as Record<string, number>,
+    academicLevels: {} as Record<string, number>,
+    institutionTypes: {} as Record<string, number>,
+    eligibilityGroups: {} as Record<string, number>,
+    fundingTypes: {} as Record<string, number>,
+    experienceLevels: {} as Record<string, number>,
+  };
+
+  for (const item of publicPool) {
+    const canonicalCat = normalizeOpportunityCategory(item.category);
+    categoryCounts[canonicalCat] = (categoryCounts[canonicalCat] || 0) + 1;
+    const f = deriveOpportunityFacets(item);
+    for (const lg of f.locationGroups) {
+      facetCounts.locationGroups[lg] = (facetCounts.locationGroups[lg] || 0) + 1;
     }
-    if (sort === 'upcoming_start') {
-      const aStart = a.start_at ? Date.parse(a.start_at) : Number.MAX_SAFE_INTEGER;
-      const bStart = b.start_at ? Date.parse(b.start_at) : Number.MAX_SAFE_INTEGER;
-      return aStart - bStart;
+    for (const al of f.academicLevels) {
+      facetCounts.academicLevels[al] = (facetCounts.academicLevels[al] || 0) + 1;
     }
-    const aOpen = a.status === 'published' ? 0 : 1;
-    const bOpen = b.status === 'published' ? 0 : 1;
-    if (aOpen !== bOpen) return aOpen - bOpen;
-    const aDead = a.deadline_at ? Date.parse(a.deadline_at) : Number.MAX_SAFE_INTEGER;
-    const bDead = b.deadline_at ? Date.parse(b.deadline_at) : Number.MAX_SAFE_INTEGER;
-    return aDead - bDead;
-  });
+    facetCounts.institutionTypes[f.institutionType] =
+      (facetCounts.institutionTypes[f.institutionType] || 0) + 1;
+    for (const eg of f.eligibilityGroups) {
+      facetCounts.eligibilityGroups[eg] = (facetCounts.eligibilityGroups[eg] || 0) + 1;
+    }
+    facetCounts.fundingTypes[f.fundingType] =
+      (facetCounts.fundingTypes[f.fundingType] || 0) + 1;
+    for (const ex of f.experienceLevels) {
+      facetCounts.experienceLevels[ex] = (facetCounts.experienceLevels[ex] || 0) + 1;
+    }
+  }
 
   res.json({
-    opportunities: list.map(sanitizePublicOpportunity),
-    total: list.length,
+    opportunities: paged.map(sanitizePublicOpportunity),
+    total,
+    page: safePage,
+    limit,
+    totalPages,
+    hasMore: safePage < totalPages,
+    categoryCounts,
+    facetCounts,
   });
 });
 
@@ -690,8 +869,107 @@ app.post('/api/ai/parse-cv', rateLimit(10, 10 * 60 * 1000), async (req: Request,
   }
 });
 
-// Newsletter subscription & unsubscribe (Screen 13)
-app.post('/api/newsletter', rateLimit(15, 10 * 60 * 1000), (req: Request, res: Response) => {
+async function dispatchNewsletterEmail(
+  sub: NewsletterSubscription,
+  req: Request
+): Promise<boolean> {
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  if (!resendKey) return false;
+  const fromEmail =
+    process.env.RESEND_FROM_EMAIL?.trim() ||
+    'Beyond the Classroom <onboarding@resend.dev>';
+  const appUrl =
+    process.env.APP_URL?.trim()?.replace(/\/+$/, '') ||
+    `${req.protocol}://${req.get('host') || 'localhost:3000'}`;
+  const verifyLink = sub.verification_token
+    ? `${appUrl}/api/newsletter/verify?token=${encodeURIComponent(sub.verification_token)}`
+    : appUrl;
+  const categorySummary =
+    sub.categories.length > 0 ? sub.categories.join(', ') : 'All verified categories';
+
+  try {
+    const resp = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${resendKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: fromEmail,
+        to: [sub.email],
+        subject: 'Confirm your Beyond the Classroom opportunity updates',
+        text: [
+          `Hi ${sub.first_name},`,
+          '',
+          'Thank you for subscribing to Beyond the Classroom opportunity alerts.',
+          `Frequency: ${sub.frequency}`,
+          `Selected categories: ${categorySummary}`,
+          '',
+          `Verify your email preferences here: ${verifyLink}`,
+        ].join('\n'),
+      }),
+    });
+    return resp.ok;
+  } catch {
+    return false;
+  }
+}
+
+// Newsletter subscription, status, verification, preference updates & unsubscribe (Feature 12)
+app.get('/api/newsletter/status', (req: Request, res: Response) => {
+  const email = typeof req.query.email === 'string' ? req.query.email.trim().toLowerCase() : '';
+  if (!email) {
+    return res.status(400).json({ error: 'Provide an email query parameter.' });
+  }
+  const store = getStore();
+  const sub = store.newsletter.find((n) => n.email.toLowerCase() === email);
+  if (!sub) {
+    return res.json({ subscribed: false, subscription: null });
+  }
+  return res.json({
+    subscribed: true,
+    subscription: {
+      first_name: sub.first_name,
+      email: sub.email,
+      categories: sub.categories,
+      frequency: sub.frequency,
+      verified: sub.verified,
+      subscribed_at: sub.subscribed_at,
+      updated_at: sub.updated_at || sub.subscribed_at,
+    },
+  });
+});
+
+app.get('/api/newsletter/verify', (req: Request, res: Response) => {
+  const token = typeof req.query.token === 'string' ? req.query.token.trim() : '';
+  if (!token) {
+    return res.status(400).send('Verification token missing.');
+  }
+  const store = getStore();
+  const sub = store.newsletter.find((n) => n.verification_token === token);
+  if (!sub) {
+    return res.status(404).send('Verification link is invalid or already used.');
+  }
+  sub.verified = true;
+  sub.verification_token = undefined;
+  sub.updated_at = new Date().toISOString();
+  saveStore(store);
+
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  return res.send(`<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Email Verified — Beyond the Classroom</title></head>
+<body style="font-family:system-ui,sans-serif;background:#FAFBF8;color:#072219;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px;">
+  <div style="max-width:440px;background:#fff;border:1px solid #d5e4db;border-radius:16px;padding:28px;text-align:center;">
+    <h1 style="font-size:20px;margin:0 0 10px;">Email updates verified</h1>
+    <p style="font-size:14px;color:#334155;margin:0 0 20px;">Your Beyond the Classroom subscription preferences are confirmed.</p>
+    <a href="/home" style="display:inline-block;background:#059669;color:#fff;text-decoration:none;font-weight:600;padding:10px 18px;border-radius:10px;">Return to platform</a>
+  </div>
+</body>
+</html>`);
+});
+
+app.post('/api/newsletter', rateLimit(15, 10 * 60 * 1000), async (req: Request, res: Response) => {
   const parsed = newsletterSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({
@@ -701,15 +979,34 @@ app.post('/api/newsletter', rateLimit(15, 10 * 60 * 1000), (req: Request, res: R
   }
   const emailLower = parsed.data.email.toLowerCase();
   const store = getStore();
+  const nowIso = new Date().toISOString();
+  const emailServiceConfigured = Boolean(process.env.RESEND_API_KEY?.trim());
   const existing = store.newsletter.find((n) => n.email.toLowerCase() === emailLower);
+
   if (existing) {
     existing.first_name = parsed.data.first_name;
     existing.consent = true;
+    existing.categories = parsed.data.categories;
+    existing.frequency = parsed.data.frequency as EmailFrequency;
+    if (!existing.verified && !existing.verification_token) {
+      existing.verification_token = crypto.randomBytes(20).toString('hex');
+    }
+    existing.updated_at = nowIso;
     saveStore(store);
+
+    const emailDispatched = !existing.verified
+      ? await dispatchNewsletterEmail(existing, req)
+      : false;
+
     return res.json({
       ok: true,
       email: existing.email,
-      message: 'Your weekly opportunity digest preferences are updated.',
+      categories: existing.categories,
+      frequency: existing.frequency,
+      verified: existing.verified,
+      emailServiceConfigured,
+      emailDispatched,
+      message: 'Your email alert preferences have been updated.',
     });
   }
 
@@ -718,15 +1015,63 @@ app.post('/api/newsletter', rateLimit(15, 10 * 60 * 1000), (req: Request, res: R
     first_name: parsed.data.first_name,
     email: emailLower,
     consent: true,
-    subscribed_at: new Date().toISOString(),
+    categories: parsed.data.categories,
+    frequency: parsed.data.frequency as EmailFrequency,
+    verified: false,
+    verification_token: crypto.randomBytes(20).toString('hex'),
+    subscribed_at: nowIso,
+    updated_at: nowIso,
   };
   store.newsletter.unshift(sub);
   saveStore(store);
 
+  const emailDispatched = await dispatchNewsletterEmail(sub, req);
+
   return res.status(201).json({
     ok: true,
     email: sub.email,
-    message: 'Subscribed! You will receive curated deadline alerts and opportunities.',
+    categories: sub.categories,
+    frequency: sub.frequency,
+    verified: sub.verified,
+    emailServiceConfigured,
+    emailDispatched,
+    message: emailDispatched
+      ? 'Subscribed! Check your inbox for your confirmation email.'
+      : 'Preferences saved. Outbound email delivery activates when an email provider key is configured on the server.',
+  });
+});
+
+app.patch('/api/newsletter', rateLimit(20, 10 * 60 * 1000), (req: Request, res: Response) => {
+  const parsed = newsletterUpdateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: 'Enter a valid email and update preferences.',
+      fieldErrors: parsed.error.flatten().fieldErrors,
+    });
+  }
+  const emailLower = parsed.data.email.toLowerCase();
+  const store = getStore();
+  const existing = store.newsletter.find((n) => n.email.toLowerCase() === emailLower);
+  if (!existing) {
+    return res.status(404).json({ error: 'No subscription found for that email address.' });
+  }
+  if (parsed.data.first_name !== undefined) existing.first_name = parsed.data.first_name;
+  if (parsed.data.categories !== undefined) existing.categories = parsed.data.categories;
+  if (parsed.data.frequency !== undefined) existing.frequency = parsed.data.frequency as EmailFrequency;
+  existing.updated_at = new Date().toISOString();
+  saveStore(store);
+
+  return res.json({
+    ok: true,
+    subscription: {
+      first_name: existing.first_name,
+      email: existing.email,
+      categories: existing.categories,
+      frequency: existing.frequency,
+      verified: existing.verified,
+      updated_at: existing.updated_at,
+    },
+    message: 'Email alert preferences updated.',
   });
 });
 
@@ -827,6 +1172,82 @@ app.get('/api/contributor/submissions', requireContributor, (req: AuthedRequest,
   return res.json({ submissions: mine });
 });
 
+app.post(
+  '/api/contributor/check-duplicate',
+  requireContributor,
+  rateLimit(30, 10 * 60 * 1000),
+  (req: AuthedRequest, res: Response) => {
+    const title = typeof req.body?.title === 'string' ? req.body.title.trim().toLowerCase() : '';
+    const sourceUrl =
+      typeof req.body?.source_url === 'string' ? req.body.source_url.trim() : '';
+    const regUrl =
+      typeof req.body?.registration_url === 'string' ? req.body.registration_url.trim() : '';
+
+    const normalizedUrls = [sourceUrl, regUrl]
+      .filter(Boolean)
+      .map(normalizeUrlForCompare);
+
+    const store = getStore();
+    const matches: {
+      id: string;
+      kind: 'opportunity' | 'submission';
+      title: string;
+      organiser: string;
+      status: string;
+      slug?: string;
+    }[] = [];
+
+    for (const opp of store.opportunities) {
+      if (opp.status === 'archived') continue;
+      const urlHit = normalizedUrls.some(
+        (u) =>
+          u === normalizeUrlForCompare(opp.source_url) ||
+          u === normalizeUrlForCompare(opp.registration_url)
+      );
+      const titleHit =
+        title.length >= 6 &&
+        (opp.title.toLowerCase().trim() === title ||
+          opp.title.toLowerCase().includes(title) ||
+          title.includes(opp.title.toLowerCase()));
+      if (urlHit || titleHit) {
+        matches.push({
+          id: opp.id,
+          kind: 'opportunity',
+          title: opp.title,
+          organiser: opp.organiser,
+          status: opp.status,
+          slug: opp.slug,
+        });
+      }
+    }
+
+    for (const sub of store.submissions) {
+      if (sub.status === 'draft' || sub.status === 'rejected' || sub.status === 'published') {
+        continue;
+      }
+      const pf = sub.proposed_fields;
+      const urlHit = normalizedUrls.some(
+        (u) =>
+          (pf.source_url && u === normalizeUrlForCompare(pf.source_url)) ||
+          (pf.registration_url && u === normalizeUrlForCompare(pf.registration_url))
+      );
+      const titleHit =
+        title.length >= 6 && pf.title.toLowerCase().trim() === title;
+      if (urlHit || titleHit) {
+        matches.push({
+          id: sub.id,
+          kind: 'submission',
+          title: pf.title,
+          organiser: pf.organiser,
+          status: sub.status,
+        });
+      }
+    }
+
+    return res.json({ matches: matches.slice(0, 5) });
+  }
+);
+
 function buildProposedFields(
   data: ReturnType<typeof submissionSchema.parse>
 ): SubmissionProposedFields {
@@ -845,8 +1266,11 @@ function buildProposedFields(
     eligibility: data.eligibility,
     qualifications: data.qualifications || [],
     required_skills: data.required_skills || [],
+    required_documents: data.required_documents || [],
     benefits: data.benefits || [],
     application_instructions: data.application_instructions || '',
+    contact_info: data.contact_info || '',
+    supporting_evidence: data.supporting_evidence || '',
     fee: data.fee,
     source_url: data.source_url,
     registration_url: data.registration_url,
@@ -1037,6 +1461,9 @@ app.get('/api/admin/overview', requireAdmin, (_req: Request, res: Response) => {
   const store = getStore();
   const counts = {
     pendingSubmissions: store.submissions.filter((s) => s.status === 'pending').length,
+    updatesRequestedSubmissions: store.submissions.filter(
+      (s) => s.status === 'updates_requested'
+    ).length,
     published: store.opportunities.filter((o) => o.status === 'published').length,
     expired: store.opportunities.filter((o) => o.status === 'expired').length,
     cancelled: store.opportunities.filter((o) => o.status === 'cancelled').length,
@@ -1052,7 +1479,7 @@ app.get('/api/admin/overview', requireAdmin, (_req: Request, res: Response) => {
     const matches = store.opportunities.filter(
       (other) =>
         other.id !== opp.id &&
-        (other.source_url.toLowerCase() === opp.source_url.toLowerCase() ||
+        (normalizeUrlForCompare(other.source_url) === normalizeUrlForCompare(opp.source_url) ||
           other.title.toLowerCase().trim() === opp.title.toLowerCase().trim())
     );
     if (matches.length > 0) {
@@ -1070,26 +1497,51 @@ app.get('/api/admin/overview', requireAdmin, (_req: Request, res: Response) => {
     announcements: store.announcements,
     source_registry: store.source_registry,
     duplicateFlags,
+    audit_logs: (store.audit_logs || []).slice(0, 100),
   });
 });
 
-// Admin moderate contributor submission (Approve & Publish or Reject)
+// Admin moderate contributor submission (Approve & Publish, Request Updates, or Reject)
 app.post('/api/admin/submissions/:id/review', requireAdmin, (req: Request, res: Response) => {
   const action = req.body?.action;
   const reviewNote = typeof req.body?.review_note === 'string' ? req.body.review_note.trim() : '';
   const featured = Boolean(req.body?.featured);
 
-  if (action !== 'approve' && action !== 'reject') {
-    return res.status(400).json({ error: 'Action must be "approve" or "reject".' });
+  if (action !== 'approve' && action !== 'reject' && action !== 'request_updates') {
+    return res
+      .status(400)
+      .json({ error: 'Action must be "approve", "request_updates", or "reject".' });
   }
-  if (action === 'reject' && reviewNote.length < 3) {
-    return res.status(400).json({ error: 'Provide brief feedback when rejecting a submission.' });
+  if ((action === 'reject' || action === 'request_updates') && reviewNote.length < 3) {
+    return res.status(400).json({
+      error:
+        action === 'reject'
+          ? 'Provide brief feedback when rejecting a submission.'
+          : 'Describe what updates or clarifications are needed.',
+    });
   }
 
   const store = getStore();
   const submission = store.submissions.find((s) => s.id === req.params.id);
   if (!submission) {
     return res.status(404).json({ error: 'Submission not found.' });
+  }
+
+  if (req.body?.proposed_fields && typeof req.body.proposed_fields === 'object') {
+    const edited = submissionSchema
+      .omit({ contact_email: true })
+      .partial()
+      .safeParse(req.body.proposed_fields);
+    if (!edited.success) {
+      return res.status(400).json({
+        error: 'Check edited submission fields before saving.',
+        fieldErrors: edited.error.flatten().fieldErrors,
+      });
+    }
+    submission.proposed_fields = {
+      ...submission.proposed_fields,
+      ...(edited.data as Partial<SubmissionProposedFields>),
+    };
   }
 
   const nowIso = new Date().toISOString();
@@ -1099,6 +1551,32 @@ app.post('/api/admin/submissions/:id/review', requireAdmin, (req: Request, res: 
     submission.reviewer = 'Moderator';
     submission.reviewed_at = nowIso;
     submission.updated_at = nowIso;
+    appendAuditLog(store, {
+      action: 'submission_rejected',
+      target_type: 'submission',
+      target_id: submission.id,
+      target_label: submission.proposed_fields.title,
+      note: reviewNote,
+      actor: 'Moderator',
+    });
+    saveStore(store);
+    return res.json({ submission });
+  }
+
+  if (action === 'request_updates') {
+    submission.status = 'updates_requested';
+    submission.review_note = reviewNote;
+    submission.reviewer = 'Moderator';
+    submission.reviewed_at = nowIso;
+    submission.updated_at = nowIso;
+    appendAuditLog(store, {
+      action: 'submission_updates_requested',
+      target_type: 'submission',
+      target_id: submission.id,
+      target_label: submission.proposed_fields.title,
+      note: reviewNote,
+      actor: 'Moderator',
+    });
     saveStore(store);
     return res.json({ submission });
   }
@@ -1126,8 +1604,10 @@ app.post('/api/admin/submissions/:id/review', requireAdmin, (req: Request, res: 
       eligibility: pf.eligibility,
       qualifications: pf.qualifications || [],
       required_skills: pf.required_skills || [],
+      required_documents: pf.required_documents || [],
       benefits: pf.benefits || [],
       application_instructions: pf.application_instructions || '',
+      contact_info: pf.contact_info || '',
       opening_at: pf.opening_at ?? null,
       start_at: pf.start_at ?? null,
       deadline_at: pf.deadline_at ?? null,
@@ -1147,6 +1627,21 @@ app.post('/api/admin/submissions/:id/review', requireAdmin, (req: Request, res: 
     };
     store.opportunities.unshift(opp);
   } else {
+    opp.title = pf.title;
+    opp.summary = pf.summary;
+    opp.description = pf.description;
+    opp.category = pf.category;
+    opp.organiser = pf.organiser;
+    opp.institution = pf.institution || 'Multi-institution / Open';
+    opp.source_url = pf.source_url;
+    opp.registration_url = pf.registration_url;
+    opp.eligibility = pf.eligibility;
+    opp.required_documents = pf.required_documents || [];
+    opp.contact_info = pf.contact_info || '';
+    opp.deadline_at = pf.deadline_at ?? null;
+    opp.location = pf.location;
+    opp.mode = pf.mode;
+    opp.fee = pf.fee;
     opp.status = 'published';
     opp.featured = featured;
     opp.is_sample = false;
@@ -1161,6 +1656,15 @@ app.post('/api/admin/submissions/:id/review', requireAdmin, (req: Request, res: 
   submission.reviewer = 'Moderator';
   submission.reviewed_at = nowIso;
   submission.updated_at = nowIso;
+
+  appendAuditLog(store, {
+    action: 'submission_approved_published',
+    target_type: 'submission',
+    target_id: submission.id,
+    target_label: opp.title,
+    note: submission.review_note || 'Verified & published by moderator.',
+    actor: 'Moderator',
+  });
 
   saveStore(store);
   return res.json({ submission, opportunity: opp });
@@ -1196,8 +1700,10 @@ app.post('/api/admin/opportunities', requireAdmin, (req: Request, res: Response)
     eligibility: data.eligibility,
     qualifications: data.qualifications || [],
     required_skills: data.required_skills || [],
+    required_documents: data.required_documents || [],
     benefits: data.benefits || [],
     application_instructions: data.application_instructions || '',
+    contact_info: data.contact_info || '',
     opening_at: data.opening_at ?? null,
     start_at: data.start_at ?? null,
     deadline_at: data.deadline_at ?? null,
@@ -1217,6 +1723,14 @@ app.post('/api/admin/opportunities', requireAdmin, (req: Request, res: Response)
   };
 
   store.opportunities.unshift(created);
+  appendAuditLog(store, {
+    action: 'opportunity_created_direct',
+    target_type: 'opportunity',
+    target_id: created.id,
+    target_label: created.title,
+    note: `Published directly under ${created.category}`,
+    actor: 'Moderator',
+  });
   saveStore(store);
 
   return res.status(201).json({ opportunity: created });
@@ -1253,10 +1767,12 @@ app.patch('/api/admin/opportunities/:id', requireAdmin, (req: Request, res: Resp
   if (patch.eligibility !== undefined) opp.eligibility = patch.eligibility;
   if (patch.qualifications !== undefined) opp.qualifications = patch.qualifications;
   if (patch.required_skills !== undefined) opp.required_skills = patch.required_skills;
+  if (patch.required_documents !== undefined) opp.required_documents = patch.required_documents;
   if (patch.benefits !== undefined) opp.benefits = patch.benefits;
   if (patch.application_instructions !== undefined) {
     opp.application_instructions = patch.application_instructions;
   }
+  if (patch.contact_info !== undefined) opp.contact_info = patch.contact_info;
   if (patch.opening_at !== undefined) opp.opening_at = patch.opening_at;
   if (patch.start_at !== undefined) opp.start_at = patch.start_at;
   if (patch.deadline_at !== undefined) opp.deadline_at = patch.deadline_at;
@@ -1293,6 +1809,15 @@ app.patch('/api/admin/opportunities/:id', requireAdmin, (req: Request, res: Resp
     linkedSub.updated_at = nowIso;
   }
 
+  appendAuditLog(store, {
+    action: 'opportunity_updated',
+    target_type: 'opportunity',
+    target_id: opp.id,
+    target_label: opp.title,
+    note: `Status: ${opp.status}${opp.featured ? ' · Featured' : ''}`,
+    actor: 'Moderator',
+  });
+
   saveStore(store);
   return res.json({ opportunity: opp });
 });
@@ -1316,6 +1841,14 @@ app.post('/api/admin/categories', requireAdmin, (req: Request, res: Response) =>
     sort_order: store.categories.length + 1,
   };
   store.categories.push(cat);
+  appendAuditLog(store, {
+    action: 'category_created',
+    target_type: 'category',
+    target_id: cat.id,
+    target_label: cat.name,
+    note: cat.description,
+    actor: 'Moderator',
+  });
   saveStore(store);
   return res.status(201).json({ category: cat });
 });
@@ -1335,6 +1868,14 @@ app.patch('/api/admin/categories/:id', requireAdmin, (req: Request, res: Respons
   if (typeof req.body?.active === 'boolean') {
     cat.active = req.body.active;
   }
+  appendAuditLog(store, {
+    action: 'category_updated',
+    target_type: 'category',
+    target_id: cat.id,
+    target_label: cat.name,
+    note: cat.active ? 'Active' : 'Hidden',
+    actor: 'Moderator',
+  });
   saveStore(store);
   return res.json({ category: cat });
 });
@@ -1351,6 +1892,14 @@ app.patch('/api/admin/contributors/:id', requireAdmin, (req: Request, res: Respo
     return res.status(404).json({ error: 'Contributor not found.' });
   }
   contrib.status = status;
+  appendAuditLog(store, {
+    action: 'contributor_status_updated',
+    target_type: 'contributor',
+    target_id: contrib.id,
+    target_label: contrib.name,
+    note: `Account status set to ${status}`,
+    actor: 'Moderator',
+  });
   saveStore(store);
   return res.json({ contributor: sanitizePublicContributor(contrib) });
 });
@@ -1371,6 +1920,14 @@ app.post('/api/admin/announcements', requireAdmin, (req: Request, res: Response)
     active: true,
   };
   store.announcements.unshift(announcement);
+  appendAuditLog(store, {
+    action: 'announcement_posted',
+    target_type: 'announcement',
+    target_id: announcement.id,
+    target_label: announcement.title,
+    note: announcement.body.slice(0, 90),
+    actor: 'Moderator',
+  });
   saveStore(store);
   return res.status(201).json({ announcement });
 });
@@ -1384,6 +1941,14 @@ app.patch('/api/admin/announcements/:id', requireAdmin, (req: Request, res: Resp
   if (typeof req.body?.active === 'boolean') {
     announcement.active = req.body.active;
   }
+  appendAuditLog(store, {
+    action: 'announcement_toggled',
+    target_type: 'announcement',
+    target_id: announcement.id,
+    target_label: announcement.title,
+    note: announcement.active ? 'Activated' : 'Paused',
+    actor: 'Moderator',
+  });
   saveStore(store);
   return res.json({ announcement });
 });
@@ -1401,6 +1966,14 @@ app.patch('/api/admin/reports/:id', requireAdmin, (req: Request, res: Response) 
   }
   report.status = status;
   report.resolved_at = status === 'open' ? null : new Date().toISOString();
+  appendAuditLog(store, {
+    action: 'report_updated',
+    target_type: 'report',
+    target_id: report.id,
+    target_label: report.opportunity_title,
+    note: `Marked ${status}`,
+    actor: 'Moderator',
+  });
   saveStore(store);
   return res.json({ report });
 });
@@ -1573,8 +2146,11 @@ app.post('/api/admin/ingestion-queue', requireAdmin, (req: Request, res: Respons
       eligibility: data.eligibility,
       qualifications: data.qualifications || [],
       required_skills: data.required_skills || [],
+      required_documents: data.required_documents || [],
       benefits: data.benefits || [],
       application_instructions: data.application_instructions || '',
+      contact_info: data.contact_info || '',
+      supporting_evidence: data.supporting_evidence || '',
       fee: data.fee,
       source_url: data.source_url,
       registration_url: data.registration_url,
@@ -1582,7 +2158,7 @@ app.post('/api/admin/ingestion-queue', requireAdmin, (req: Request, res: Respons
       interest_tags: (data.interest_tags || []) as InterestTag[],
     },
     status: 'pending',
-    review_note: 'Queued from WhatsApp / Announcement Ingestion Prototype — human verification required',
+    review_note: 'Queued from WhatsApp / Announcement Ingestion Queue — human verification required',
     reviewer: null,
     opportunity_id: null,
     created_at: nowIso,
@@ -1590,6 +2166,14 @@ app.post('/api/admin/ingestion-queue', requireAdmin, (req: Request, res: Respons
     reviewed_at: null,
   };
   store.submissions.unshift(submission);
+  appendAuditLog(store, {
+    action: 'whatsapp_ingestion_queued',
+    target_type: 'submission',
+    target_id: submission.id,
+    target_label: submission.proposed_fields.title,
+    note: 'Extracted announcement queued for verification',
+    actor: 'Moderator',
+  });
   saveStore(store);
   return res.status(201).json({ submission });
 });
@@ -1599,18 +2183,38 @@ async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';
 
   if (!isProd) {
-    app.use(
-      '/src/assets/images',
-      express.static(path.resolve(process.cwd(), 'src', 'assets', 'images'), {
-        maxAge: '1d',
-      })
-    );
+    // Self-heal any browser holding a stale dev Service Worker from earlier builds
+    app.get(['/dev-sw.js', '/sw.js'], (_req: Request, res: Response) => {
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store, max-age=0');
+      res.send(
+        [
+          "self.addEventListener('install', () => self.skipWaiting());",
+          "self.addEventListener('activate', (event) => {",
+          '  event.waitUntil(',
+          '    caches.keys()',
+          '      .then((keys) => Promise.all(keys.map((key) => caches.delete(key))))',
+          '      .then(() => self.registration.unregister())',
+          "      .then(() => self.clients.matchAll({ type: 'window' }))",
+          '      .then((clients) => clients.forEach((client) => client.navigate(client.url)))',
+          '  );',
+          '});',
+        ].join('\n')
+      );
+    });
+
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
     });
     app.use(vite.middlewares);
+    app.use(
+      '/src/assets/images',
+      express.static(path.resolve(process.cwd(), 'src', 'assets', 'images'), {
+        maxAge: '1d',
+      })
+    );
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
     app.use(

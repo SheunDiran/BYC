@@ -10,7 +10,10 @@ import {
   List,
   MapPin,
 } from 'lucide-react';
+import techSummitImg from '../assets/images/hero_tech_summit_1795779547798.jpg';
 import { AppShell } from '../components/AppShell.tsx';
+import { PageHeroBanner } from '../components/PageHeroBanner.tsx';
+import { ScrollReveal } from '../components/ScrollReveal.tsx';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
 import { fetchOpportunities } from '../lib/api.ts';
 import { downloadOpportunityIcs, formatWatDateTime } from '../lib/dates.ts';
@@ -49,7 +52,7 @@ export const CalendarPage: React.FC = () => {
 
   useEffect(() => {
     let active = true;
-    fetchOpportunities({ sort: 'upcoming_start' })
+    fetchOpportunities({ sort: 'upcoming_start', limit: 200 })
       .then((list) => {
         if (active) setOpportunities(list);
       })
@@ -147,25 +150,22 @@ export const CalendarPage: React.FC = () => {
 
   return (
     <AppShell pageTitle="Calendar" savedCount={savedIds.length}>
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#242A26] dark:text-[#F4EFE7]">
-              Events &amp; Deadlines Calendar
-            </h1>
-            <p className="text-xs sm:text-sm text-[#747C75] dark:text-[#A6B5AC] mt-1">
-              Track conferences, hackathons, workshops, and submission cut-offs across universities.
-            </p>
-          </div>
-
-          <div className="inline-flex rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-1 self-start">
+      <PageHeroBanner
+        imageSrc={techSummitImg}
+        imageAlt="Students participating in a university tech summit and hackathon"
+        eyebrow="Schedule & Cut-offs (WAT)"
+        title="Events & Deadlines Calendar"
+        subtitle="Track conferences, hackathons, workshops, and submission cut-offs across universities—with one-click .ics exports."
+        compact
+        rightSlot={
+          <div className="inline-flex rounded-xl border border-[#FFFFFF]/25 bg-[#0B221B]/80 backdrop-blur-md p-1">
             <button
               type="button"
               onClick={() => setViewMode('month')}
-              className={`min-h-[40px] px-4 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 ${
+              className={`min-h-[40px] px-4 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
                 viewMode === 'month'
-                  ? 'bg-[#173D32] text-[#F7EFE6] dark:bg-[#D8C39E] dark:text-[#102C25]'
-                  : 'text-[#747C75] dark:text-[#A6B5AC]'
+                  ? 'bg-[#FFFFFF] text-[#0B221B]'
+                  : 'text-[#E2E8F0] hover:text-[#FFFFFF]'
               }`}
             >
               <CalendarDays className="w-4 h-4" />
@@ -174,63 +174,66 @@ export const CalendarPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setViewMode('list')}
-              className={`min-h-[40px] px-4 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 ${
+              className={`min-h-[40px] px-4 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
                 viewMode === 'list'
-                  ? 'bg-[#173D32] text-[#F7EFE6] dark:bg-[#D8C39E] dark:text-[#102C25]'
-                  : 'text-[#747C75] dark:text-[#A6B5AC]'
+                  ? 'bg-[#FFFFFF] text-[#0B221B]'
+                  : 'text-[#E2E8F0] hover:text-[#FFFFFF]'
               }`}
             >
               <List className="w-4 h-4" />
               <span>Schedule List</span>
             </button>
           </div>
-        </div>
+        }
+      />
 
-        {/* Filters */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label htmlFor="cal-cat" className="sr-only">
-              Filter by category
-            </label>
-            <select
-              id="cal-cat"
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-              className="w-full min-h-[44px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] px-3 text-sm text-[#242A26] dark:text-[#F4EFE7]"
-            >
-              {categories.map((c) => (
-                <option key={c} value={c}>
-                  {c === 'All' ? 'All categories' : c}
-                </option>
-              ))}
-            </select>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+        <ScrollReveal>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="cal-cat" className="sr-only">
+                Filter by category
+              </label>
+              <select
+                id="cal-cat"
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                className="w-full min-h-[44px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] px-3 text-sm text-[#18181B] dark:text-[#F4F6FF]"
+              >
+                {categories.map((c) => (
+                  <option key={c} value={c}>
+                    {c === 'All' ? 'All categories' : c}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="cal-inst" className="sr-only">
+                Filter by institution
+              </label>
+              <select
+                id="cal-inst"
+                value={institutionFilter}
+                onChange={(e) => setInstitutionFilter(e.target.value)}
+                className="w-full min-h-[44px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] px-3 text-sm text-[#18181B] dark:text-[#F4F6FF]"
+              >
+                {institutions.map((inst) => (
+                  <option key={inst} value={inst}>
+                    {inst === 'All' ? 'All institutions' : inst}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
-          <div>
-            <label htmlFor="cal-inst" className="sr-only">
-              Filter by institution
-            </label>
-            <select
-              id="cal-inst"
-              value={institutionFilter}
-              onChange={(e) => setInstitutionFilter(e.target.value)}
-              className="w-full min-h-[44px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] px-3 text-sm text-[#242A26] dark:text-[#F4EFE7]"
-            >
-              {institutions.map((inst) => (
-                <option key={inst} value={inst}>
-                  {inst === 'All' ? 'All institutions' : inst}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
+        </ScrollReveal>
 
         {loading ? (
-          <div className="h-96 rounded-3xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5]/60 dark:bg-[#11251E]/60 animate-pulse" />
+          <div className="h-96 rounded-3xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#1A1E36]/60 animate-pulse" />
         ) : viewMode === 'month' ? (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <section className="lg:col-span-8 rounded-3xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-4 sm:p-6">
+            <section className="lg:col-span-8 rounded-3xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-4 sm:p-6">
               <div className="flex items-center justify-between mb-5">
-                <h2 className="font-display text-lg font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                <h2 className="font-display text-lg font-semibold text-[#18181B] dark:text-[#F4F6FF]">
                   {monthLabel}
                 </h2>
                 <div className="flex items-center gap-2">
@@ -242,7 +245,7 @@ export const CalendarPage: React.FC = () => {
                         new Date(cursorMonth.getFullYear(), cursorMonth.getMonth() - 1, 1)
                       )
                     }
-                    className="min-h-[40px] min-w-[40px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] flex items-center justify-center"
+                    className="min-h-[40px] min-w-[40px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] flex items-center justify-center hover:border-[#0F766E]"
                   >
                     <ChevronLeft className="w-4 h-4" />
                   </button>
@@ -254,14 +257,14 @@ export const CalendarPage: React.FC = () => {
                         new Date(cursorMonth.getFullYear(), cursorMonth.getMonth() + 1, 1)
                       )
                     }
-                    className="min-h-[40px] min-w-[40px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] flex items-center justify-center"
+                    className="min-h-[40px] min-w-[40px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] flex items-center justify-center hover:border-[#0F766E]"
                   >
                     <ChevronRight className="w-4 h-4" />
                   </button>
                 </div>
               </div>
 
-              <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-semibold uppercase tracking-wider text-[#747C75] dark:text-[#A6B5AC] mb-2">
+              <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-semibold uppercase tracking-wider text-[#71717A] dark:text-[#94A3B8] mb-2">
                 {WEEKDAYS.map((d) => (
                   <div key={d} className="py-1">
                     {d}
@@ -283,8 +286,8 @@ export const CalendarPage: React.FC = () => {
                       onClick={() => setSelectedDay(cell.dateKey!)}
                       className={`min-h-[54px] sm:min-h-[70px] rounded-xl border p-1.5 sm:p-2 flex flex-col items-start justify-between text-left transition-colors ${
                         isSelected
-                          ? 'border-[#173D32] bg-[#173D32] text-[#F7EFE6] dark:border-[#D8C39E] dark:bg-[#173128]'
-                          : 'border-[#DFD7C8]/70 dark:border-[#214036] hover:border-[#173D32]/50'
+                          ? 'border-[#0F766E] bg-[#0F766E] text-[#FFFFFF]'
+                          : 'border-[#E2E8F0] dark:border-[#2E325C] hover:border-[#0F766E]/60'
                       }`}
                     >
                       <span className="font-mono text-xs font-semibold tabular-nums">
@@ -294,8 +297,8 @@ export const CalendarPage: React.FC = () => {
                         <span
                           className={`text-[10px] font-mono font-semibold ${
                             isSelected
-                              ? 'text-[#D8C39E]'
-                              : 'text-[#173D32] dark:text-[#D8C39E]'
+                              ? 'text-[#CCFBF1]'
+                              : 'text-[#0F766E] dark:text-[#5EEAD4]'
                           }`}
                         >
                           {dayEvents.length} item{dayEvents.length > 1 ? 's' : ''}
@@ -308,13 +311,13 @@ export const CalendarPage: React.FC = () => {
             </section>
 
             {/* Selected Day Agenda */}
-            <aside className="lg:col-span-4 rounded-3xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-4">
-              <h2 className="font-display text-base font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+            <aside className="lg:col-span-4 rounded-3xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-5 space-y-4">
+              <h2 className="font-display text-base font-semibold text-[#18181B] dark:text-[#F4F6FF]">
                 Agenda · {selectedDay}
               </h2>
 
               {selectedDayEntries.length === 0 ? (
-                <p className="text-xs sm:text-sm text-[#747C75] dark:text-[#A6B5AC] leading-relaxed">
+                <p className="text-xs sm:text-sm text-[#52525B] dark:text-[#B9BFE3] leading-relaxed">
                   No deadlines or events on this date. Select any highlighted day or switch to Schedule List to view all upcoming dates.
                 </p>
               ) : (
@@ -324,17 +327,17 @@ export const CalendarPage: React.FC = () => {
                     return (
                       <div
                         key={entry.key}
-                        className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] p-3.5 space-y-2"
+                        className="rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] p-3.5 space-y-2"
                       >
                         <div className="flex items-center justify-between gap-2 text-[11px] font-semibold">
-                          <span className="text-[#173D32] dark:text-[#D8C39E]">
+                          <span className="text-[#0F766E] dark:text-[#5EEAD4]">
                             {entry.kind} · {entry.opportunity.category}
                           </span>
                           <button
                             type="button"
                             onClick={() => toggleSavedId(entry.opportunity.id)}
                             aria-label="Save opportunity"
-                            className="p-1 text-[#173D32] dark:text-[#D8C39E]"
+                            className="p-1 text-[#0F766E] dark:text-[#5EEAD4]"
                           >
                             <Bookmark
                               className="w-4 h-4"
@@ -344,17 +347,17 @@ export const CalendarPage: React.FC = () => {
                         </div>
                         <Link
                           to={`/opportunities/${entry.opportunity.slug}`}
-                          className="block font-display text-sm font-semibold text-[#242A26] dark:text-[#F4EFE7] hover:underline"
+                          className="block font-display text-sm font-semibold text-[#18181B] dark:text-[#F4F6FF] hover:underline"
                         >
                           {entry.opportunity.title}
                         </Link>
-                        <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">
+                        <p className="text-xs text-[#52525B] dark:text-[#B9BFE3]">
                           {entry.opportunity.institution} · {formatWatDateTime(entry.iso)}
                         </p>
                         <button
                           type="button"
                           onClick={() => downloadOpportunityIcs(entry.opportunity)}
-                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#173D32] dark:text-[#D8C39E] hover:underline"
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F766E] dark:text-[#5EEAD4] hover:underline"
                         >
                           <CalendarPlus className="w-3.5 h-3.5" />
                           <span>Add to calendar (.ics)</span>
@@ -371,11 +374,11 @@ export const CalendarPage: React.FC = () => {
             {calendarEntries.map((entry) => (
               <div
                 key={entry.key}
-                className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                className="rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
               >
                 <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#747C75] dark:text-[#A6B5AC]">
-                    <span className="font-semibold text-[#173D32] dark:text-[#D8C39E]">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#52525B] dark:text-[#B9BFE3]">
+                    <span className="font-semibold text-[#0F766E] dark:text-[#5EEAD4]">
                       {entry.kind}
                     </span>
                     <span aria-hidden="true">·</span>
@@ -388,11 +391,11 @@ export const CalendarPage: React.FC = () => {
                   </div>
                   <Link
                     to={`/opportunities/${entry.opportunity.slug}`}
-                    className="block font-display text-base font-semibold text-[#242A26] dark:text-[#F4EFE7] hover:underline"
+                    className="block font-display text-base font-semibold text-[#18181B] dark:text-[#F4F6FF] hover:underline"
                   >
                     {entry.opportunity.title}
                   </Link>
-                  <p className="text-xs text-[#747C75] dark:text-[#A6B5AC] flex items-center gap-1.5">
+                  <p className="text-xs text-[#52525B] dark:text-[#B9BFE3] flex items-center gap-1.5">
                     <MapPin className="w-3.5 h-3.5" />
                     <span>
                       {entry.opportunity.institution} · {entry.opportunity.location}
@@ -404,14 +407,14 @@ export const CalendarPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => downloadOpportunityIcs(entry.opportunity)}
-                    className="min-h-[40px] px-3.5 rounded-xl border border-[#DFD7C8] dark:border-[#214036] text-xs font-semibold inline-flex items-center gap-1.5"
+                    className="min-h-[40px] px-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] text-xs font-semibold inline-flex items-center gap-1.5 hover:border-[#0F766E]"
                   >
                     <CalendarPlus className="w-3.5 h-3.5" />
                     <span>Export .ics</span>
                   </button>
                   <Link
                     to={`/opportunities/${entry.opportunity.slug}`}
-                    className="min-h-[40px] px-4 rounded-xl bg-[#173D32] dark:bg-[#D8C39E] text-[#F7EFE6] dark:text-[#102C25] text-xs font-semibold inline-flex items-center"
+                    className="min-h-[40px] px-4 rounded-xl bg-[#0F766E] text-[#FFFFFF] text-xs font-semibold inline-flex items-center hover:bg-[#0D5F59]"
                   >
                     View
                   </Link>

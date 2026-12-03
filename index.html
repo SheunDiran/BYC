@@ -9,37 +9,36 @@
     <meta property="og:description" content="Mobile-first student opportunity companion for discovering verified internships, scholarships, volunteering, events, hackathons, fellowships, and workshops across universities." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="theme-color" content="#0B1A15" />
+    <meta name="theme-color" content="#FFFFFF" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="BeyondClass" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
-    <link rel="preload" as="image" href="/src/assets/images/welcome_students_workshop_1795779547728.jpg" fetchpriority="high" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Sora:wght@500;600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <script>
       (function () {
         try {
           var t = localStorage.getItem('btc_theme_v1');
-          if (t === 'light') {
-            document.documentElement.classList.remove('dark');
-            var meta = document.querySelector('meta[name="theme-color"]');
-            if (meta) meta.setAttribute('content', '#173D32');
-          } else {
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (t === 'dark') {
             document.documentElement.classList.add('dark');
+            if (meta) meta.setAttribute('content', '#111424');
+          } else {
+            document.documentElement.classList.remove('dark');
+            if (meta) meta.setAttribute('content', '#FFFFFF');
           }
         } catch (e) {
-          document.documentElement.classList.add('dark');
+          document.documentElement.classList.remove('dark');
         }
       })();
     </script>
   </head>
-  <body class="bg-[#F7EFE6] text-[#242A26] dark:bg-[#0B1A15] dark:text-[#F4EFE7] antialiased selection:bg-[#173D32] selection:text-[#F7EFE6] dark:selection:bg-[#D8C39E] dark:selection:text-[#102C25] transition-colors duration-200">
+  <body class="bg-[#FFFFFF] text-[#18181B] dark:bg-[#111424] dark:text-[#F4F6FF] antialiased selection:bg-[#0F766E] selection:text-[#FFFFFF] dark:selection:bg-[#7DD3FC] dark:selection:text-[#111424] transition-colors duration-200">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

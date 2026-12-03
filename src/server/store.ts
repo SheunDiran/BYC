@@ -1,16 +1,18 @@
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
-import type {
-  CategoryEntry,
-  ContributorAccount,
-  NewsletterSubscription,
-  Opportunity,
-  PlatformAnnouncement,
-  PublicContributor,
-  ReportRecord,
-  SourceRegistryEntry,
-  SubmissionRecord,
+import {
+  normalizeOpportunityCategory,
+  type AdminAuditEntry,
+  type CategoryEntry,
+  type ContributorAccount,
+  type NewsletterSubscription,
+  type Opportunity,
+  type PlatformAnnouncement,
+  type PublicContributor,
+  type ReportRecord,
+  type SourceRegistryEntry,
+  type SubmissionRecord,
 } from '../shared/types.ts';
 import {
   INITIAL_ANNOUNCEMENTS,
@@ -28,6 +30,7 @@ export interface StoreData {
   contributors: ContributorAccount[];
   newsletter: NewsletterSubscription[];
   announcements: PlatformAnnouncement[];
+  audit_logs: AdminAuditEntry[];
   admin_credential_hash: string | null;
 }
 
@@ -38,15 +41,8 @@ const SESSION_SECRET =
   process.env.ADMIN_SESSION_SECRET?.trim() ||
   crypto.randomBytes(32).toString('hex');
 
-const LEGACY_CATEGORY_MAP: Record<string, string> = {
-  Events: 'Conferences & Events',
-  Scholarships: 'Scholarships & Grants',
-  Competitions: 'Competitions & Challenges',
-};
-
 function normalizeCategoryName(cat: unknown): string {
-  if (typeof cat !== 'string' || !cat.trim()) return 'Other';
-  return LEGACY_CATEGORY_MAP[cat.trim()] || cat.trim();
+  return normalizeOpportunityCategory(cat);
 }
 
 function normalizeOpportunity(raw: Partial<Opportunity>): Opportunity {
@@ -69,9 +65,11 @@ function normalizeOpportunity(raw: Partial<Opportunity>): Opportunity {
     eligibility: raw.eligibility || 'Open to eligible students',
     qualifications: Array.isArray(raw.qualifications) ? raw.qualifications : [],
     required_skills: Array.isArray(raw.required_skills) ? raw.required_skills : [],
+    required_documents: Array.isArray(raw.required_documents) ? raw.required_documents : [],
     benefits: Array.isArray(raw.benefits) ? raw.benefits : [],
     application_instructions:
       typeof raw.application_instructions === 'string' ? raw.application_instructions : '',
+    contact_info: typeof raw.contact_info === 'string' ? raw.contact_info : '',
     opening_at: raw.opening_at ?? null,
     start_at: raw.start_at ?? null,
     deadline_at: raw.deadline_at ?? null,
@@ -114,8 +112,11 @@ function normalizeSubmission(raw: Partial<SubmissionRecord>): SubmissionRecord {
       eligibility: pf.eligibility || '',
       qualifications: Array.isArray(pf.qualifications) ? pf.qualifications : [],
       required_skills: Array.isArray(pf.required_skills) ? pf.required_skills : [],
+      required_documents: Array.isArray(pf.required_documents) ? pf.required_documents : [],
       benefits: Array.isArray(pf.benefits) ? pf.benefits : [],
       application_instructions: pf.application_instructions || '',
+      contact_info: pf.contact_info || '',
+      supporting_evidence: pf.supporting_evidence || '',
       fee: pf.fee || 'Free',
       source_url: pf.source_url || '',
       registration_url: pf.registration_url || '',
@@ -129,6 +130,21 @@ function normalizeSubmission(raw: Partial<SubmissionRecord>): SubmissionRecord {
     created_at: raw.created_at || nowIso,
     updated_at: raw.updated_at || raw.created_at || nowIso,
     reviewed_at: raw.reviewed_at ?? null,
+  };
+}
+
+function normalizeNewsletter(raw: Partial<NewsletterSubscription>): NewsletterSubscription {
+  return {
+    id: raw.id || `nl-${crypto.randomUUID()}`,
+    first_name: raw.first_name || 'Student',
+    email: (raw.email || '').toLowerCase(),
+    consent: Boolean(raw.consent),
+    categories: Array.isArray(raw.categories) ? raw.categories : [],
+    frequency: raw.frequency === 'instant' || raw.frequency === 'deadlines' ? raw.frequency : 'weekly',
+    verified: Boolean(raw.verified),
+    verification_token: raw.verification_token,
+    subscribed_at: raw.subscribed_at || new Date().toISOString(),
+    updated_at: raw.updated_at,
   };
 }
 
@@ -146,6 +162,7 @@ function ensureStoreFile(): StoreData {
       contributors: [],
       newsletter: [],
       announcements: INITIAL_ANNOUNCEMENTS,
+      audit_logs: [],
       admin_credential_hash: null,
     };
     writeStoreAtomic(initial);
@@ -169,6 +186,28 @@ function ensureStoreFile(): StoreData {
     }
   }
 
+  const existingCategories =
+    Array.isArray(parsed.categories) && parsed.categories.length > 0
+      ? parsed.categories
+      : INITIAL_CATEGORIES;
+  const normalizedCategorySet = new Set(
+    existingCategories.map((c) => normalizeOpportunityCategory(c.name).toLowerCase())
+  );
+  const mergedCategories: CategoryEntry[] = [...INITIAL_CATEGORIES];
+  for (const existing of existingCategories) {
+    const canonical = normalizeOpportunityCategory(existing.name);
+    if (!mergedCategories.some((m) => m.name.toLowerCase() === canonical.toLowerCase())) {
+      mergedCategories.push({
+        ...existing,
+        name: canonical,
+        sort_order: mergedCategories.length + 1,
+      });
+    } else if (!existing.active && normalizedCategorySet.has(canonical.toLowerCase())) {
+      const idx = mergedCategories.findIndex((m) => m.name.toLowerCase() === canonical.toLowerCase());
+      if (idx >= 0) mergedCategories[idx] = { ...mergedCategories[idx], active: existing.active };
+    }
+  }
+
   return {
     opportunities: mergedOpps,
     submissions: Array.isArray(parsed.submissions)
@@ -178,16 +217,16 @@ function ensureStoreFile(): StoreData {
     source_registry: Array.isArray(parsed.source_registry)
       ? parsed.source_registry
       : INITIAL_SOURCE_REGISTRY,
-    categories:
-      Array.isArray(parsed.categories) && parsed.categories.length > 0
-        ? parsed.categories
-        : INITIAL_CATEGORIES,
+    categories: mergedCategories,
     contributors: Array.isArray(parsed.contributors) ? parsed.contributors : [],
-    newsletter: Array.isArray(parsed.newsletter) ? parsed.newsletter : [],
+    newsletter: Array.isArray(parsed.newsletter)
+      ? parsed.newsletter.map(normalizeNewsletter)
+      : [],
     announcements:
       Array.isArray(parsed.announcements) && parsed.announcements.length > 0
         ? parsed.announcements
         : INITIAL_ANNOUNCEMENTS,
+    audit_logs: Array.isArray(parsed.audit_logs) ? parsed.audit_logs : [],
     admin_credential_hash:
       typeof parsed.admin_credential_hash === 'string'
         ? parsed.admin_credential_hash

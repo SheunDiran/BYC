@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
+import { sanitizeChecklistIds, toggleChecklistId } from '../lib/cvReadiness.ts';
 import type {
   InterestTag,
   OpportunityCategory,
+  ReminderWindowDays,
   StudentProfile,
   TrackerStatus,
   UserPreferences,
@@ -14,6 +16,9 @@ const READ_UPDATES_KEY = 'btc_read_updates_v1';
 const PREP_STATE_KEY = 'btc_prep_state_v1';
 const NEWSLETTER_KEY = 'btc_newsletter_email_v1';
 const INTRO_SEEN_KEY = 'btc_intro_seen_v1';
+const CV_READINESS_KEY = 'btc_cv_readiness_v1';
+const RECENTLY_VIEWED_KEY = 'btc_recently_viewed_v1';
+const RECENT_SEARCHES_KEY = 'btc_recent_searches_v1';
 const STORAGE_SYNC_EVENT = 'btc-storage-sync';
 
 export interface OpportunityPrepState {
@@ -30,6 +35,7 @@ const DEFAULT_PREFERENCES: UserPreferences = {
   onboardingComplete: false,
   emailDigestEnabled: false,
   pushRemindersEnabled: false,
+  reminderIntervals: [7, 3, 1],
   updatedAt: null,
 };
 
@@ -91,6 +97,9 @@ function normalizePrepEntry(raw?: Partial<OpportunityPrepState>): OpportunityPre
 
 export function getStoredPreferences(): UserPreferences {
   const parsed = safeReadJson<Partial<UserPreferences>>(PREFS_KEY, DEFAULT_PREFERENCES);
+  const reminderIntervals: ReminderWindowDays[] = Array.isArray(parsed.reminderIntervals)
+    ? (parsed.reminderIntervals.filter((n): n is ReminderWindowDays => n === 7 || n === 3 || n === 1))
+    : [7, 3, 1];
   return {
     categories: Array.isArray(parsed.categories)
       ? (parsed.categories as OpportunityCategory[])
@@ -99,6 +108,7 @@ export function getStoredPreferences(): UserPreferences {
     onboardingComplete: Boolean(parsed.onboardingComplete),
     emailDigestEnabled: Boolean(parsed.emailDigestEnabled),
     pushRemindersEnabled: Boolean(parsed.pushRemindersEnabled),
+    reminderIntervals,
     updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : null,
   };
 }
@@ -154,6 +164,15 @@ export function useAppStorage() {
   const [hasSeenIntro, setHasSeenIntroState] = useState<boolean>(() =>
     safeReadJson<boolean>(INTRO_SEEN_KEY, false)
   );
+  const [cvChecklistIds, setCvChecklistIdsState] = useState<string[]>(() =>
+    sanitizeChecklistIds(safeReadJson<unknown>(CV_READINESS_KEY, []))
+  );
+  const [recentlyViewedIds, setRecentlyViewedIdsState] = useState<string[]>(() =>
+    safeReadJson<string[]>(RECENTLY_VIEWED_KEY, [])
+  );
+  const [recentSearches, setRecentSearchesState] = useState<string[]>(() =>
+    safeReadJson<string[]>(RECENT_SEARCHES_KEY, [])
+  );
 
   useEffect(() => {
     const syncAll = () => {
@@ -164,6 +183,11 @@ export function useAppStorage() {
       setPrepMapState(safeReadJson<Record<string, OpportunityPrepState>>(PREP_STATE_KEY, {}));
       setNewsletterEmailState(safeReadJson<string>(NEWSLETTER_KEY, ''));
       setHasSeenIntroState(safeReadJson<boolean>(INTRO_SEEN_KEY, false));
+      setCvChecklistIdsState(
+        sanitizeChecklistIds(safeReadJson<unknown>(CV_READINESS_KEY, []))
+      );
+      setRecentlyViewedIdsState(safeReadJson<string[]>(RECENTLY_VIEWED_KEY, []));
+      setRecentSearchesState(safeReadJson<string[]>(RECENT_SEARCHES_KEY, []));
     };
 
     const handleStorage = (e: StorageEvent) => {
@@ -177,6 +201,9 @@ export function useAppStorage() {
           PREP_STATE_KEY,
           NEWSLETTER_KEY,
           INTRO_SEEN_KEY,
+          CV_READINESS_KEY,
+          RECENTLY_VIEWED_KEY,
+          RECENT_SEARCHES_KEY,
         ].includes(e.key)
       ) {
         syncAll();
@@ -196,6 +223,21 @@ export function useAppStorage() {
     const updated: UserPreferences = {
       ...current,
       ...next,
+      updatedAt: new Date().toISOString(),
+    };
+    safeWriteJson(PREFS_KEY, updated);
+    setPreferencesState(updated);
+  }, []);
+
+  const toggleReminderInterval = useCallback((days: ReminderWindowDays) => {
+    const current = getStoredPreferences();
+    const exists = current.reminderIntervals.includes(days);
+    const nextIntervals = exists
+      ? current.reminderIntervals.filter((d) => d !== days)
+      : ([...current.reminderIntervals, days].sort((a, b) => b - a) as ReminderWindowDays[]);
+    const updated: UserPreferences = {
+      ...current,
+      reminderIntervals: nextIntervals,
       updatedAt: new Date().toISOString(),
     };
     safeWriteJson(PREFS_KEY, updated);
@@ -354,9 +396,65 @@ export function useAppStorage() {
     setHasSeenIntroState(false);
   }, []);
 
+  const toggleCvChecklistItem = useCallback((id: string) => {
+    const current = sanitizeChecklistIds(safeReadJson<unknown>(CV_READINESS_KEY, []));
+    const next = toggleChecklistId(current, id);
+    safeWriteJson(CV_READINESS_KEY, next);
+    setCvChecklistIdsState(next);
+  }, []);
+
+  const resetCvChecklist = useCallback(() => {
+    safeWriteJson(CV_READINESS_KEY, []);
+    setCvChecklistIdsState([]);
+  }, []);
+
+  const restoreCvChecklist = useCallback((ids: string[]) => {
+    const clean = sanitizeChecklistIds(ids);
+    safeWriteJson(CV_READINESS_KEY, clean);
+    setCvChecklistIdsState(clean);
+  }, []);
+
+  const recordRecentlyViewed = useCallback((id: string) => {
+    if (!id) return;
+    const current = safeReadJson<string[]>(RECENTLY_VIEWED_KEY, []);
+    const next = [id, ...current.filter((item) => item !== id)].slice(0, 8);
+    safeWriteJson(RECENTLY_VIEWED_KEY, next);
+    setRecentlyViewedIdsState(next);
+  }, []);
+
+  const clearRecentlyViewed = useCallback(() => {
+    safeWriteJson(RECENTLY_VIEWED_KEY, []);
+    setRecentlyViewedIdsState([]);
+  }, []);
+
+  const recordRecentSearch = useCallback((rawTerm: string) => {
+    const term = rawTerm.trim();
+    if (term.length < 2) return;
+    const current = safeReadJson<string[]>(RECENT_SEARCHES_KEY, []);
+    const next = [
+      term,
+      ...current.filter((item) => item.toLowerCase() !== term.toLowerCase()),
+    ].slice(0, 5);
+    safeWriteJson(RECENT_SEARCHES_KEY, next);
+    setRecentSearchesState(next);
+  }, []);
+
+  const removeRecentSearch = useCallback((term: string) => {
+    const current = safeReadJson<string[]>(RECENT_SEARCHES_KEY, []);
+    const next = current.filter((item) => item.toLowerCase() !== term.toLowerCase());
+    safeWriteJson(RECENT_SEARCHES_KEY, next);
+    setRecentSearchesState(next);
+  }, []);
+
+  const clearRecentSearches = useCallback(() => {
+    safeWriteJson(RECENT_SEARCHES_KEY, []);
+    setRecentSearchesState([]);
+  }, []);
+
   return {
     preferences,
     savePreferences,
+    toggleReminderInterval,
     clearPreferences,
     resetOnboarding,
     profile,
@@ -380,5 +478,16 @@ export function useAppStorage() {
     hasSeenIntro,
     markIntroSeen,
     resetIntroSeen,
+    cvChecklistIds,
+    toggleCvChecklistItem,
+    resetCvChecklist,
+    restoreCvChecklist,
+    recentlyViewedIds,
+    recordRecentlyViewed,
+    clearRecentlyViewed,
+    recentSearches,
+    recordRecentSearch,
+    removeRecentSearch,
+    clearRecentSearches,
   };
 }

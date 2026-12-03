@@ -1,7 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  ClipboardList,
+  Edit3,
   ExternalLink,
   Flag,
   FolderPlus,
@@ -10,6 +12,8 @@ import {
   Lock,
   LogOut,
   Megaphone,
+  MessageSquareWarning,
+  Search,
   ShieldCheck,
   Sparkles,
   Users,
@@ -37,8 +41,13 @@ import {
   type AdminOverviewData,
   type IngestionPreviewResult,
 } from '../lib/api.ts';
-import { formatWatDate } from '../lib/dates.ts';
-import { PARTICIPATION_MODES, type ParticipationMode } from '../shared/types.ts';
+import { formatWatDate, formatWatDateTime } from '../lib/dates.ts';
+import {
+  PARTICIPATION_MODES,
+  type ParticipationMode,
+  type SubmissionProposedFields,
+  type SubmissionRecord,
+} from '../shared/types.ts';
 
 type AdminTab =
   | 'queue'
@@ -47,7 +56,8 @@ type AdminTab =
   | 'categories'
   | 'contributors'
   | 'announcements'
-  | 'reports';
+  | 'reports'
+  | 'audit';
 
 const SAMPLE_WHATSAPP_FORWARD = `📢 *COWRYTECH UNDERGRADUATE PRODUCT & ENGINEERING FELLOWSHIP 2026*
 Open to 200L–400L students across Nigerian universities (Engineering, CS, Design & Business).
@@ -73,6 +83,14 @@ export const AdminPage: React.FC = () => {
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [rejectNotes, setRejectNotes] = useState<Record<string, string>>({});
 
+  // Queue & Listing Filters + Inline Moderation Edits
+  const [queueFilter, setQueueFilter] = useState<string>('all');
+  const [queueQuery, setQueueQuery] = useState<string>('');
+  const [editingSubId, setEditingSubId] = useState<string | null>(null);
+  const [editedFields, setEditedFields] = useState<Partial<SubmissionProposedFields>>({});
+  const [listingFilter, setListingFilter] = useState<string>('all');
+  const [listingQuery, setListingQuery] = useState<string>('');
+
   // New Category
   const [catName, setCatName] = useState('');
   const [catDesc, setCatDesc] = useState('');
@@ -93,7 +111,7 @@ export const AdminPage: React.FC = () => {
   const [newElig, setNewElig] = useState('Open to undergraduates');
   const [newUrl, setNewUrl] = useState('https://');
 
-  // WhatsApp / Forwarded Announcement Ingestion Prototype (Part 7)
+  // WhatsApp / Forwarded Announcement Ingestion Prototype
   const [ingestRaw, setIngestRaw] = useState('');
   const [ingestBusy, setIngestBusy] = useState(false);
   const [ingestResult, setIngestResult] = useState<IngestionPreviewResult | null>(null);
@@ -132,6 +150,36 @@ export const AdminPage: React.FC = () => {
     void loadOverview();
   }, [loadOverview]);
 
+  const filteredSubmissions = useMemo(() => {
+    if (!overview) return [];
+    const q = queueQuery.trim().toLowerCase();
+    return overview.submissions.filter((sub) => {
+      if (queueFilter !== 'all' && sub.status !== queueFilter) return false;
+      if (!q) return true;
+      return (
+        sub.proposed_fields.title.toLowerCase().includes(q) ||
+        sub.proposed_fields.organiser.toLowerCase().includes(q) ||
+        sub.proposed_fields.category.toLowerCase().includes(q) ||
+        (sub.contributor_name || '').toLowerCase().includes(q)
+      );
+    });
+  }, [overview, queueFilter, queueQuery]);
+
+  const filteredOpportunities = useMemo(() => {
+    if (!overview) return [];
+    const q = listingQuery.trim().toLowerCase();
+    return overview.opportunities.filter((opp) => {
+      if (listingFilter !== 'all' && opp.status !== listingFilter) return false;
+      if (!q) return true;
+      return (
+        opp.title.toLowerCase().includes(q) ||
+        opp.organiser.toLowerCase().includes(q) ||
+        opp.institution.toLowerCase().includes(q) ||
+        opp.category.toLowerCase().includes(q)
+      );
+    });
+  }, [overview, listingFilter, listingQuery]);
+
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
@@ -149,23 +197,58 @@ export const AdminPage: React.FC = () => {
     }
   };
 
-  const handleReviewSubmission = async (id: string, action: 'approve' | 'reject') => {
+  const openModerationEditor = (sub: SubmissionRecord) => {
+    if (editingSubId === sub.id) {
+      setEditingSubId(null);
+      setEditedFields({});
+      return;
+    }
+    setEditingSubId(sub.id);
+    setEditedFields({
+      title: sub.proposed_fields.title,
+      category: sub.proposed_fields.category,
+      organiser: sub.proposed_fields.organiser,
+      institution: sub.proposed_fields.institution,
+      location: sub.proposed_fields.location,
+      fee: sub.proposed_fields.fee,
+      eligibility: sub.proposed_fields.eligibility,
+      source_url: sub.proposed_fields.source_url,
+      registration_url: sub.proposed_fields.registration_url,
+      summary: sub.proposed_fields.summary,
+    });
+  };
+
+  const handleReviewSubmission = async (
+    id: string,
+    action: 'approve' | 'reject' | 'request_updates'
+  ) => {
     if (!adminToken) return;
     const note = (rejectNotes[id] || '').trim();
-    if (action === 'reject' && note.length < 3) {
-      setActionMessage('Enter brief feedback in the note field before rejecting.');
+    if ((action === 'reject' || action === 'request_updates') && note.length < 3) {
+      setActionMessage(
+        action === 'reject'
+          ? 'Enter brief feedback in the note field before rejecting.'
+          : 'Enter specific update instructions in the note field before requesting updates.'
+      );
       return;
     }
     try {
       await adminReviewSubmission(adminToken, id, {
         action,
         review_note: note || undefined,
+        proposed_fields: editingSubId === id ? editedFields : undefined,
       });
       setActionMessage(
         action === 'approve'
           ? 'Submission approved and published live.'
-          : 'Submission rejected with feedback.'
+          : action === 'request_updates'
+            ? 'Updates requested from contributor with moderation notes.'
+            : 'Submission rejected with feedback.'
       );
+      if (editingSubId === id) {
+        setEditingSubId(null);
+        setEditedFields({});
+      }
       await loadOverview();
     } catch (err) {
       setActionMessage(err instanceof Error ? err.message : 'Action failed.');
@@ -241,7 +324,7 @@ export const AdminPage: React.FC = () => {
     try {
       const result = await adminPreviewIngestion(adminToken, {
         raw_text: ingestRaw,
-        source_channel: 'WhatsApp Community Forward (Prototype)',
+        source_channel: 'WhatsApp Community Forward (Intake)',
       });
       setIngestResult(result);
       setIngestDraft({
@@ -356,9 +439,10 @@ export const AdminPage: React.FC = () => {
         ) : overview ? (
           <div className="space-y-6">
             {/* Summary Metrics */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
               {[
                 { label: 'Pending Queue', val: overview.counts.pendingSubmissions },
+                { label: 'Updates Req.', val: overview.counts.updatesRequestedSubmissions || 0 },
                 { label: 'Published', val: overview.counts.published },
                 { label: 'Expired', val: overview.counts.expired },
                 { label: 'Open Reports', val: overview.counts.openReports },
@@ -387,12 +471,13 @@ export const AdminPage: React.FC = () => {
             <div className="flex flex-wrap gap-2">
               {[
                 { id: 'queue', label: `Review Queue (${overview.counts.pendingSubmissions})` },
-                { id: 'ingestion', label: 'Ingestion Inbox (Prototype)' },
+                { id: 'ingestion', label: 'Ingestion Inbox' },
                 { id: 'listings', label: `Listings (${overview.opportunities.length})` },
                 { id: 'categories', label: `Categories (${overview.categories.length})` },
                 { id: 'contributors', label: `Contributors (${overview.contributors.length})` },
                 { id: 'announcements', label: 'Announcements' },
                 { id: 'reports', label: `Reports (${overview.counts.openReports})` },
+                { id: 'audit', label: `Audit Log (${overview.audit_logs.length})` },
               ].map((t) => (
                 <button
                   key={t.id}
@@ -409,93 +494,269 @@ export const AdminPage: React.FC = () => {
               ))}
             </div>
 
-            {/* Tab 1: Pending Submissions Queue */}
+            {/* Tab 1: Review Queue with filters, duplicate warnings, inline editing & request_updates */}
             {tab === 'queue' && (
               <div className="space-y-4">
-                {overview.submissions.length === 0 ? (
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { id: 'all', label: 'All' },
+                      { id: 'pending', label: 'Pending' },
+                      { id: 'updates_requested', label: 'Updates Requested' },
+                      { id: 'published', label: 'Published' },
+                      { id: 'rejected', label: 'Rejected' },
+                    ].map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setQueueFilter(f.id)}
+                        className={`min-h-[36px] px-3 rounded-xl border text-xs font-semibold ${
+                          queueFilter === f.id
+                            ? 'border-[#173D32] bg-[#173D32] text-[#F7EFE6] dark:border-[#D8C39E] dark:bg-[#D8C39E] dark:text-[#102C25]'
+                            : 'border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] text-[#747C75]'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="relative w-full md:w-72">
+                    <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#747C75]" />
+                    <input
+                      type="search"
+                      value={queueQuery}
+                      onChange={(e) => setQueueQuery(e.target.value)}
+                      placeholder="Filter queue by title, host..."
+                      className="w-full min-h-[38px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] pl-9 pr-3 text-xs"
+                    />
+                  </div>
+                </div>
+
+                {filteredSubmissions.length === 0 ? (
                   <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-8 text-center text-sm text-[#747C75]">
-                    No contributor submissions yet.
+                    No matching submissions in this view.
                   </div>
                 ) : (
-                  overview.submissions.map((sub) => (
-                    <div
-                      key={sub.id}
-                      className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-3"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span className="font-semibold uppercase tracking-wider text-[#173D32] dark:text-[#D8C39E]">
-                          {sub.status} · {sub.proposed_fields.category}
-                        </span>
-                        <span className="font-mono text-[#747C75]">
-                          {formatWatDate(sub.created_at)}
-                        </span>
-                      </div>
-                      <h3 className="font-display text-lg font-semibold text-[#242A26] dark:text-[#F4EFE7]">
-                        {sub.proposed_fields.title}
-                      </h3>
-                      <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">
-                        By {sub.contributor_name || 'Contributor'} ({sub.submitter_contact_private}) ·{' '}
-                        {sub.proposed_fields.organiser} · {sub.proposed_fields.institution}
-                      </p>
-                      <p className="text-sm text-[#242A26]/90 dark:text-[#F4EFE7]/90">
-                        {sub.proposed_fields.summary}
-                      </p>
-
-                      <div className="flex flex-wrap gap-3 text-xs">
-                        <a
-                          href={sub.proposed_fields.source_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 font-semibold text-[#173D32] dark:text-[#D8C39E] underline"
-                        >
-                          Source URL <ExternalLink className="w-3 h-3" />
-                        </a>
-                        <a
-                          href={sub.proposed_fields.registration_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 font-semibold text-[#173D32] dark:text-[#D8C39E] underline"
-                        >
-                          Application URL <ExternalLink className="w-3 h-3" />
-                        </a>
-                      </div>
-
-                      {sub.status === 'pending' && (
-                        <div className="pt-3 border-t border-[#DFD7C8] dark:border-[#214036] flex flex-col sm:flex-row gap-2.5">
-                          <input
-                            type="text"
-                            value={rejectNotes[sub.id] || ''}
-                            onChange={(e) =>
-                              setRejectNotes((prev) => ({ ...prev, [sub.id]: e.target.value }))
-                            }
-                            placeholder="Optional approval note or required rejection feedback..."
-                            className="flex-1 min-h-[42px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3 text-xs"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => void handleReviewSubmission(sub.id, 'approve')}
-                            className="min-h-[42px] px-4 rounded-xl bg-[#256D4E] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
-                          >
-                            <CheckCircle2 className="w-4 h-4" />
-                            <span>Approve &amp; Publish</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleReviewSubmission(sub.id, 'reject')}
-                            className="min-h-[42px] px-4 rounded-xl bg-[#B44842] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
-                          >
-                            <XCircle className="w-4 h-4" />
-                            <span>Reject</span>
-                          </button>
+                  filteredSubmissions.map((sub) => {
+                    const dupFlags = overview.duplicateFlags[sub.id] || [];
+                    const isReviewable =
+                      sub.status === 'pending' || sub.status === 'updates_requested';
+                    const isEditing = editingSubId === sub.id;
+                    return (
+                      <div
+                        key={sub.id}
+                        className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-3"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <span className="font-semibold uppercase tracking-wider text-[#173D32] dark:text-[#D8C39E]">
+                            {sub.status.replace('_', ' ')} · {sub.proposed_fields.category}
+                          </span>
+                          <span className="font-mono text-[#747C75]">
+                            {formatWatDate(sub.created_at)}
+                          </span>
                         </div>
-                      )}
-                    </div>
-                  ))
+
+                        {dupFlags.length > 0 && (
+                          <div className="rounded-xl border border-[#B44842]/30 bg-[#B44842]/10 px-3 py-2 text-xs text-[#B44842] dark:text-[#E57D76] flex items-start gap-2">
+                            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                            <span>Possible duplicate match: {dupFlags.join('; ')}</span>
+                          </div>
+                        )}
+
+                        <h3 className="font-display text-lg font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                          {sub.proposed_fields.title}
+                        </h3>
+                        <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">
+                          By {sub.contributor_name || 'Contributor'} ({sub.submitter_contact_private}) ·{' '}
+                          {sub.proposed_fields.organiser} · {sub.proposed_fields.institution}
+                        </p>
+                        <p className="text-sm text-[#242A26]/90 dark:text-[#F4EFE7]/90">
+                          {sub.proposed_fields.summary}
+                        </p>
+
+                        {(sub.proposed_fields.supporting_evidence || sub.proposed_fields.contact_info) && (
+                          <div className="text-xs text-[#747C75] dark:text-[#A6B5AC] space-y-0.5">
+                            {sub.proposed_fields.supporting_evidence && (
+                              <p>
+                                <strong>Proof / Reference:</strong> {sub.proposed_fields.supporting_evidence}
+                              </p>
+                            )}
+                            {sub.proposed_fields.contact_info && (
+                              <p>
+                                <strong>Inquiry Contact:</strong> {sub.proposed_fields.contact_info}
+                              </p>
+                            )}
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap items-center gap-4 text-xs">
+                          <a
+                            href={sub.proposed_fields.source_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 font-semibold text-[#173D32] dark:text-[#D8C39E] underline"
+                          >
+                            Source URL <ExternalLink className="w-3 h-3" />
+                          </a>
+                          <a
+                            href={sub.proposed_fields.registration_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 font-semibold text-[#173D32] dark:text-[#D8C39E] underline"
+                          >
+                            Application URL <ExternalLink className="w-3 h-3" />
+                          </a>
+                          {isReviewable && (
+                            <button
+                              type="button"
+                              onClick={() => openModerationEditor(sub)}
+                              className="inline-flex items-center gap-1 font-semibold text-[#173D32] dark:text-[#D8C39E] underline"
+                            >
+                              <Edit3 className="w-3 h-3" />
+                              <span>{isEditing ? 'Hide Field Edits' : 'Edit Details Before Review'}</span>
+                            </button>
+                          )}
+                        </div>
+
+                        {isEditing && (
+                          <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/45 dark:bg-[#0B1A15] p-4 space-y-3">
+                            <p className="text-xs font-semibold text-[#173D32] dark:text-[#D8C39E]">
+                              Edit moderated fields before approving or requesting updates:
+                            </p>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                              <input
+                                type="text"
+                                value={editedFields.title || ''}
+                                onChange={(e) =>
+                                  setEditedFields((prev) => ({ ...prev, title: e.target.value }))
+                                }
+                                placeholder="Title"
+                                className="min-h-[38px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] px-3 text-xs"
+                              />
+                              <select
+                                value={editedFields.category || sub.proposed_fields.category}
+                                onChange={(e) =>
+                                  setEditedFields((prev) => ({ ...prev, category: e.target.value }))
+                                }
+                                className="min-h-[38px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] px-3 text-xs"
+                              >
+                                {overview.categories.map((c) => (
+                                  <option key={c.id} value={c.name}>
+                                    {c.name}
+                                  </option>
+                                ))}
+                              </select>
+                              <input
+                                type="text"
+                                value={editedFields.organiser || ''}
+                                onChange={(e) =>
+                                  setEditedFields((prev) => ({ ...prev, organiser: e.target.value }))
+                                }
+                                placeholder="Organiser"
+                                className="min-h-[38px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] px-3 text-xs"
+                              />
+                              <input
+                                type="text"
+                                value={editedFields.location || ''}
+                                onChange={(e) =>
+                                  setEditedFields((prev) => ({ ...prev, location: e.target.value }))
+                                }
+                                placeholder="Location"
+                                className="min-h-[38px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] px-3 text-xs"
+                              />
+                              <input
+                                type="url"
+                                value={editedFields.source_url || ''}
+                                onChange={(e) =>
+                                  setEditedFields((prev) => ({ ...prev, source_url: e.target.value }))
+                                }
+                                placeholder="Source URL"
+                                className="min-h-[38px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] px-3 text-xs"
+                              />
+                              <input
+                                type="url"
+                                value={editedFields.registration_url || ''}
+                                onChange={(e) =>
+                                  setEditedFields((prev) => ({
+                                    ...prev,
+                                    registration_url: e.target.value,
+                                  }))
+                                }
+                                placeholder="Registration URL"
+                                className="min-h-[38px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] px-3 text-xs"
+                              />
+                            </div>
+                            <input
+                              type="text"
+                              value={editedFields.eligibility || ''}
+                              onChange={(e) =>
+                                setEditedFields((prev) => ({ ...prev, eligibility: e.target.value }))
+                              }
+                              placeholder="Eligibility"
+                              className="w-full min-h-[38px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] px-3 text-xs"
+                            />
+                            <textarea
+                              rows={2}
+                              value={editedFields.summary || ''}
+                              onChange={(e) =>
+                                setEditedFields((prev) => ({ ...prev, summary: e.target.value }))
+                              }
+                              placeholder="Summary"
+                              className="w-full rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-2.5 text-xs"
+                            />
+                          </div>
+                        )}
+
+                        {isReviewable && (
+                          <div className="pt-3 border-t border-[#DFD7C8] dark:border-[#214036] flex flex-col lg:flex-row gap-2.5">
+                            <input
+                              type="text"
+                              value={rejectNotes[sub.id] || ''}
+                              onChange={(e) =>
+                                setRejectNotes((prev) => ({ ...prev, [sub.id]: e.target.value }))
+                              }
+                              placeholder="Moderation note (required for Request Updates or Reject)..."
+                              className="flex-1 min-h-[42px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3 text-xs"
+                            />
+                            <div className="flex flex-wrap gap-2">
+                              <button
+                                type="button"
+                                onClick={() => void handleReviewSubmission(sub.id, 'approve')}
+                                className="min-h-[42px] px-4 rounded-xl bg-[#256D4E] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                              >
+                                <CheckCircle2 className="w-4 h-4" />
+                                <span>Approve &amp; Publish</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleReviewSubmission(sub.id, 'request_updates')
+                                }
+                                className="min-h-[42px] px-4 rounded-xl border border-[#173D32] text-[#173D32] dark:border-[#D8C39E] dark:text-[#D8C39E] text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                              >
+                                <MessageSquareWarning className="w-4 h-4" />
+                                <span>Request Updates</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleReviewSubmission(sub.id, 'reject')}
+                                className="min-h-[42px] px-4 rounded-xl bg-[#B44842] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                              >
+                                <XCircle className="w-4 h-4" />
+                                <span>Reject</span>
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
                 )}
               </div>
             )}
 
-            {/* Tab 1B: WhatsApp & Community Ingestion Inbox Prototype */}
+            {/* Tab 1B: WhatsApp & Community Ingestion Inbox */}
             {tab === 'ingestion' && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 <section className="lg:col-span-5 rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-4">
@@ -503,10 +764,10 @@ export const AdminPage: React.FC = () => {
                     <Inbox className="w-5 h-5 text-[#173D32] dark:text-[#D8C39E] shrink-0 mt-0.5" />
                     <div>
                       <h2 className="font-display text-base font-semibold">
-                        Forwarded Announcement Inbox (Prototype)
+                        Forwarded Announcement Inbox
                       </h2>
                       <p className="text-xs text-[#747C75] dark:text-[#A6B5AC] mt-1">
-                        Simulates how future consented WhatsApp Business channels will route forwarded student notices into human moderation—without ever accessing personal WhatsApp accounts.
+                        Extracts structured opportunity details from consented WhatsApp or community forward messages and queues them for human verification—never auto-publishing.
                       </p>
                     </div>
                   </div>
@@ -690,11 +951,40 @@ export const AdminPage: React.FC = () => {
               </div>
             )}
 
-            {/* Tab 2: Listings Catalog + Quick Direct Create */}
+            {/* Tab 2: Listings Catalog + Filters + Quick Direct Create */}
             {tab === 'listings' && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 <div className="lg:col-span-7 space-y-3">
-                  {overview.opportunities.map((opp) => (
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="flex flex-wrap gap-1.5">
+                      {['all', 'published', 'expired', 'cancelled', 'archived'].map((st) => (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={() => setListingFilter(st)}
+                          className={`min-h-[34px] px-3 rounded-xl border text-xs font-semibold capitalize ${
+                            listingFilter === st
+                              ? 'border-[#173D32] bg-[#173D32] text-[#F7EFE6] dark:border-[#D8C39E] dark:bg-[#D8C39E] dark:text-[#102C25]'
+                              : 'border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] text-[#747C75]'
+                          }`}
+                        >
+                          {st}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="relative sm:w-56">
+                      <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#747C75]" />
+                      <input
+                        type="search"
+                        value={listingQuery}
+                        onChange={(e) => setListingQuery(e.target.value)}
+                        placeholder="Search listings..."
+                        className="w-full min-h-[36px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] pl-8 pr-3 text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  {filteredOpportunities.map((opp) => (
                     <div
                       key={opp.id}
                       className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
@@ -739,6 +1029,20 @@ export const AdminPage: React.FC = () => {
                             className="min-h-[36px] px-3 rounded-lg bg-[#256D4E] text-white text-xs font-semibold"
                           >
                             Verify Source
+                          </button>
+                        )}
+                        {opp.status !== 'published' && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await adminPatchOpportunity(adminToken, opp.id, {
+                                status: 'published',
+                              });
+                              await loadOverview();
+                            }}
+                            className="min-h-[36px] px-3 rounded-lg border border-[#256D4E]/40 text-[#256D4E] dark:text-[#7FD1A7] text-xs font-semibold"
+                          >
+                            Restore
                           </button>
                         )}
                         {opp.status !== 'expired' && (
@@ -1104,6 +1408,45 @@ export const AdminPage: React.FC = () => {
                             </button>
                           </>
                         )}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+
+            {/* Tab 7: Audit Log */}
+            {tab === 'audit' && (
+              <div className="space-y-3">
+                {overview.audit_logs.length === 0 ? (
+                  <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-8 text-center text-sm text-[#747C75]">
+                    No moderation audit actions recorded yet.
+                  </div>
+                ) : (
+                  overview.audit_logs.map((entry) => (
+                    <div
+                      key={entry.id}
+                      className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="flex items-start gap-3">
+                        <ClipboardList className="w-4 h-4 text-[#173D32] dark:text-[#D8C39E] mt-1 shrink-0" />
+                        <div>
+                          <p className="text-xs font-semibold uppercase tracking-wider text-[#173D32] dark:text-[#D8C39E]">
+                            {entry.action} · {entry.target_type}
+                          </p>
+                          <p className="font-display text-sm font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                            {entry.target_label}
+                          </p>
+                          {entry.note && (
+                            <p className="text-xs text-[#747C75] dark:text-[#A6B5AC] mt-0.5">
+                              {entry.note}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      <div className="text-right text-[11px] font-mono text-[#747C75] dark:text-[#A6B5AC] shrink-0">
+                        <p>{entry.actor}</p>
+                        <p>{formatWatDateTime(entry.timestamp)}</p>
                       </div>
                     </div>
                   ))

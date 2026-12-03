@@ -1,26 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import {
-  Bell,
-  Bookmark,
-  BookOpen,
-  CalendarDays,
-  CheckSquare,
-  Compass,
-  FileText,
-  Home,
-  Info,
-  Menu,
-  Milestone,
-  PlusCircle,
-  ShieldCheck,
-  SlidersHorizontal,
-  Sparkles,
-  User,
-  WifiOff,
-  X,
-} from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
+import { ArrowRight, ArrowUpRight, Menu, WifiOff, X } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion, useScroll, useSpring } from 'motion/react';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
 import { useOnlineStatus } from '../hooks/useOnlineStatus.ts';
 import { BeyondAIFloatingTrigger } from './BeyondAIFloatingTrigger.tsx';
@@ -34,6 +15,7 @@ interface AppShellProps {
   unreadCount?: number;
   savedCount?: number;
   hideBottomNav?: boolean;
+  transparentHero?: boolean;
 }
 
 export const AppShell: React.FC<AppShellProps> = ({
@@ -42,112 +24,158 @@ export const AppShell: React.FC<AppShellProps> = ({
   unreadCount = 0,
   savedCount = 0,
   hideBottomNav = false,
+  transparentHero = false,
 }) => {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const isOnline = useOnlineStatus();
   const location = useLocation();
   const navigate = useNavigate();
   const { resetIntroSeen } = useAppStorage();
+  const shouldReduceMotion = useReducedMotion();
+  const { scrollYProgress } = useScroll();
+  const scaleX = useSpring(scrollYProgress, {
+    stiffness: 180,
+    damping: 30,
+    restDelta: 0.001,
+  });
+
+  useEffect(() => {
+    const onScroll = () => {
+      setScrolled(window.scrollY > 24);
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => {
+    if (!drawerOpen) return undefined;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDrawerOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [drawerOpen]);
+
+  const isOverlayHero = transparentHero && !scrolled;
+
+  const desktopHeaderSurface = isOverlayHero
+    ? 'bg-[#FFFFFF]/90 dark:bg-[#111424]/88 backdrop-blur-md border-b border-[#E2E8F0]/70 dark:border-[#2E325C] text-[#18181B] dark:text-[#FFFFFF]'
+    : 'bg-[#FFFFFF]/96 dark:bg-[#111424]/95 backdrop-blur-md border-b border-[#E2E8F0] dark:border-[#2E325C] text-[#18181B] dark:text-[#FFFFFF] shadow-[0_6px_24px_-16px_rgba(15,23,42,0.16)]';
 
   const desktopLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `text-sm font-medium whitespace-nowrap shrink-0 transition-colors py-1 border-b-2 ${
+    `relative text-sm font-medium whitespace-nowrap shrink-0 py-1.5 transition-colors duration-200 ${
       isActive
-        ? 'text-[#173D32] border-[#173D32] dark:text-[#D8C39E] dark:border-[#D8C39E]'
-        : 'text-[#747C75] border-transparent hover:text-[#242A26] dark:text-[#A6B5AC] dark:hover:text-[#F4EFE7]'
+        ? 'text-[#0F766E] dark:text-[#5EEAD4] font-semibold'
+        : 'text-[#52525B] hover:text-[#18181B] dark:text-[#B9BFE3] dark:hover:text-[#FFFFFF]'
     }`;
 
   const mobileTabClass = ({ isActive }: { isActive: boolean }) =>
-    `relative flex flex-col items-center justify-center min-h-[44px] py-1.5 text-[11px] font-medium tracking-tight transition-colors duration-200 ${
+    `relative flex flex-col items-center justify-center min-h-[44px] py-1 text-[11px] font-medium tracking-tight transition-colors duration-200 ${
       isActive
-        ? 'text-[#173D32] dark:text-[#D8C39E]'
-        : 'text-[#747C75] dark:text-[#A6B5AC]'
+        ? 'text-[#0F766E] dark:text-[#5EEAD4] font-semibold'
+        : 'text-[#52525B] dark:text-[#B9BFE3]'
     }`;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F7EFE6] text-[#242A26] dark:bg-[#0B1A15] dark:text-[#F4EFE7] overflow-x-hidden transition-colors duration-200">
-      {/* Desktop Top Header (Strict 3-Zone Contract) */}
-      <header className="hidden md:block sticky top-0 z-30 border-b border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5]/95 dark:bg-[#11251E]/95 backdrop-blur-sm">
-        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-6">
-          {/* Zone 1: Brand Mark */}
-          <Link
-            to="/home"
-            className="whitespace-nowrap shrink-0 focus-visible:rounded-lg"
-          >
+    <div className="min-h-screen flex flex-col bg-[#FFFFFF] text-[#18181B] dark:bg-[#111424] dark:text-[#FFFFFF] overflow-x-hidden transition-colors duration-200">
+      {!shouldReduceMotion && (
+        <motion.div
+          aria-hidden="true"
+          style={{ scaleX }}
+          className="fixed top-0 left-0 right-0 h-[2.5px] z-50 origin-left bg-gradient-to-r from-[#0F766E] via-[#7C6AF2] to-[#FF6B4A] pointer-events-none"
+        />
+      )}
+      {/* Desktop Header — Crisp White Glass 3-Zone Top Bar */}
+      <header
+        className={`hidden md:block ${
+          transparentHero ? 'fixed top-0 left-0 right-0' : 'sticky top-0'
+        } z-40 transition-all duration-200 ${desktopHeaderSurface}`}
+      >
+        <div className="max-w-7xl mx-auto px-6 h-[68px] flex items-center justify-between gap-6">
+          <Link to="/home" className="whitespace-nowrap shrink-0 focus-visible:rounded-lg">
             <BrandMark variant="lockup" tone="auto" size="sm" />
           </Link>
 
-          {/* Zone 2: 5 concise single-line links */}
-          <nav aria-label="Primary navigation" className="flex items-center gap-5 lg:gap-7">
-            <NavLink to="/home" className={desktopLinkClass}>
-              Home
-            </NavLink>
-            <NavLink to="/opportunities" className={desktopLinkClass}>
-              Explore
-            </NavLink>
-            <NavLink to="/calendar" className={desktopLinkClass}>
-              Calendar
-            </NavLink>
-            <NavLink to="/resources" className={desktopLinkClass}>
-              Resources
-            </NavLink>
-            <NavLink to="/saved" className={desktopLinkClass}>
-              Saved{savedCount > 0 ? ` (${savedCount})` : ''}
-            </NavLink>
+          <nav aria-label="Primary navigation" className="flex items-center gap-6 lg:gap-8">
+            {[
+              { to: '/home', label: 'Discover' },
+              { to: '/opportunities', label: 'Opportunities' },
+              { to: '/career', label: 'Career Hub' },
+              { to: '/calendar', label: 'Events' },
+              { to: '/about', label: 'About' },
+            ].map((item) => (
+              <NavLink key={item.to} to={item.to} className={desktopLinkClass}>
+                {({ isActive }) => (
+                  <>
+                    <span>{item.label}</span>
+                    <span
+                      aria-hidden="true"
+                      className={`absolute left-0 right-0 bottom-0 h-[2px] rounded-full bg-[#0F766E] dark:bg-[#5EEAD4] transition-transform duration-200 origin-left ${
+                        isActive ? 'scale-x-100' : 'scale-x-0'
+                      }`}
+                    />
+                  </>
+                )}
+              </NavLink>
+            ))}
           </nav>
 
-          {/* Zone 3: Alerts + Profile + Theme + Contribute CTA */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-3 shrink-0">
             <Link
-              to="/notifications"
-              aria-label={`Alerts${unreadCount > 0 ? ` (${unreadCount} unread)` : ''}`}
-              title="Alerts & Updates"
-              className="relative min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] text-[#242A26] dark:text-[#F4EFE7] hover:bg-[#DCE6DA]/50 dark:hover:bg-[#173128] transition-colors"
+              to="/contribute?mode=login"
+              className="text-sm font-medium whitespace-nowrap shrink-0 px-2.5 py-2 text-[#18181B] dark:text-[#FFFFFF] hover:text-[#0F766E] dark:hover:text-[#5EEAD4] transition-colors"
             >
-              <Bell className="w-4 h-4" aria-hidden="true" />
-              {unreadCount > 0 && (
-                <span className="ml-1 text-[11px] font-mono font-semibold text-[#173D32] dark:text-[#D8C39E]">
-                  {unreadCount}
-                </span>
-              )}
+              Sign in
             </Link>
+
             <Link
-              to="/profile"
-              aria-label="Profile and preferences"
-              title="Profile & Settings"
-              className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] text-[#242A26] dark:text-[#F4EFE7] hover:bg-[#DCE6DA]/50 dark:hover:bg-[#173128] transition-colors"
+              to="/interests"
+              className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold whitespace-nowrap shrink-0 min-h-[40px] bg-[#18181B] text-[#FFFFFF] hover:bg-[#0F766E] dark:bg-[#0F766E] dark:hover:bg-[#14B8A6] transition-colors"
             >
-              <User className="w-4 h-4" aria-hidden="true" />
+              <span>Get started</span>
+              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </Link>
+
             <ThemeToggle className="!min-h-[40px] !min-w-[40px]" />
-            <Link
-              to="/contribute"
-              className="inline-flex items-center gap-2 rounded-xl bg-[#173D32] dark:bg-[#D8C39E] px-4 py-2 text-xs font-semibold text-[#F7EFE6] dark:text-[#102C25] hover:bg-[#102C25] dark:hover:bg-[#E9DDCB] transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
-            >
-              <PlusCircle className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Contribute</span>
-            </Link>
           </div>
         </div>
       </header>
 
-      {/* Mobile Compact Top Bar (<= 56px, scrolls cleanly) */}
-      <header className="md:hidden border-b border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E]">
+      {/* Mobile Compact Header */}
+      <header
+        className={`md:hidden ${
+          transparentHero ? 'fixed top-0 left-0 right-0' : 'sticky top-0'
+        } z-40 transition-colors duration-200 bg-[#FFFFFF]/95 dark:bg-[#111424]/95 backdrop-blur-md border-b border-[#E2E8F0] dark:border-[#2E325C] text-[#18181B] dark:text-[#FFFFFF]`}
+      >
         <div className="px-4 h-14 flex items-center justify-between gap-2">
           <Link to="/home" className="min-w-0 flex items-center gap-2">
             <BrandMark variant="icon" tone="auto" size="sm" />
-            <span className="font-display text-base font-semibold text-[#173D32] dark:text-[#F4EFE7] truncate">
-              {pageTitle || 'Beyond the Classroom'}
+            <span className="font-display text-sm font-semibold tracking-tight truncate">
+              {pageTitle && pageTitle !== 'Home' ? pageTitle : 'Beyond the Classroom'}
             </span>
           </Link>
-          <div className="flex items-center gap-1 shrink-0">
-            <ThemeToggle className="!border-transparent !bg-transparent hover:!bg-[#DCE6DA]/50 dark:hover:!bg-[#173128]" />
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <Link
+              to="/interests"
+              className="min-h-[36px] px-3 rounded-lg text-xs font-semibold inline-flex items-center whitespace-nowrap bg-[#18181B] text-[#FFFFFF] dark:bg-[#0F766E]"
+            >
+              Get started
+            </Link>
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label="Open navigation menu"
-              className="min-h-[44px] min-w-[44px] -mr-2 flex items-center justify-center rounded-xl text-[#242A26] dark:text-[#F4EFE7] hover:bg-[#DCE6DA]/50 dark:hover:bg-[#173128] transition-colors"
+              className="min-h-[44px] min-w-[44px] -mr-2 flex items-center justify-center rounded-xl text-[#18181B] dark:text-[#FFFFFF] hover:bg-[#F1F5F9] dark:hover:bg-[#1A1E36] transition-colors"
             >
-              <Menu className="w-5 h-5" />
+              <Menu className="w-5 h-5" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -158,103 +186,109 @@ export const AppShell: React.FC<AppShellProps> = ({
         <div
           role="status"
           aria-live="polite"
-          className="bg-[#173D32] dark:bg-[#173128] text-[#F7EFE6] px-4 py-2 text-xs font-medium flex items-center justify-center gap-2 border-b border-[#214036]"
+          className={`bg-[#18181B] text-[#FFFFFF] px-4 py-2 text-xs font-medium flex items-center justify-center gap-2 border-b border-[#27272A] ${
+            transparentHero ? 'mt-14 md:mt-[68px]' : ''
+          }`}
         >
-          <WifiOff className="w-3.5 h-3.5 text-[#D8C39E]" aria-hidden="true" />
+          <WifiOff className="w-3.5 h-3.5 text-[#5EEAD4]" aria-hidden="true" />
           <span>You are offline — showing previously loaded opportunities and saved items.</span>
         </div>
       )}
 
-      {/* Main Viewport */}
-      <main className={`flex-1 ${hideBottomNav ? 'pb-16 md:pb-12' : 'pb-24 md:pb-12'}`}>
+      {/* Main Content */}
+      <main className={`flex-1 ${hideBottomNav ? 'pb-12 md:pb-0' : 'pb-20 md:pb-0'}`}>
         {children}
       </main>
 
-      {/* Structured Footer */}
-      <footer className="border-t border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] mt-auto pb-20 md:pb-0">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
-            <div className="md:col-span-2 space-y-3">
+      {/* Clean White/Slate Editorial Footer */}
+      <footer className="border-t border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#0E1020] text-[#18181B] dark:text-[#FFFFFF] mt-auto pb-20 md:pb-0">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-8">
+            <div className="md:col-span-5 space-y-3.5">
               <BrandMark variant="lockup" tone="auto" size="sm" />
-              <p className="text-sm text-[#747C75] dark:text-[#A6B5AC] max-w-md leading-relaxed">
-                A mobile-first student opportunity companion uniting internships, scholarships,
-                events, volunteering, and fellowships across universities.
+              <p className="text-sm text-[#52525B] dark:text-[#B9BFE3] max-w-md leading-relaxed">
+                Verified scholarships, internships, fellowships, competitions, and career readiness in one calm student workspace.
               </p>
               <div className="pt-1">
                 <PWAInstallButton variant="subtle" />
               </div>
             </div>
 
-            <div className="space-y-2 text-xs">
-              <p className="font-display font-semibold uppercase tracking-wider text-[#173D32] dark:text-[#D8C39E]">
-                Discover &amp; Prepare
+            <div className="md:col-span-3 space-y-2.5 text-xs">
+              <p className="font-display font-semibold tracking-tight text-sm text-[#0F766E] dark:text-[#5EEAD4]">
+                Explore &amp; Prepare
               </p>
-              <ul className="space-y-2 text-[#747C75] dark:text-[#A6B5AC]">
+              <ul className="space-y-2 text-[#52525B] dark:text-[#B9BFE3]">
                 <li>
-                  <Link to="/opportunities" className="hover:text-[#173D32] dark:hover:text-[#F4EFE7]">
-                    Explore Opportunities
+                  <Link to="/opportunities" className="hover:text-[#0F766E] dark:hover:text-[#FFFFFF]">
+                    All Opportunities
                   </Link>
                 </li>
                 <li>
-                  <Link to="/calendar" className="hover:text-[#173D32] dark:hover:text-[#F4EFE7]">
+                  <Link to="/career" className="hover:text-[#0F766E] dark:hover:text-[#FFFFFF]">
+                    Career &amp; Experience Hub
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/calendar" className="hover:text-[#0F766E] dark:hover:text-[#FFFFFF]">
                     Events Calendar
                   </Link>
                 </li>
                 <li>
-                  <Link to="/resources" className="hover:text-[#173D32] dark:hover:text-[#F4EFE7]">
+                  <Link to="/resources" className="hover:text-[#0F766E] dark:hover:text-[#FFFFFF]">
                     Preparation Guides
                   </Link>
                 </li>
                 <li>
-                  <Link to="/tracker" className="hover:text-[#173D32] dark:hover:text-[#F4EFE7]">
-                    Deadline Tracker
+                  <Link to="/saved" className="hover:text-[#0F766E] dark:hover:text-[#FFFFFF]">
+                    Saved{savedCount > 0 ? ` (${savedCount})` : ''} &amp; Tracker
                   </Link>
                 </li>
                 <li>
-                  <Link to="/assistant" className="hover:text-[#173D32] dark:hover:text-[#F4EFE7]">
+                  <Link to="/notifications" className="hover:text-[#0F766E] dark:hover:text-[#FFFFFF]">
+                    Alerts{unreadCount > 0 ? ` (${unreadCount})` : ''}
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/assistant" className="hover:text-[#0F766E] dark:hover:text-[#FFFFFF]">
                     Beyond AI Assistant
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/contribute" className="hover:text-[#173D32] dark:hover:text-[#F4EFE7]">
-                    Contribute an Opportunity
                   </Link>
                 </li>
               </ul>
             </div>
 
-            <div className="space-y-2 text-xs">
-              <p className="font-display font-semibold uppercase tracking-wider text-[#173D32] dark:text-[#D8C39E]">
-                Platform &amp; Trust
+            <div className="md:col-span-4 space-y-2.5 text-xs">
+              <p className="font-display font-semibold tracking-tight text-sm text-[#0F766E] dark:text-[#5EEAD4]">
+                Platform &amp; Standards
               </p>
-              <ul className="space-y-2 text-[#747C75] dark:text-[#A6B5AC]">
+              <ul className="space-y-2 text-[#52525B] dark:text-[#B9BFE3]">
                 <li>
-                  <Link to="/about" className="hover:text-[#173D32] dark:hover:text-[#F4EFE7]">
-                    About &amp; Support
+                  <Link to="/about" className="hover:text-[#0F766E] dark:hover:text-[#FFFFFF]">
+                    About Beyond the Classroom
                   </Link>
                 </li>
                 <li>
-                  <Link to="/about#contact" className="hover:text-[#173D32] dark:hover:text-[#F4EFE7]">
-                    Contact Moderators
+                  <Link to="/contribute" className="hover:text-[#0F766E] dark:hover:text-[#FFFFFF]">
+                    Contribute an Opportunity
                   </Link>
                 </li>
                 <li>
-                  <Link to="/legal#privacy" className="hover:text-[#173D32] dark:hover:text-[#F4EFE7]">
-                    Privacy Policy
+                  <Link to="/profile" className="hover:text-[#0F766E] dark:hover:text-[#FFFFFF]">
+                    Student Profile &amp; Settings
                   </Link>
                 </li>
                 <li>
-                  <Link to="/legal#terms" className="hover:text-[#173D32] dark:hover:text-[#F4EFE7]">
-                    Terms of Use
+                  <Link to="/legal#privacy" className="hover:text-[#0F766E] dark:hover:text-[#FFFFFF]">
+                    Privacy Policy &amp; Terms
                   </Link>
                 </li>
                 <li>
-                  <Link to="/future" className="hover:text-[#173D32] dark:hover:text-[#F4EFE7]">
-                    Roadmap &amp; Install Info
+                  <Link to="/future" className="hover:text-[#0F766E] dark:hover:text-[#FFFFFF]">
+                    Roadmap &amp; App Info
                   </Link>
                 </li>
                 <li>
-                  <Link to="/admin" className="hover:text-[#173D32] dark:hover:text-[#F4EFE7]">
+                  <Link to="/admin" className="hover:text-[#0F766E] dark:hover:text-[#FFFFFF]">
                     Moderator Console
                   </Link>
                 </li>
@@ -262,7 +296,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             </div>
           </div>
 
-          <div className="mt-8 pt-6 border-t border-[#DFD7C8] dark:border-[#214036] flex flex-wrap items-center justify-between gap-4 text-xs text-[#747C75] dark:text-[#A6B5AC]">
+          <div className="mt-10 pt-6 border-t border-[#E2E8F0] dark:border-[#2E325C] flex flex-wrap items-center justify-between gap-4 text-xs text-[#52525B] dark:text-[#B9BFE3]">
             <span>Discover opportunities. Go further.</span>
             <div className="flex items-center gap-4">
               <button
@@ -271,7 +305,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                   resetIntroSeen();
                   navigate('/');
                 }}
-                className="font-medium hover:text-[#103D2B] dark:hover:text-[#FFF8EA] transition-colors"
+                className="font-medium hover:text-[#0F766E] dark:hover:text-[#FFFFFF] transition-colors"
               >
                 Replay intro
               </button>
@@ -281,101 +315,61 @@ export const AppShell: React.FC<AppShellProps> = ({
         </div>
       </footer>
 
-      {/* Subtle Floating Beyond AI Entry Point */}
       <BeyondAIFloatingTrigger />
 
-      {/* Mobile Fixed 5-Tab Bottom Navigation (Home, Explore, Saved, Alerts, Profile) */}
+      {/* Mobile Fixed 5-Tab Thumb Bar */}
       {!hideBottomNav && (
         <nav
-          aria-label="Mobile bottom navigation"
-          className="md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5]/95 dark:bg-[#11251E]/95 backdrop-blur-md pb-safe"
+          aria-label="Mobile navigation"
+          className="md:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF]/95 dark:bg-[#111424]/95 backdrop-blur-md pb-safe"
         >
           <div className="grid grid-cols-5 h-16 items-center">
             <NavLink to="/home" className={mobileTabClass}>
               {({ isActive }) => (
                 <>
-                  <Home
-                    className="w-5 h-5"
-                    strokeWidth={isActive ? 2.2 : 1.7}
-                    aria-hidden="true"
-                  />
-                  <span className="mt-1">Home</span>
+                  <span>Discover</span>
                   {isActive && (
-                    <span className="absolute top-0 left-1/2 -translate-x-1/2 w-7 h-0.5 rounded-full bg-[#173D32] dark:bg-[#D8C39E]" />
+                    <span className="mt-1 w-5 h-[2px] rounded-full bg-[#0F766E] dark:bg-[#5EEAD4]" />
                   )}
                 </>
               )}
             </NavLink>
-
             <NavLink to="/opportunities" className={mobileTabClass}>
               {({ isActive }) => (
                 <>
-                  <Compass
-                    className="w-5 h-5"
-                    strokeWidth={isActive ? 2.2 : 1.7}
-                    aria-hidden="true"
-                  />
-                  <span className="mt-1">Explore</span>
+                  <span>Explore</span>
                   {isActive && (
-                    <span className="absolute top-0 left-1/2 -translate-x-1/2 w-7 h-0.5 rounded-full bg-[#173D32] dark:bg-[#D8C39E]" />
+                    <span className="mt-1 w-5 h-[2px] rounded-full bg-[#0F766E] dark:bg-[#5EEAD4]" />
                   )}
                 </>
               )}
             </NavLink>
-
+            <NavLink to="/career" className={mobileTabClass}>
+              {({ isActive }) => (
+                <>
+                  <span>Career</span>
+                  {isActive && (
+                    <span className="mt-1 w-5 h-[2px] rounded-full bg-[#0F766E] dark:bg-[#5EEAD4]" />
+                  )}
+                </>
+              )}
+            </NavLink>
+            <NavLink to="/calendar" className={mobileTabClass}>
+              {({ isActive }) => (
+                <>
+                  <span>Events</span>
+                  {isActive && (
+                    <span className="mt-1 w-5 h-[2px] rounded-full bg-[#0F766E] dark:bg-[#5EEAD4]" />
+                  )}
+                </>
+              )}
+            </NavLink>
             <NavLink to="/saved" className={mobileTabClass}>
               {({ isActive }) => (
                 <>
-                  <Bookmark
-                    className="w-5 h-5"
-                    strokeWidth={isActive ? 2.2 : 1.7}
-                    fill={isActive ? 'currentColor' : 'none'}
-                    aria-hidden="true"
-                  />
-                  <span className="mt-1">
-                    Saved{savedCount > 0 ? ` (${savedCount})` : ''}
-                  </span>
+                  <span>Saved{savedCount > 0 ? ` (${savedCount})` : ''}</span>
                   {isActive && (
-                    <span className="absolute top-0 left-1/2 -translate-x-1/2 w-7 h-0.5 rounded-full bg-[#173D32] dark:bg-[#D8C39E]" />
-                  )}
-                </>
-              )}
-            </NavLink>
-
-            <NavLink to="/notifications" className={mobileTabClass}>
-              {({ isActive }) => (
-                <>
-                  <div className="relative">
-                    <Bell
-                      className="w-5 h-5"
-                      strokeWidth={isActive ? 2.2 : 1.7}
-                      aria-hidden="true"
-                    />
-                    {unreadCount > 0 && (
-                      <span className="sr-only">{unreadCount} unread alerts</span>
-                    )}
-                  </div>
-                  <span className="mt-1">
-                    Alerts{unreadCount > 0 ? ` (${unreadCount})` : ''}
-                  </span>
-                  {isActive && (
-                    <span className="absolute top-0 left-1/2 -translate-x-1/2 w-7 h-0.5 rounded-full bg-[#173D32] dark:bg-[#D8C39E]" />
-                  )}
-                </>
-              )}
-            </NavLink>
-
-            <NavLink to="/profile" className={mobileTabClass}>
-              {({ isActive }) => (
-                <>
-                  <User
-                    className="w-5 h-5"
-                    strokeWidth={isActive ? 2.2 : 1.7}
-                    aria-hidden="true"
-                  />
-                  <span className="mt-1">Profile</span>
-                  {isActive && (
-                    <span className="absolute top-0 left-1/2 -translate-x-1/2 w-7 h-0.5 rounded-full bg-[#173D32] dark:bg-[#D8C39E]" />
+                    <span className="mt-1 w-5 h-[2px] rounded-full bg-[#0F766E] dark:bg-[#5EEAD4]" />
                   )}
                 </>
               )}
@@ -384,83 +378,135 @@ export const AppShell: React.FC<AppShellProps> = ({
         </nav>
       )}
 
-      {/* Mobile Hamburger Menu Drawer */}
+      {/* Bright Light-First Mobile Menu Drawer */}
       <AnimatePresence>
         {drawerOpen && (
-          <div className="fixed inset-0 z-50 md:hidden">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              onClick={() => setDrawerOpen(false)}
-              className="absolute inset-0 bg-[#0B1A15]/70 backdrop-blur-xs"
-            />
-            <motion.aside
-              initial={{ x: '100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '100%' }}
-              transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-              aria-label="Secondary navigation"
-              className="absolute right-0 top-0 bottom-0 w-80 max-w-[85vw] bg-[#FFFBF5] dark:bg-[#11251E] border-l border-[#DFD7C8] dark:border-[#214036] p-5 flex flex-col justify-between overflow-y-auto shadow-xl"
-            >
-              <div>
-                <div className="flex items-center justify-between pb-4 border-b border-[#DFD7C8] dark:border-[#214036]">
-                  <BrandMark variant="lockup" tone="auto" size="sm" />
-                  <button
-                    type="button"
-                    onClick={() => setDrawerOpen(false)}
-                    aria-label="Close menu"
-                    className="min-h-[44px] min-w-[44px] -mr-2 flex items-center justify-center rounded-xl text-[#747C75] dark:text-[#A6B5AC] hover:text-[#242A26] dark:hover:text-[#F4EFE7]"
-                  >
-                    <X className="w-5 h-5" />
-                  </button>
-                </div>
-
-                <div className="mt-4 space-y-1">
-                  {[
-                    { to: '/assistant', label: 'Beyond AI Assistant', icon: Sparkles },
-                    { to: '/tracker', label: 'Deadline Tracker', icon: CheckSquare },
-                    { to: '/calendar', label: 'Events Calendar', icon: CalendarDays },
-                    { to: '/resources', label: 'Preparation Guides', icon: BookOpen },
-                    { to: '/interests', label: 'Edit Interests', icon: SlidersHorizontal },
-                    { to: '/contribute', label: 'Contribute Opportunity', icon: PlusCircle },
-                    { to: '/about', label: 'About & Support', icon: Info },
-                    { to: '/legal', label: 'Privacy & Terms', icon: FileText },
-                    { to: '/future', label: 'Roadmap & App Info', icon: Milestone },
-                    { to: '/admin', label: 'Moderator Console', icon: ShieldCheck },
-                  ].map((item) => {
-                    const Icon = item.icon;
-                    const active = location.pathname === item.to;
-                    return (
-                      <Link
-                        key={item.to}
-                        to={item.to}
-                        onClick={() => setDrawerOpen(false)}
-                        className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium min-h-[44px] transition-colors ${
-                          active
-                            ? 'bg-[#DCE6DA] text-[#173D32] dark:bg-[#173128] dark:text-[#D8C39E]'
-                            : 'text-[#242A26] dark:text-[#F4EFE7] hover:bg-[#F7EFE6] dark:hover:bg-[#173128]'
-                        }`}
-                      >
-                        <Icon className="w-4 h-4 text-[#173D32] dark:text-[#D8C39E]" aria-hidden="true" />
-                        <span>{item.label}</span>
-                      </Link>
-                    );
-                  })}
-                </div>
-
-                <div className="mt-5 pt-4 border-t border-[#DFD7C8] dark:border-[#214036] space-y-3">
-                  <ThemeToggle showLabel className="w-full justify-start" />
-                  <PWAInstallButton variant="primary" className="w-full" />
-                </div>
+          <motion.div
+            initial={{ opacity: 0, y: -12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            className="fixed inset-0 z-50 md:hidden bg-[#FFFFFF] dark:bg-[#111424] text-[#18181B] dark:text-[#FFFFFF] flex flex-col justify-between overflow-y-auto"
+          >
+            <div>
+              <div className="px-5 h-16 flex items-center justify-between border-b border-[#E2E8F0] dark:border-[#2E325C]">
+                <BrandMark variant="lockup" tone="auto" size="sm" />
+                <button
+                  type="button"
+                  onClick={() => setDrawerOpen(false)}
+                  aria-label="Close navigation menu"
+                  className="min-h-[44px] min-w-[44px] -mr-2 flex items-center justify-center rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] text-[#18181B] dark:text-[#FFFFFF]"
+                >
+                  <X className="w-5 h-5" aria-hidden="true" />
+                </button>
               </div>
 
-              <p className="mt-6 text-xs text-[#747C75] dark:text-[#A6B5AC] leading-relaxed border-t border-[#DFD7C8] dark:border-[#214036] pt-4">
-                Beyond the Classroom · Built as your personal student opportunity companion.
-              </p>
-            </motion.aside>
-          </div>
+              <nav aria-label="Mobile menu primary links" className="px-5 pt-6">
+                <ul className="divide-y divide-[#E2E8F0] dark:divide-[#2E325C]">
+                  {[
+                    { num: '01', to: '/home', label: 'Discover' },
+                    { num: '02', to: '/opportunities', label: 'Opportunities' },
+                    { num: '03', to: '/career', label: 'Career & Experience' },
+                    { num: '04', to: '/calendar', label: 'Events' },
+                    { num: '05', to: '/about', label: 'About' },
+                  ].map((item) => {
+                    const active = location.pathname === item.to;
+                    return (
+                      <li key={item.to}>
+                        <Link
+                          to={item.to}
+                          onClick={() => setDrawerOpen(false)}
+                          className="group flex items-center justify-between py-4 min-h-[56px]"
+                        >
+                          <div className="flex items-baseline gap-4">
+                            <span className="font-mono text-xs text-[#0F766E] tabular-nums">
+                              {item.num}
+                            </span>
+                            <span
+                              className={`font-display text-2xl font-bold tracking-tight transition-colors ${
+                                active
+                                  ? 'text-[#0F766E] dark:text-[#5EEAD4]'
+                                  : 'text-[#18181B] dark:text-[#FFFFFF]'
+                              }`}
+                            >
+                              {item.label}
+                            </span>
+                          </div>
+                          <ArrowUpRight
+                            className="w-5 h-5 text-[#52525B] dark:text-[#B9BFE3] group-hover:text-[#0F766E]"
+                            aria-hidden="true"
+                          />
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </nav>
+
+              <div className="px-5 pt-6 grid grid-cols-2 gap-3">
+                <Link
+                  to="/contribute?mode=login"
+                  onClick={() => setDrawerOpen(false)}
+                  className="min-h-[48px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] text-sm font-semibold flex items-center justify-center"
+                >
+                  Sign in
+                </Link>
+                <Link
+                  to="/interests"
+                  onClick={() => setDrawerOpen(false)}
+                  className="min-h-[48px] rounded-xl bg-[#0F766E] text-[#FFFFFF] text-sm font-semibold flex items-center justify-center gap-1.5"
+                >
+                  <span>Get started</span>
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </Link>
+              </div>
+
+              <div className="px-5 pt-7">
+                <p className="text-xs font-medium text-[#52525B] dark:text-[#B9BFE3] pb-3 border-b border-[#E2E8F0] dark:border-[#2E325C]">
+                  Student Workspace
+                </p>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1 pt-3 text-sm">
+                  {[
+                    { to: '/career#cv-readiness-checklist', label: 'CV Readiness' },
+                    { to: '/saved', label: `Saved (${savedCount})` },
+                    { to: '/tracker', label: 'Deadline Tracker' },
+                    { to: '/assistant', label: 'Beyond AI' },
+                    { to: '/resources', label: 'Prep Guides' },
+                    { to: '/notifications', label: `Alerts (${unreadCount})` },
+                    { to: '/profile', label: 'Profile' },
+                    { to: '/contribute', label: 'Post Opportunity' },
+                  ].map((item) => (
+                    <Link
+                      key={item.to}
+                      to={item.to}
+                      onClick={() => setDrawerOpen(false)}
+                      className="min-h-[44px] flex items-center text-[#52525B] dark:text-[#B9BFE3] hover:text-[#0F766E] dark:hover:text-[#FFFFFF] transition-colors"
+                    >
+                      {item.label}
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="px-5 py-6 mt-6 border-t border-[#E2E8F0] dark:border-[#2E325C] space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <ThemeToggle showLabel />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDrawerOpen(false);
+                    resetIntroSeen();
+                    navigate('/');
+                  }}
+                  className="min-h-[44px] px-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] text-xs font-medium text-[#18181B] dark:text-[#FFFFFF]"
+                >
+                  Replay intro
+                </button>
+              </div>
+              <PWAInstallButton variant="primary" className="w-full" />
+            </div>
+          </motion.div>
         )}
       </AnimatePresence>
     </div>

@@ -2,21 +2,24 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --color-forest: #103D2B;
-  --color-forest-deep: #09291F;
-  --color-emerald-accent: #20A66A;
-  --color-cream: #FFF8EA;
-  --color-cream-card: #FFFDF8;
-  --color-sage: #B7CDB9;
-  --color-sand: #E9DDCB;
-  --color-gold: #D8B66A;
-  --color-ink: #16221C;
-  --color-muted: #5C6D63;
-  --color-border: #DDD4C3;
-  --color-danger: #B44842;
-  --color-success: #20A66A;
+  --color-cobalt: #3948D8;
+  --color-cobalt-deep: #2A37C2;
+  --color-teal: #0F766E;
+  --color-lavender: #7C6AF2;
+  --color-lavender-soft: #F5F3FF;
+  --color-coral: #FF6B4A;
+  --color-coral-soft: #FFF4F0;
+  --color-midnight: #111424;
+  --color-midnight-card: #1A1E36;
+  --color-white: #FFFFFF;
+  --color-canvas: #F8FAFC;
+  --color-ink: #18181B;
+  --color-muted: #52525B;
+  --color-border: #E2E8F0;
+  --color-danger: #DC2626;
+  --color-success: #0F766E;
 
-  --font-display: "Sora", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque", "Plus Jakarta Sans", system-ui, sans-serif;
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
@@ -25,6 +28,7 @@
   html {
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
+    scroll-behavior: smooth;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -32,12 +36,12 @@
   }
 
   :focus-visible {
-    outline: 2px solid #173D32;
+    outline: 2px solid #0F766E;
     outline-offset: 2px;
   }
 
   .dark :focus-visible {
-    outline-color: #D8C39E;
+    outline-color: #7DD3FC;
   }
 }
 

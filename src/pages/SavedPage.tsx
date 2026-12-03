@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
+  Bell,
   Bookmark,
   CalendarPlus,
   CheckSquare,
@@ -11,8 +12,11 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
+import workshopHeroImg from '../assets/images/welcome_students_workshop_1795779547728.jpg';
 import { AppShell } from '../components/AppShell.tsx';
 import { OpportunityCard } from '../components/OpportunityCard.tsx';
+import { PageHeroBanner } from '../components/PageHeroBanner.tsx';
+import { ScrollReveal } from '../components/ScrollReveal.tsx';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
 import { fetchOpportunities } from '../lib/api.ts';
 import {
@@ -25,13 +29,21 @@ import { deriveInAppUpdates } from '../lib/updates.ts';
 import {
   TRACKER_STATUSES,
   type Opportunity,
+  type ReminderWindowDays,
   type TrackerStatus,
 } from '../shared/types.ts';
+
+const REMINDER_WINDOWS: { days: ReminderWindowDays; label: string }[] = [
+  { days: 7, label: '7 days before' },
+  { days: 3, label: '3 days before' },
+  { days: 1, label: '1 day before' },
+];
 
 export const SavedPage: React.FC = () => {
   const location = useLocation();
   const {
     preferences,
+    toggleReminderInterval,
     savedIds,
     toggleSavedId,
     clearSaved,
@@ -58,7 +70,7 @@ export const SavedPage: React.FC = () => {
 
   useEffect(() => {
     let active = true;
-    fetchOpportunities({ includeClosed: true })
+    fetchOpportunities({ includeClosed: true, limit: 250 })
       .then((list) => {
         if (active) setAllOpps(list);
       })
@@ -81,7 +93,16 @@ export const SavedPage: React.FC = () => {
     [allOpps, savedIds]
   );
 
-  // Tracker includes saved opportunities PLUS any opportunity with prep state
+  const openSavedOpportunities = useMemo(
+    () => savedOpportunities.filter((o) => o.status === 'published'),
+    [savedOpportunities]
+  );
+
+  const closedSavedOpportunities = useMemo(
+    () => savedOpportunities.filter((o) => o.status !== 'published'),
+    [savedOpportunities]
+  );
+
   const trackedEntries = useMemo(() => {
     const trackedIdSet = new Set([...savedIds, ...Object.keys(prepMap)]);
     const items = allOpps.filter((o) => trackedIdSet.has(o.id));
@@ -108,26 +129,22 @@ export const SavedPage: React.FC = () => {
       unreadCount={unreadCount}
       savedCount={savedIds.length}
     >
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
-        {/* Header & Mode Switch */}
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#242A26] dark:text-[#F4EFE7]">
-              {activeTab === 'tracker' ? 'Deadline & Application Tracker' : 'Saved Opportunities'}
-            </h1>
-            <p className="text-xs sm:text-sm text-[#747C75] dark:text-[#A6B5AC] mt-1">
-              Bookmark opportunities, track preparation stages, and keep upcoming deadlines visible.
-            </p>
-          </div>
-
-          <div className="inline-flex rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-1 self-start">
+      <PageHeroBanner
+        imageSrc={workshopHeroImg}
+        imageAlt="Students collaborating around laptops in a preparation workshop"
+        eyebrow="Personal Workspace"
+        title={activeTab === 'tracker' ? 'Deadline & Application Tracker' : 'Saved Opportunities'}
+        subtitle="Bookmark opportunities, configure deadline alert windows, and track application preparation in one focused workspace."
+        compact
+        rightSlot={
+          <div className="inline-flex rounded-xl border border-[#FFFFFF]/25 bg-[#0B221B]/80 backdrop-blur-md p-1">
             <button
               type="button"
               onClick={() => setActiveTab('saved')}
               className={`min-h-[40px] px-4 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors ${
                 activeTab === 'saved'
-                  ? 'bg-[#173D32] text-[#F7EFE6] dark:bg-[#D8C39E] dark:text-[#102C25]'
-                  : 'text-[#747C75] dark:text-[#A6B5AC]'
+                  ? 'bg-[#FFFFFF] text-[#0B221B]'
+                  : 'text-[#E2E8F0] hover:text-[#FFFFFF]'
               }`}
             >
               <Bookmark className="w-4 h-4" />
@@ -138,73 +155,114 @@ export const SavedPage: React.FC = () => {
               onClick={() => setActiveTab('tracker')}
               className={`min-h-[40px] px-4 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors ${
                 activeTab === 'tracker'
-                  ? 'bg-[#173D32] text-[#F7EFE6] dark:bg-[#D8C39E] dark:text-[#102C25]'
-                  : 'text-[#747C75] dark:text-[#A6B5AC]'
+                  ? 'bg-[#FFFFFF] text-[#0B221B]'
+                  : 'text-[#E2E8F0] hover:text-[#FFFFFF]'
               }`}
             >
               <CheckSquare className="w-4 h-4" />
               <span>Tracker ({trackedEntries.length})</span>
             </button>
           </div>
-        </div>
+        }
+      />
 
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
         {/* Local Storage Transparency + Beyond AI Workspace Shortcut */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
-          <div className="lg:col-span-7 rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#DCE6DA]/50 dark:bg-[#173128]/70 px-4 py-3 flex items-start gap-3 text-xs text-[#242A26] dark:text-[#F4EFE7]">
-            <Info className="w-4 h-4 text-[#173D32] dark:text-[#D8C39E] shrink-0 mt-0.5" />
-            <span>
-              Saved bookmarks, tracker stages, and notes are stored locally on this device so you do not need an account to prepare. Cross-device cloud sync is on our roadmap.
-            </span>
+        <ScrollReveal>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+            <div className="lg:col-span-7 rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#1A1E36] px-4 py-3.5 flex items-start gap-3 text-xs text-[#18181B] dark:text-[#E2E8F0]">
+              <Info className="w-4 h-4 text-[#0F766E] dark:text-[#5EEAD4] shrink-0 mt-0.5" />
+              <span>
+                Saved bookmarks, tracker stages, and notes are stored locally on this device so you do not need an account to prepare.
+              </span>
+            </div>
+            <div className="lg:col-span-5 rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] px-4 py-3.5 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Sparkles className="w-4 h-4 text-[#0F766E] dark:text-[#5EEAD4] shrink-0" aria-hidden="true" />
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-[#18181B] dark:text-[#F4F6FF] truncate">
+                    Need help preparing an application?
+                  </p>
+                  <p className="text-[11px] text-[#52525B] dark:text-[#B9BFE3] truncate">
+                    Check eligibility &amp; prep steps with Beyond AI
+                  </p>
+                </div>
+              </div>
+              <Link
+                to={
+                  savedOpportunities[0]
+                    ? `/assistant?opportunity=${encodeURIComponent(savedOpportunities[0].slug)}`
+                    : '/assistant'
+                }
+                className="min-h-[38px] px-3.5 rounded-xl bg-[#0F766E] text-[#FFFFFF] text-xs font-semibold inline-flex items-center shrink-0 hover:bg-[#0D5F59] transition-colors"
+              >
+                Ask Beyond AI
+              </Link>
+            </div>
           </div>
-          <div className="lg:col-span-5 rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] px-4 py-3 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <Sparkles className="w-4 h-4 text-[#173D32] dark:text-[#D8C39E] shrink-0" aria-hidden="true" />
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-[#242A26] dark:text-[#F4EFE7] truncate">
-                  Need help preparing an application?
+        </ScrollReveal>
+
+        {/* Deadline Reminder Windows */}
+        <ScrollReveal delay={0.04}>
+          <div className="rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <Bell className="w-4 h-4 text-[#0F766E] dark:text-[#5EEAD4] shrink-0" aria-hidden="true" />
+              <div>
+                <p className="text-xs font-semibold text-[#18181B] dark:text-[#F4F6FF]">
+                  Deadline alert windows for active saved listings
                 </p>
-                <p className="text-[11px] text-[#747C75] dark:text-[#A6B5AC] truncate">
-                  Check eligibility &amp; prep steps with Beyond AI
+                <p className="text-[11px] text-[#52525B] dark:text-[#B9BFE3]">
+                  Expired or closed listings are automatically excluded from upcoming deadline alerts.
                 </p>
               </div>
             </div>
-            <Link
-              to={
-                savedOpportunities[0]
-                  ? `/assistant?opportunity=${encodeURIComponent(savedOpportunities[0].slug)}`
-                  : '/assistant'
-              }
-              className="min-h-[38px] px-3.5 rounded-xl bg-[#173D32] dark:bg-[#D8C39E] text-[#F7EFE6] dark:text-[#102C25] text-xs font-semibold inline-flex items-center shrink-0"
-            >
-              Ask Beyond AI
-            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              {REMINDER_WINDOWS.map((win) => {
+                const active = preferences.reminderIntervals.includes(win.days);
+                return (
+                  <button
+                    key={win.days}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => toggleReminderInterval(win.days)}
+                    className={`min-h-[36px] px-3 rounded-xl border text-xs font-semibold transition-colors ${
+                      active
+                        ? 'border-[#0F766E] bg-[#0F766E] text-[#FFFFFF]'
+                        : 'border-[#E2E8F0] dark:border-[#2E325C] text-[#52525B] dark:text-[#B9BFE3]'
+                    }`}
+                  >
+                    {win.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        </ScrollReveal>
 
         {loading ? (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {[1, 2, 3].map((idx) => (
               <div
                 key={idx}
-                className="h-64 rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5]/60 dark:bg-[#11251E]/60 animate-pulse"
+                className="h-64 rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#1A1E36]/60 animate-pulse"
               />
             ))}
           </div>
         ) : activeTab === 'saved' ? (
           savedOpportunities.length === 0 ? (
-            <div className="rounded-3xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-10 text-center space-y-4">
-              <Bookmark className="w-10 h-10 mx-auto text-[#173D32] dark:text-[#D8C39E] opacity-75" />
+            <div className="rounded-3xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#1A1E36] p-10 text-center space-y-4">
+              <Bookmark className="w-10 h-10 mx-auto text-[#0F766E] dark:text-[#5EEAD4] opacity-80" />
               <div className="space-y-1">
-                <h2 className="font-display text-lg font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                <h2 className="font-display text-lg font-semibold text-[#18181B] dark:text-[#F4F6FF]">
                   Nothing saved yet
                 </h2>
-                <p className="text-sm text-[#747C75] dark:text-[#A6B5AC] max-w-md mx-auto">
+                <p className="text-sm text-[#52525B] dark:text-[#B9BFE3] max-w-md mx-auto">
                   Tap the bookmark icon on any internship, scholarship, event, or fellowship to review deadlines and track applications here.
                 </p>
               </div>
               <Link
                 to="/opportunities"
-                className="min-h-[44px] px-5 rounded-xl bg-[#173D32] dark:bg-[#D8C39E] text-[#F7EFE6] dark:text-[#102C25] text-sm font-semibold inline-flex items-center gap-2"
+                className="min-h-[44px] px-5 rounded-xl bg-[#0F766E] text-[#FFFFFF] text-sm font-semibold inline-flex items-center gap-2"
               >
                 <Compass className="w-4 h-4" />
                 <span>Explore Opportunities</span>
@@ -221,14 +279,14 @@ export const SavedPage: React.FC = () => {
                         clearSaved();
                         setConfirmClear(false);
                       }}
-                      className="min-h-[38px] px-3 rounded-xl bg-[#B44842] text-white text-xs font-semibold"
+                      className="min-h-[38px] px-3 rounded-xl bg-[#DC2626] text-white text-xs font-semibold"
                     >
                       Confirm clear all
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmClear(false)}
-                      className="min-h-[38px] px-3 rounded-xl border border-[#DFD7C8] dark:border-[#214036] text-xs font-medium"
+                      className="min-h-[38px] px-3 rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] text-xs font-medium"
                     >
                       Cancel
                     </button>
@@ -237,7 +295,7 @@ export const SavedPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setConfirmClear(true)}
-                    className="min-h-[38px] px-3 rounded-xl border border-[#DFD7C8] dark:border-[#214036] text-xs font-medium text-[#747C75] hover:text-[#B44842] inline-flex items-center gap-1.5"
+                    className="min-h-[38px] px-3 rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] text-xs font-medium text-[#52525B] hover:text-[#DC2626] inline-flex items-center gap-1.5"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>Clear saved</span>
@@ -245,21 +303,45 @@ export const SavedPage: React.FC = () => {
                 )}
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-                {savedOpportunities.map((opp) => (
-                  <OpportunityCard
-                    key={opp.id}
-                    opportunity={opp}
-                    isSaved
-                    onToggleSave={toggleSavedId}
-                  />
-                ))}
-              </div>
+              {openSavedOpportunities.length > 0 && (
+                <div className="space-y-3">
+                  <h2 className="font-display text-sm font-semibold uppercase tracking-wider text-[#0F766E] dark:text-[#5EEAD4]">
+                    Open &amp; Active ({openSavedOpportunities.length})
+                  </h2>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+                    {openSavedOpportunities.map((opp) => (
+                      <OpportunityCard
+                        key={opp.id}
+                        opportunity={opp}
+                        isSaved
+                        onToggleSave={toggleSavedId}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {closedSavedOpportunities.length > 0 && (
+                <div className="space-y-3 pt-2 border-t border-[#E2E8F0] dark:border-[#2E325C]">
+                  <h2 className="font-display text-sm font-semibold uppercase tracking-wider text-[#52525B] dark:text-[#B9BFE3]">
+                    Closed / Expired ({closedSavedOpportunities.length})
+                  </h2>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5 opacity-90">
+                    {closedSavedOpportunities.map((opp) => (
+                      <OpportunityCard
+                        key={opp.id}
+                        opportunity={opp}
+                        isSaved
+                        onToggleSave={toggleSavedId}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )
         ) : (
           <div className="space-y-5">
-            {/* Tracker Status Filter */}
             <div className="flex flex-wrap items-center gap-2">
               {['All', ...TRACKER_STATUSES].map((st) => (
                 <button
@@ -268,8 +350,8 @@ export const SavedPage: React.FC = () => {
                   onClick={() => setStatusFilter(st)}
                   className={`min-h-[40px] px-3.5 rounded-xl border text-xs font-semibold transition-colors ${
                     statusFilter === st
-                      ? 'border-[#173D32] bg-[#173D32] text-[#F7EFE6] dark:border-[#D8C39E] dark:bg-[#D8C39E] dark:text-[#102C25]'
-                      : 'border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] text-[#747C75] dark:text-[#A6B5AC]'
+                      ? 'border-[#0F766E] bg-[#0F766E] text-[#FFFFFF]'
+                      : 'border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] text-[#52525B] dark:text-[#B9BFE3]'
                   }`}
                 >
                   {st}
@@ -278,11 +360,11 @@ export const SavedPage: React.FC = () => {
             </div>
 
             {trackedEntries.length === 0 ? (
-              <div className="rounded-3xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-10 text-center space-y-3">
-                <p className="font-display text-lg font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+              <div className="rounded-3xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#1A1E36] p-10 text-center space-y-3">
+                <p className="font-display text-lg font-semibold text-[#18181B] dark:text-[#F4F6FF]">
                   No tracked applications in this stage
                 </p>
-                <p className="text-sm text-[#747C75] dark:text-[#A6B5AC]">
+                <p className="text-sm text-[#52525B] dark:text-[#B9BFE3]">
                   Save any opportunity or change its tracker status on its detail page to monitor deadlines here.
                 </p>
               </div>
@@ -294,12 +376,12 @@ export const SavedPage: React.FC = () => {
                   return (
                     <div
                       key={opp.id}
-                      className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-4 sm:p-5 space-y-4"
+                      className="rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-4 sm:p-5 space-y-4"
                     >
                       <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
                         <div className="space-y-1 min-w-0">
-                          <div className="flex flex-wrap items-center gap-2 text-xs text-[#747C75] dark:text-[#A6B5AC]">
-                            <span className="font-semibold text-[#173D32] dark:text-[#D8C39E]">
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-[#52525B] dark:text-[#B9BFE3]">
+                            <span className="font-semibold text-[#0F766E] dark:text-[#5EEAD4]">
                               {opp.category}
                             </span>
                             <span aria-hidden="true">·</span>
@@ -307,7 +389,7 @@ export const SavedPage: React.FC = () => {
                             <span aria-hidden="true">·</span>
                             <span
                               className={`font-mono tabular-nums inline-flex items-center gap-1 ${
-                                urgent ? 'text-[#B44842] dark:text-[#E57D76] font-semibold' : ''
+                                urgent ? 'text-[#DC2626] dark:text-[#FCA5A5] font-semibold' : ''
                               }`}
                             >
                               <Clock className="w-3.5 h-3.5" aria-hidden="true" />
@@ -317,11 +399,11 @@ export const SavedPage: React.FC = () => {
 
                           <Link
                             to={`/opportunities/${opp.slug}`}
-                            className="block font-display text-base sm:text-lg font-semibold text-[#242A26] dark:text-[#F4EFE7] hover:text-[#173D32] dark:hover:text-[#D8C39E]"
+                            className="block font-display text-base sm:text-lg font-semibold text-[#18181B] dark:text-[#F4F6FF] hover:text-[#0F766E] dark:hover:text-[#5EEAD4]"
                           >
                             {opp.title}
                           </Link>
-                          <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">
+                          <p className="text-xs text-[#52525B] dark:text-[#B9BFE3]">
                             {opp.institution} · {opp.deadline_at ? `Deadline ${formatWatDate(opp.deadline_at)}` : 'Rolling'}
                           </p>
                         </div>
@@ -336,7 +418,7 @@ export const SavedPage: React.FC = () => {
                             onChange={(e) =>
                               setTrackerStatus(opp.id, e.target.value as TrackerStatus)
                             }
-                            className="min-h-[42px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/60 dark:bg-[#0B1A15] px-3 text-xs font-semibold text-[#242A26] dark:text-[#F4EFE7]"
+                            className="min-h-[42px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#111424] px-3 text-xs font-semibold text-[#18181B] dark:text-[#F4F6FF]"
                           >
                             {TRACKER_STATUSES.map((st) => (
                               <option key={st} value={st}>
@@ -349,7 +431,7 @@ export const SavedPage: React.FC = () => {
                             type="button"
                             onClick={() => downloadOpportunityIcs(opp)}
                             title="Export .ics calendar reminder"
-                            className="min-h-[42px] px-3 rounded-xl border border-[#DFD7C8] dark:border-[#214036] text-xs font-semibold text-[#242A26] dark:text-[#F4EFE7] hover:bg-[#DCE6DA]/50 dark:hover:bg-[#173128] inline-flex items-center gap-1.5"
+                            className="min-h-[42px] px-3 rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] text-xs font-semibold text-[#18181B] dark:text-[#F4F6FF] hover:border-[#0F766E] inline-flex items-center gap-1.5"
                           >
                             <CalendarPlus className="w-3.5 h-3.5" />
                             <span>Calendar</span>
@@ -359,7 +441,7 @@ export const SavedPage: React.FC = () => {
                             href={opp.registration_url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="min-h-[42px] px-3.5 rounded-xl bg-[#173D32] dark:bg-[#D8C39E] text-[#F7EFE6] dark:text-[#102C25] text-xs font-semibold inline-flex items-center gap-1.5"
+                            className="min-h-[42px] px-3.5 rounded-xl bg-[#0F766E] text-[#FFFFFF] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#0D5F59]"
                           >
                             <span>Portal</span>
                             <ExternalLink className="w-3.5 h-3.5" />
@@ -377,7 +459,7 @@ export const SavedPage: React.FC = () => {
                           value={prep.note}
                           onChange={(e) => setPrepNote(opp.id, e.target.value)}
                           placeholder="Add quick prep note (e.g., draft personal statement, request transcript)..."
-                          className="w-full min-h-[40px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/40 dark:bg-[#0B1A15]/70 px-3.5 text-xs text-[#242A26] dark:text-[#F4EFE7] placeholder:text-[#747C75]"
+                          className="w-full min-h-[40px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#111424] px-3.5 text-xs text-[#18181B] dark:text-[#F4F6FF] placeholder:text-[#71717A]"
                         />
                       </div>
                     </div>

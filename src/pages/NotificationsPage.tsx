@@ -10,16 +10,31 @@ import {
   Smartphone,
   Sparkles,
 } from 'lucide-react';
+import communityVolunteerImg from '../assets/images/hero_community_volunteer_1795779549098.jpg';
 import { AppShell } from '../components/AppShell.tsx';
+import { NewsletterCard } from '../components/NewsletterCard.tsx';
+import { PageHeroBanner } from '../components/PageHeroBanner.tsx';
+import { ScrollReveal } from '../components/ScrollReveal.tsx';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
 import { fetchAnnouncements, fetchOpportunities } from '../lib/api.ts';
 import { deriveInAppUpdates } from '../lib/updates.ts';
-import type { Opportunity, PlatformAnnouncement } from '../shared/types.ts';
+import type {
+  Opportunity,
+  PlatformAnnouncement,
+  ReminderWindowDays,
+} from '../shared/types.ts';
+
+const REMINDER_WINDOWS: { days: ReminderWindowDays; label: string }[] = [
+  { days: 7, label: '7 days before' },
+  { days: 3, label: '3 days before' },
+  { days: 1, label: '1 day before' },
+];
 
 export const NotificationsPage: React.FC = () => {
   const {
     preferences,
     savePreferences,
+    toggleReminderInterval,
     savedIds,
     readUpdateIds,
     markUpdateRead,
@@ -34,7 +49,7 @@ export const NotificationsPage: React.FC = () => {
 
   useEffect(() => {
     let active = true;
-    Promise.all([fetchOpportunities({ includeClosed: true }), fetchAnnouncements()])
+    Promise.all([fetchOpportunities({ includeClosed: true, limit: 200 }), fetchAnnouncements()])
       .then(([opps, anns]) => {
         if (!active) return;
         setOpportunities(opps);
@@ -108,83 +123,116 @@ export const NotificationsPage: React.FC = () => {
       unreadCount={unreadIds.length}
       savedCount={savedIds.length}
     >
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#242A26] dark:text-[#F4EFE7]">
-              Alerts &amp; Updates
-            </h1>
-            <p className="text-xs sm:text-sm text-[#747C75] dark:text-[#A6B5AC] mt-1">
-              Closing deadlines for saved items, interest matches, upcoming events, and platform notices.
-            </p>
-          </div>
-
-          {unreadIds.length > 0 && (
+      <PageHeroBanner
+        imageSrc={communityVolunteerImg}
+        imageAlt="Student leaders engaging on campus updates and community projects"
+        eyebrow="Deadline Intelligence & Digests"
+        title="Alerts & Updates"
+        subtitle="Closing deadlines for saved items, interest matches, upcoming events, and platform notices."
+        compact
+        rightSlot={
+          unreadIds.length > 0 ? (
             <button
               type="button"
               onClick={() => markAllUpdatesRead(unreadIds)}
-              className="min-h-[42px] px-4 rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] text-xs font-semibold text-[#173D32] dark:text-[#D8C39E] inline-flex items-center gap-2 self-start"
+              className="min-h-[42px] px-4 rounded-xl bg-[#FFFFFF] text-[#0B221B] text-xs font-semibold inline-flex items-center gap-2 hover:bg-[#F0FDFA] transition-colors"
             >
               <CheckCheck className="w-4 h-4" />
               <span>Mark all read ({unreadIds.length})</span>
             </button>
-          )}
-        </div>
+          ) : undefined
+        }
+      />
 
-        {/* Separate Notification Channels (Email Digest vs Browser Push) */}
-        <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-4 sm:p-5 flex items-start justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <Mail className="w-5 h-5 text-[#173D32] dark:text-[#D8C39E] shrink-0 mt-0.5" />
-              <div>
-                <h2 className="font-display text-sm font-semibold text-[#242A26] dark:text-[#F4EFE7]">
-                  Email Digest Alerts
-                </h2>
-                <p className="text-xs text-[#747C75] dark:text-[#A6B5AC] mt-0.5">
-                  {preferences.emailDigestEnabled
-                    ? 'Active via your newsletter subscription.'
-                    : 'Subscribe on Home or Profile to receive weekly curated emails.'}
-                </p>
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+        <ScrollReveal>
+          <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-4 sm:p-5 flex items-start justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <Mail className="w-5 h-5 text-[#0F766E] dark:text-[#5EEAD4] shrink-0 mt-0.5" />
+                <div>
+                  <h2 className="font-display text-sm font-semibold text-[#18181B] dark:text-[#F4F6FF]">
+                    Email Digest Alerts
+                  </h2>
+                  <p className="text-xs text-[#52525B] dark:text-[#B9BFE3] mt-0.5">
+                    {preferences.emailDigestEnabled
+                      ? 'Active. Edit your category focus & frequency below.'
+                      : 'Subscribe below to receive curated opportunity emails.'}
+                  </p>
+                </div>
               </div>
+              <a
+                href="#newsletter-card-section"
+                className="min-h-[38px] px-3 rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] text-xs font-semibold text-[#0F766E] dark:text-[#5EEAD4] inline-flex items-center shrink-0 hover:border-[#0F766E]"
+              >
+                Preferences
+              </a>
             </div>
-            <Link
-              to="/profile"
-              className="min-h-[38px] px-3 rounded-xl border border-[#DFD7C8] dark:border-[#214036] text-xs font-semibold text-[#173D32] dark:text-[#D8C39E] inline-flex items-center shrink-0"
-            >
-              Manage
-            </Link>
-          </div>
 
-          <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-4 sm:p-5 flex items-start justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <Smartphone className="w-5 h-5 text-[#173D32] dark:text-[#D8C39E] shrink-0 mt-0.5" />
-              <div>
-                <h2 className="font-display text-sm font-semibold text-[#242A26] dark:text-[#F4EFE7]">
-                  Device Browser Push
-                </h2>
-                <p className="text-xs text-[#747C75] dark:text-[#A6B5AC] mt-0.5">
-                  {preferences.pushRemindersEnabled
-                    ? 'Permission enabled for this browser.'
-                    : 'Optional local reminder permission (never requested automatically).'}
-                </p>
+            <div className="rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-4 sm:p-5 flex items-start justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <Smartphone className="w-5 h-5 text-[#0F766E] dark:text-[#5EEAD4] shrink-0 mt-0.5" />
+                <div>
+                  <h2 className="font-display text-sm font-semibold text-[#18181B] dark:text-[#F4F6FF]">
+                    Device Browser Push
+                  </h2>
+                  <p className="text-xs text-[#52525B] dark:text-[#B9BFE3] mt-0.5">
+                    {preferences.pushRemindersEnabled
+                      ? 'Permission enabled for this browser.'
+                      : 'Optional local reminder permission (never requested automatically).'}
+                  </p>
+                </div>
               </div>
+              <button
+                type="button"
+                onClick={() => void handleTogglePush()}
+                className={`min-h-[38px] px-3 rounded-xl text-xs font-semibold shrink-0 transition-colors ${
+                  preferences.pushRemindersEnabled
+                    ? 'bg-[#0F766E] text-[#FFFFFF]'
+                    : 'border border-[#E2E8F0] dark:border-[#2E325C] text-[#18181B] dark:text-[#F4F6FF]'
+                }`}
+              >
+                {preferences.pushRemindersEnabled ? 'Enabled' : 'Enable'}
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => void handleTogglePush()}
-              className={`min-h-[38px] px-3 rounded-xl text-xs font-semibold shrink-0 transition-colors ${
-                preferences.pushRemindersEnabled
-                  ? 'bg-[#173D32] text-[#F7EFE6] dark:bg-[#D8C39E] dark:text-[#102C25]'
-                  : 'border border-[#DFD7C8] dark:border-[#214036] text-[#242A26] dark:text-[#F4EFE7]'
-              }`}
-            >
-              {preferences.pushRemindersEnabled ? 'Enabled' : 'Enable'}
-            </button>
-          </div>
-        </section>
+          </section>
+        </ScrollReveal>
+
+        <ScrollReveal delay={0.04}>
+          <section className="rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="font-display text-sm font-semibold text-[#18181B] dark:text-[#F4F6FF]">
+                Deadline Reminder Windows
+              </h2>
+              <p className="text-xs text-[#52525B] dark:text-[#B9BFE3] mt-0.5">
+                Choose when saved open opportunities trigger reminders (expired items are excluded).
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {REMINDER_WINDOWS.map((win) => {
+                const active = preferences.reminderIntervals.includes(win.days);
+                return (
+                  <button
+                    key={win.days}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => toggleReminderInterval(win.days)}
+                    className={`min-h-[36px] px-3 rounded-xl border text-xs font-semibold transition-colors ${
+                      active
+                        ? 'border-[#0F766E] bg-[#0F766E] text-[#FFFFFF]'
+                        : 'border-[#E2E8F0] dark:border-[#2E325C] text-[#52525B] dark:text-[#B9BFE3]'
+                    }`}
+                  >
+                    {win.label}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        </ScrollReveal>
 
         {pushMessage && (
-          <p className="text-xs font-medium text-[#173D32] dark:text-[#D8C39E]">
+          <p className="text-xs font-medium text-[#0F766E] dark:text-[#5EEAD4]">
             {pushMessage}
           </p>
         )}
@@ -204,8 +252,8 @@ export const NotificationsPage: React.FC = () => {
               onClick={() => setFilterKind(tab.id)}
               className={`min-h-[40px] px-3.5 rounded-xl border text-xs font-semibold transition-colors ${
                 filterKind === tab.id
-                  ? 'border-[#173D32] bg-[#173D32] text-[#F7EFE6] dark:border-[#D8C39E] dark:bg-[#D8C39E] dark:text-[#102C25]'
-                  : 'border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] text-[#747C75] dark:text-[#A6B5AC]'
+                  ? 'border-[#0F766E] bg-[#0F766E] text-[#FFFFFF]'
+                  : 'border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] text-[#52525B] dark:text-[#B9BFE3]'
               }`}
             >
               {tab.label}
@@ -219,29 +267,29 @@ export const NotificationsPage: React.FC = () => {
             {[1, 2, 3].map((idx) => (
               <div
                 key={idx}
-                className="h-24 rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5]/60 dark:bg-[#11251E]/60 animate-pulse"
+                className="h-24 rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#1A1E36]/60 animate-pulse"
               />
             ))}
           </div>
         ) : filteredUpdates.length === 0 ? (
-          <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-10 text-center space-y-3">
-            <Bell className="w-8 h-8 mx-auto text-[#173D32] dark:text-[#D8C39E] opacity-75" />
-            <h2 className="font-display text-lg font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+          <div className="rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#1A1E36] p-10 text-center space-y-3">
+            <Bell className="w-8 h-8 mx-auto text-[#0F766E] dark:text-[#5EEAD4] opacity-75" />
+            <h2 className="font-display text-lg font-semibold text-[#18181B] dark:text-[#F4F6FF]">
               You are all caught up
             </h2>
-            <p className="text-sm text-[#747C75] dark:text-[#A6B5AC] max-w-md mx-auto">
+            <p className="text-sm text-[#52525B] dark:text-[#B9BFE3] max-w-md mx-auto">
               Save opportunities or select interest categories to receive tailored deadline reminders and new opportunity alerts here.
             </p>
             <div className="flex justify-center gap-3 pt-1">
               <Link
                 to="/interests"
-                className="min-h-[42px] px-4 rounded-xl bg-[#173D32] dark:bg-[#D8C39E] text-[#F7EFE6] dark:text-[#102C25] text-xs font-semibold inline-flex items-center"
+                className="min-h-[42px] px-4 rounded-xl bg-[#0F766E] text-[#FFFFFF] text-xs font-semibold inline-flex items-center"
               >
                 Pick Interests
               </Link>
               <Link
                 to="/opportunities"
-                className="min-h-[42px] px-4 rounded-xl border border-[#DFD7C8] dark:border-[#214036] text-xs font-semibold inline-flex items-center"
+                className="min-h-[42px] px-4 rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] text-xs font-semibold inline-flex items-center"
               >
                 Explore Directory
               </Link>
@@ -258,28 +306,28 @@ export const NotificationsPage: React.FC = () => {
                   onClick={() => markUpdateRead(item.id)}
                   className={`rounded-2xl border p-4 sm:p-5 flex items-start justify-between gap-4 transition-colors ${
                     isRead
-                      ? 'border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5]/75 dark:bg-[#11251E]/75'
-                      : 'border-[#173D32]/50 dark:border-[#D8C39E]/50 bg-[#FFFBF5] dark:bg-[#11251E]'
+                      ? 'border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#1A1E36]/75'
+                      : 'border-[#0F766E]/45 dark:border-[#5EEAD4]/40 bg-[#FFFFFF] dark:bg-[#1A1E36]'
                   }`}
                 >
                   <div className="flex items-start gap-3.5 min-w-0">
-                    <span className="w-9 h-9 rounded-xl bg-[#DCE6DA]/70 dark:bg-[#173128] text-[#173D32] dark:text-[#D8C39E] flex items-center justify-center shrink-0 mt-0.5">
+                    <span className="w-9 h-9 rounded-xl bg-[#F0FDFA] dark:bg-[#111424] text-[#0F766E] dark:text-[#5EEAD4] flex items-center justify-center shrink-0 mt-0.5">
                       <Icon className="w-4 h-4" aria-hidden="true" />
                     </span>
                     <div className="min-w-0 space-y-1">
-                      <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-[#747C75] dark:text-[#A6B5AC]">
+                      <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-[#71717A] dark:text-[#94A3B8]">
                         <span>{item.section}</span>
                         {!isRead && (
                           <>
                             <span aria-hidden="true">·</span>
-                            <span className="text-[#173D32] dark:text-[#D8C39E]">Unread</span>
+                            <span className="text-[#0F766E] dark:text-[#5EEAD4]">Unread</span>
                           </>
                         )}
                       </div>
-                      <h3 className="font-display text-sm sm:text-base font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                      <h3 className="font-display text-sm sm:text-base font-semibold text-[#18181B] dark:text-[#F4F6FF]">
                         {item.title}
                       </h3>
-                      <p className="text-xs sm:text-sm text-[#747C75] dark:text-[#A6B5AC] leading-relaxed">
+                      <p className="text-xs sm:text-sm text-[#52525B] dark:text-[#B9BFE3] leading-relaxed">
                         {item.body}
                       </p>
                     </div>
@@ -288,7 +336,7 @@ export const NotificationsPage: React.FC = () => {
                   {item.slug && (
                     <Link
                       to={`/opportunities/${item.slug}`}
-                      className="min-h-[38px] px-3.5 rounded-xl bg-[#173D32] dark:bg-[#D8C39E] text-[#F7EFE6] dark:text-[#102C25] text-xs font-semibold inline-flex items-center shrink-0"
+                      className="min-h-[38px] px-3.5 rounded-xl bg-[#0F766E] text-[#FFFFFF] text-xs font-semibold inline-flex items-center shrink-0 hover:bg-[#0D5F59]"
                     >
                       Open
                     </Link>
@@ -298,6 +346,10 @@ export const NotificationsPage: React.FC = () => {
             })}
           </div>
         )}
+
+        <div id="newsletter-card-section" className="pt-2">
+          <NewsletterCard />
+        </div>
       </div>
     </AppShell>
   );

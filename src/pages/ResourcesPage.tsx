@@ -13,6 +13,7 @@ import {
   PenTool,
   Users,
 } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { AppShell } from '../components/AppShell.tsx';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
 
@@ -152,6 +153,7 @@ const PREP_GUIDES: PrepGuide[] = [
 
 export const ResourcesPage: React.FC = () => {
   const { savedIds } = useAppStorage();
+  const shouldReduceMotion = useReducedMotion();
   const [selectedId, setSelectedId] = useState<string>(PREP_GUIDES[0].id);
   const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
 
@@ -164,21 +166,29 @@ export const ResourcesPage: React.FC = () => {
   return (
     <AppShell pageTitle="Resources" savedCount={savedIds.length}>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-8">
-        <div className="max-w-2xl space-y-2">
-          <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#173D32] dark:text-[#D8C39E]">
-            <BookOpen className="w-4 h-4" aria-hidden="true" />
-            <span>Student Preparation Companion</span>
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div className="max-w-2xl space-y-2">
+            <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#0F766E] dark:text-[#5EEAD4]">
+              <BookOpen className="w-4 h-4" aria-hidden="true" />
+              <span>Student Preparation Companion</span>
+            </div>
+            <h1 className="font-display text-2xl sm:text-4xl font-bold text-[#18181B] dark:text-[#FFFFFF]">
+              Learning &amp; Preparation Guides
+            </h1>
+            <p className="text-sm sm:text-base text-[#52525B] dark:text-[#B9BFE3] leading-relaxed">
+              Practical checklists before you click Apply.
+            </p>
           </div>
-          <h1 className="font-display text-2xl sm:text-4xl font-bold text-[#242A26] dark:text-[#F4EFE7]">
-            Learning &amp; Preparation Guides
-          </h1>
-          <p className="text-sm sm:text-base text-[#747C75] dark:text-[#A6B5AC] leading-relaxed">
-            Practical checklists and frameworks so you know what to prepare before you click Apply.
-          </p>
+          <Link
+            to="/career"
+            className="min-h-[44px] px-4 rounded-xl bg-[#F0FDFA] dark:bg-[#132625] text-[#0F766E] dark:text-[#5EEAD4] border border-[#99F6E4] dark:border-[#1E3A38] text-xs font-semibold inline-flex items-center gap-2 hover:bg-[#0F766E] hover:text-[#FFFFFF] transition-colors self-start md:self-auto whitespace-nowrap"
+          >
+            <span>Open Career Hub &amp; CV Checklist</span>
+            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+          </Link>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Guide Selector */}
           <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2.5">
             {PREP_GUIDES.map((guide) => {
               const Icon = guide.icon;
@@ -188,17 +198,17 @@ export const ResourcesPage: React.FC = () => {
                   key={guide.id}
                   type="button"
                   onClick={() => setSelectedId(guide.id)}
-                  className={`flex items-start gap-3.5 p-4 rounded-2xl border text-left transition-colors ${
+                  className={`flex items-start gap-3.5 p-4 rounded-2xl border text-left transition-all duration-200 ${
                     active
-                      ? 'border-[#173D32] bg-[#173D32] text-[#F7EFE6] dark:border-[#D8C39E] dark:bg-[#173128]'
-                      : 'border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] text-[#242A26] dark:text-[#F4EFE7] hover:border-[#173D32]/50'
+                      ? 'border-[#0F766E] bg-[#0F766E] text-[#FFFFFF] shadow-sm'
+                      : 'border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] text-[#18181B] dark:text-[#F4F6FF] hover:border-[#0F766E]/50'
                   }`}
                 >
                   <span
                     className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                       active
-                        ? 'bg-[#F7EFE6]/15 text-[#D8C39E]'
-                        : 'bg-[#DCE6DA]/70 dark:bg-[#0B1A15] text-[#173D32] dark:text-[#D8C39E]'
+                        ? 'bg-[#FFFFFF]/20 text-[#FFFFFF]'
+                        : 'bg-[#F0FDFA] dark:bg-[#111424] text-[#0F766E] dark:text-[#5EEAD4]'
                     }`}
                   >
                     <Icon className="w-4 h-4" aria-hidden="true" />
@@ -207,7 +217,7 @@ export const ResourcesPage: React.FC = () => {
                     <h2 className="font-display text-sm font-semibold">{guide.title}</h2>
                     <p
                       className={`mt-1 text-xs line-clamp-2 ${
-                        active ? 'text-[#DCE6DA]/90' : 'text-[#747C75] dark:text-[#A6B5AC]'
+                        active ? 'text-[#CCFBF1]' : 'text-[#52525B] dark:text-[#B9BFE3]'
                       }`}
                     >
                       {guide.summary}
@@ -218,76 +228,84 @@ export const ResourcesPage: React.FC = () => {
             })}
           </div>
 
-          {/* Active Guide Reader */}
-          <section className="lg:col-span-7 rounded-3xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-6 sm:p-8 space-y-6 lg:sticky lg:top-20">
-            <div className="space-y-2">
-              <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#173D32] dark:text-[#D8C39E]">
-                <activeGuide.icon className="w-4 h-4" />
-                <span>Actionable Guide</span>
+          <AnimatePresence mode="wait">
+            <motion.section
+              key={activeGuide.id}
+              initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={shouldReduceMotion ? undefined : { opacity: 0, y: -8 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              className="lg:col-span-7 rounded-3xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-6 sm:p-8 space-y-6 lg:sticky lg:top-20"
+            >
+              <div className="space-y-2">
+                <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#0F766E] dark:text-[#5EEAD4]">
+                  <activeGuide.icon className="w-4 h-4" />
+                  <span>Actionable Guide</span>
+                </div>
+                <h2 className="font-display text-2xl font-bold text-[#18181B] dark:text-[#FFFFFF]">
+                  {activeGuide.title}
+                </h2>
+                <p className="text-sm text-[#52525B] dark:text-[#B9BFE3] leading-relaxed">
+                  {activeGuide.summary}
+                </p>
               </div>
-              <h2 className="font-display text-2xl font-bold text-[#242A26] dark:text-[#F4EFE7]">
-                {activeGuide.title}
-              </h2>
-              <p className="text-sm text-[#747C75] dark:text-[#A6B5AC] leading-relaxed">
-                {activeGuide.summary}
-              </p>
-            </div>
 
-            <div className="space-y-3">
-              <h3 className="font-display text-sm font-semibold uppercase tracking-wider text-[#173D32] dark:text-[#D8C39E]">
-                Preparation Checklist
-              </h3>
-              <div className="space-y-2.5">
-                {activeGuide.checklist.map((step, idx) => {
-                  const key = `${activeGuide.id}-${idx}`;
-                  const done = Boolean(checkedItems[key]);
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => toggleItem(key)}
-                      aria-pressed={done}
-                      className="w-full min-h-[44px] flex items-start gap-3 p-3 rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15]/60 text-left text-sm text-[#242A26] dark:text-[#F4EFE7]"
-                    >
-                      <CheckCircle2
-                        className={`w-5 h-5 shrink-0 mt-0.5 ${
-                          done
-                            ? 'text-[#256D4E] dark:text-[#7FD1A7]'
-                            : 'text-[#747C75]/50 dark:text-[#A6B5AC]/40'
-                        }`}
-                      />
-                      <span className={done ? 'line-through opacity-65' : ''}>{step}</span>
-                    </button>
-                  );
-                })}
+              <div className="space-y-3">
+                <h3 className="font-display text-sm font-semibold uppercase tracking-wider text-[#0F766E] dark:text-[#5EEAD4]">
+                  Preparation Checklist
+                </h3>
+                <div className="space-y-2.5">
+                  {activeGuide.checklist.map((step, idx) => {
+                    const key = `${activeGuide.id}-${idx}`;
+                    const done = Boolean(checkedItems[key]);
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => toggleItem(key)}
+                        aria-pressed={done}
+                        className="w-full min-h-[44px] flex items-start gap-3 p-3 rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#111424] text-left text-sm text-[#18181B] dark:text-[#F4F6FF] hover:border-[#0F766E]/45 transition-colors"
+                      >
+                        <CheckCircle2
+                          className={`w-5 h-5 shrink-0 mt-0.5 transition-transform ${
+                            done
+                              ? 'text-[#0F766E] dark:text-[#5EEAD4] scale-110'
+                              : 'text-[#52525B]/40 dark:text-[#B9BFE3]/40'
+                          }`}
+                        />
+                        <span className={done ? 'line-through opacity-65' : ''}>{step}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
 
-            <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#DCE6DA]/55 dark:bg-[#173128] p-4 space-y-1">
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#173D32] dark:text-[#D8C39E]">
-                Practical Template
-              </p>
-              <p className="text-sm text-[#242A26] dark:text-[#F4EFE7] leading-relaxed">
-                {activeGuide.templateTip}
-              </p>
-            </div>
+              <div className="rounded-2xl border border-[#DDD6FE] dark:border-[#3A357A] bg-[#F5F3FF] dark:bg-[#221E42] p-4 space-y-1">
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#5B21B6] dark:text-[#C4B5FD]">
+                  Practical Template
+                </p>
+                <p className="text-sm text-[#18181B] dark:text-[#F4F6FF] leading-relaxed">
+                  {activeGuide.templateTip}
+                </p>
+              </div>
 
-            <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
-              <Link
-                to={activeGuide.categoryLink}
-                className="min-h-[44px] px-5 rounded-xl bg-[#173D32] dark:bg-[#D8C39E] text-[#F7EFE6] dark:text-[#102C25] text-sm font-semibold inline-flex items-center gap-2"
-              >
-                <span>Browse related opportunities</span>
-                <ArrowRight className="w-4 h-4" />
-              </Link>
-              <Link
-                to="/tracker"
-                className="text-xs font-semibold text-[#173D32] dark:text-[#D8C39E] hover:underline"
-              >
-                Open Deadline Tracker →
-              </Link>
-            </div>
-          </section>
+              <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
+                <Link
+                  to={activeGuide.categoryLink}
+                  className="min-h-[44px] px-5 rounded-xl bg-[#0F766E] text-[#FFFFFF] text-sm font-semibold inline-flex items-center gap-2 hover:bg-[#0D5F59] transition-colors"
+                >
+                  <span>Browse related opportunities</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+                <Link
+                  to="/tracker"
+                  className="text-xs font-semibold text-[#0F766E] dark:text-[#5EEAD4] hover:underline"
+                >
+                  Open Deadline Tracker →
+                </Link>
+              </div>
+            </motion.section>
+          </AnimatePresence>
         </div>
       </div>
     </AppShell>

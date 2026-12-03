@@ -12,7 +12,7 @@ function readStoredTheme(): ThemeMode {
   } catch {
     // Ignore storage errors
   }
-  return 'dark';
+  return 'light';
 }
 
 function applyThemeToDocument(theme: ThemeMode): void {
@@ -24,7 +24,7 @@ function applyThemeToDocument(theme: ThemeMode): void {
   }
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) {
-    metaTheme.setAttribute('content', theme === 'dark' ? '#0A1711' : '#0F2F22');
+    metaTheme.setAttribute('content', theme === 'dark' ? '#111424' : '#FFFFFF');
   }
 }
 

@@ -1,100 +1,118 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, HelpCircle, Mail, ShieldCheck } from 'lucide-react';
+import { motion, useReducedMotion } from 'motion/react';
 import { AppShell } from '../components/AppShell.tsx';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
 
 export const AboutPage: React.FC = () => {
   const { savedIds } = useAppStorage();
+  const shouldReduceMotion = useReducedMotion();
 
   return (
     <AppShell pageTitle="About & Support" savedCount={savedIds.length}>
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-10">
-        <header className="space-y-3">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#173D32] dark:text-[#D8C39E]">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-8">
+        <motion.header
+          initial={shouldReduceMotion ? false : { opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+          className="space-y-3"
+        >
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#0F766E] dark:text-[#5EEAD4]">
             Mission &amp; Verification Standards
           </p>
-          <h1 className="font-display text-3xl sm:text-4xl font-bold text-[#242A26] dark:text-[#F4EFE7]">
+          <h1 className="font-display text-3xl sm:text-4xl font-bold text-[#18181B] dark:text-[#FFFFFF]">
             Built so students never miss opportunities because they heard too late.
           </h1>
-          <p className="text-sm sm:text-base text-[#747C75] dark:text-[#A6B5AC] leading-relaxed">
-            Valuable internships, scholarships, hackathons, fellowships, and campus workshops are scattered across group chats, noticeboards, and disparate portals. Beyond the Classroom brings them into one verified student companion across institutions.
+          <p className="text-sm sm:text-base text-[#52525B] dark:text-[#B9BFE3] leading-relaxed">
+            Scholarships, internships, hackathons, fellowships, and workshops are scattered across group chats and portals. Beyond the Classroom gathers them into one verified student companion.
           </p>
-        </header>
+        </motion.header>
 
-        <section className="rounded-3xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-6 sm:p-8 space-y-4">
+        <motion.section
+          initial={shouldReduceMotion ? false : { opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+          className="rounded-3xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-6 sm:p-8 space-y-4"
+        >
           <div className="flex items-center gap-2.5">
-            <ShieldCheck className="w-5 h-5 text-[#173D32] dark:text-[#D8C39E]" />
-            <h2 className="font-display text-xl font-semibold text-[#242A26] dark:text-[#F4EFE7]">
-              How we keep data honest
+            <ShieldCheck className="w-5 h-5 text-[#0F766E] dark:text-[#5EEAD4]" />
+            <h2 className="font-display text-xl font-semibold text-[#18181B] dark:text-[#FFFFFF]">
+              How we keep listings honest
             </h2>
           </div>
-          <ul className="space-y-3 text-sm text-[#747C75] dark:text-[#A6B5AC] leading-relaxed">
+          <ul className="space-y-3 text-sm text-[#52525B] dark:text-[#B9BFE3] leading-relaxed">
             <li className="flex items-start gap-2.5">
-              <CheckCircle2 className="w-4 h-4 text-[#256D4E] dark:text-[#7FD1A7] shrink-0 mt-1" />
+              <CheckCircle2 className="w-4 h-4 text-[#0F766E] dark:text-[#5EEAD4] shrink-0 mt-1" />
               <span>
-                <strong>Sample vs Verified distinction:</strong> Starter demo entries are clearly tagged as <em>Sample Demo</em>. Only listings reviewed against an official URL carry a <em>Source Verified</em> date.
+                <strong>Sample vs Verified:</strong> Starter demos are clearly marked <em>Sample Demo</em>; reviewed source posts carry a <em>Source Verified</em> date.
               </span>
             </li>
             <li className="flex items-start gap-2.5">
-              <CheckCircle2 className="w-4 h-4 text-[#256D4E] dark:text-[#7FD1A7] shrink-0 mt-1" />
+              <CheckCircle2 className="w-4 h-4 text-[#0F766E] dark:text-[#5EEAD4] shrink-0 mt-1" />
               <span>
-                <strong>Moderated contributor workflow:</strong> Community posts enter a pending queue and require moderator checks before appearing publicly.
+                <strong>Moderated queue:</strong> Community submissions undergo review before appearing publicly.
               </span>
             </li>
             <li className="flex items-start gap-2.5">
-              <CheckCircle2 className="w-4 h-4 text-[#256D4E] dark:text-[#7FD1A7] shrink-0 mt-1" />
+              <CheckCircle2 className="w-4 h-4 text-[#0F766E] dark:text-[#5EEAD4] shrink-0 mt-1" />
               <span>
-                <strong>Automatic deadline expiry:</strong> Past-deadline items move automatically out of open discovery feeds so you never waste effort on closed applications.
+                <strong>Automatic deadline expiry:</strong> Closed opportunities automatically step out of active discovery feeds.
               </span>
             </li>
           </ul>
-        </section>
+        </motion.section>
 
-        <section
+        <motion.section
           id="help"
-          className="rounded-3xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-6 sm:p-8 space-y-4"
+          initial={shouldReduceMotion ? false : { opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, delay: 0.14, ease: [0.16, 1, 0.3, 1] }}
+          className="rounded-3xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#1A1E36] p-6 sm:p-8 space-y-4"
         >
           <div className="flex items-center gap-2.5">
-            <HelpCircle className="w-5 h-5 text-[#173D32] dark:text-[#D8C39E]" />
-            <h2 className="font-display text-xl font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+            <HelpCircle className="w-5 h-5 text-[#0F766E] dark:text-[#5EEAD4]" />
+            <h2 className="font-display text-xl font-semibold text-[#18181B] dark:text-[#FFFFFF]">
               Help &amp; Support
             </h2>
           </div>
-          <div className="space-y-3 text-sm text-[#747C75] dark:text-[#A6B5AC]">
+          <div className="space-y-3 text-sm text-[#52525B] dark:text-[#B9BFE3]">
             <p>
-              <strong>Do I need an account to explore or save?</strong> No. Discovering opportunities, picking interests, bookmarking, and tracking deadlines work privately on your browser without sign-up.
+              <strong>Do I need an account?</strong> No. Discovering opportunities, picking interests, bookmarking, and checking CV readiness work immediately in your browser.
             </p>
             <p>
               <strong>How do I post an opportunity?</strong> Visit the{' '}
-              <Link to="/contribute" className="font-semibold text-[#173D32] dark:text-[#D8C39E] underline">
+              <Link to="/contribute" className="font-semibold text-[#0F766E] dark:text-[#5EEAD4] underline">
                 Contribute Portal
               </Link>{' '}
-              to register as a verified club or organisation contributor and submit listings for review.
+              to submit listings for review.
             </p>
           </div>
-        </section>
+        </motion.section>
 
-        <section
+        <motion.section
           id="contact"
-          className="rounded-3xl border border-[#DFD7C8] dark:border-[#214036] bg-[#173D32] text-[#F7EFE6] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          initial={shouldReduceMotion ? false : { opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, delay: 0.2, ease: [0.16, 1, 0.3, 1] }}
+          className="rounded-3xl border border-[#0F766E] bg-[#0F766E] text-[#FFFFFF] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
         >
           <div className="space-y-1">
-            <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#D8C39E]">
+            <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#CCFBF1]">
               <Mail className="w-4 h-4" />
               <span>Contact &amp; Corrections</span>
             </div>
-            <p className="text-sm text-[#DCE6DA]/90">
-              Spotted an expired link or want your university society onboarded? Flag any listing directly or use the Contributor Portal.
+            <p className="text-sm text-[#ECFDF5]">
+              Spotted an expired link or want your university society onboarded? Flag any listing or open the Contributor Portal.
             </p>
           </div>
           <Link
             to="/contribute"
-            className="min-h-[44px] px-5 rounded-xl bg-[#E9DDCB] text-[#102C25] text-xs font-semibold inline-flex items-center justify-center shrink-0"
+            className="min-h-[44px] px-5 rounded-xl bg-[#FFFFFF] text-[#0F766E] hover:bg-[#F0FDFA] text-xs font-semibold inline-flex items-center justify-center shrink-0 transition-colors"
           >
             Open Contributor Portal
           </Link>
-        </section>
+        </motion.section>
       </div>
     </AppShell>
   );

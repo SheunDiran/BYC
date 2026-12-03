@@ -14,19 +14,19 @@ export const PWAInstallCard: React.FC<{ className?: string }> = ({ className = '
   return (
     <section
       aria-labelledby="pwa-card-heading"
-      className={`rounded-3xl border border-[#DFD7C8] dark:border-[#214036] bg-[#173D32] dark:bg-[#173128] text-[#F7EFE6] p-6 sm:p-8 ${className}`}
+      className={`rounded-3xl border border-[#CCFBF1] dark:border-[#1E3A38] bg-[#F0FDFA] dark:bg-[#132625] text-[#18181B] dark:text-[#FFFFFF] p-6 sm:p-8 ${className}`}
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
         <div className="space-y-1.5 max-w-xl">
-          <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#D8C39E]">
+          <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#0F766E] dark:text-[#5EEAD4]">
             <Smartphone className="w-4 h-4" aria-hidden="true" />
             <span>Installable Companion</span>
           </div>
           <h2 id="pwa-card-heading" className="font-display text-xl sm:text-2xl font-semibold">
             Take Beyond with you.
           </h2>
-          <p className="text-sm text-[#DCE6DA]/90 leading-relaxed">
-            Install Beyond the Classroom for quicker access to opportunities, saved deadlines, and offline reading between classes.
+          <p className="text-sm text-[#52525B] dark:text-[#CBD5E1] leading-relaxed">
+            Install Beyond the Classroom for fast access to opportunities, deadlines, and offline reading between classes.
           </p>
         </div>
 
@@ -37,7 +37,7 @@ export const PWAInstallCard: React.FC<{ className?: string }> = ({ className = '
               onClick={() => {
                 void install();
               }}
-              className="min-h-[44px] px-5 rounded-xl bg-[#E9DDCB] text-[#102C25] hover:bg-[#FFFBF5] text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+              className="min-h-[44px] px-5 rounded-xl bg-[#0F766E] text-[#FFFFFF] hover:bg-[#0D5F59] text-sm font-semibold inline-flex items-center gap-2 transition-colors"
             >
               <Download className="w-4 h-4" aria-hidden="true" />
               <span>Install App</span>
@@ -46,7 +46,7 @@ export const PWAInstallCard: React.FC<{ className?: string }> = ({ className = '
             <button
               type="button"
               onClick={() => setShowManualSteps((v) => !v)}
-              className="min-h-[44px] px-5 rounded-xl bg-[#E9DDCB] text-[#102C25] hover:bg-[#FFFBF5] text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+              className="min-h-[44px] px-5 rounded-xl bg-[#0F766E] text-[#FFFFFF] hover:bg-[#0D5F59] text-sm font-semibold inline-flex items-center gap-2 transition-colors"
             >
               <Download className="w-4 h-4" aria-hidden="true" />
               <span>{isIOS ? 'Add to Home Screen' : 'How to Install'}</span>
@@ -57,7 +57,7 @@ export const PWAInstallCard: React.FC<{ className?: string }> = ({ className = '
             type="button"
             onClick={() => setDismissed(true)}
             aria-label="Dismiss install prompt"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-[#F7EFE6]/20 text-[#DCE6DA] hover:bg-[#102C25]/40 transition-colors"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-[#CBD5E1] dark:border-[#2E325C] text-[#52525B] dark:text-[#CBD5E1] hover:bg-[#FFFFFF] transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -65,7 +65,7 @@ export const PWAInstallCard: React.FC<{ className?: string }> = ({ className = '
       </div>
 
       {showManualSteps && (
-        <div className="mt-4 pt-4 border-t border-[#F7EFE6]/15 text-xs text-[#DCE6DA] leading-relaxed">
+        <div className="mt-4 pt-4 border-t border-[#99F6E4] dark:border-[#1E3A38] text-xs text-[#52525B] dark:text-[#CBD5E1] leading-relaxed">
           {isIOS ? (
             <p>
               In Safari, tap the <strong>Share</strong> button, scroll down, and tap{' '}

@@ -1,19 +1,30 @@
-import type {
-  BeyondAIAssessment,
-  CategoryEntry,
-  Opportunity,
-  PlatformAnnouncement,
-  PublicContributor,
-  ReportRecord,
-  SourceRegistryEntry,
-  StudentProfile,
-  SubmissionRecord,
+import {
+  DEFAULT_OPPORTUNITY_CATEGORIES,
+  normalizeOpportunityCategory,
+  type AdminAuditEntry,
+  type BeyondAIAssessment,
+  type CategoryEntry,
+  type EmailFrequency,
+  type Opportunity,
+  type PlatformAnnouncement,
+  type PublicConfigResponse,
+  type PublicContributor,
+  type ReportRecord,
+  type SourceRegistryEntry,
+  type StudentProfile,
+  type SubmissionProposedFields,
+  type SubmissionRecord,
 } from '../shared/types.ts';
 import {
   INITIAL_ANNOUNCEMENTS,
   INITIAL_CATEGORIES,
   INITIAL_SAMPLE_OPPORTUNITIES,
 } from '../server/seedData.ts';
+import {
+  deriveOpportunityFacets,
+  filterOpportunitiesList,
+  sortOpportunitiesList,
+} from './opportunityIntelligence.ts';
 
 export interface OpportunityQuery {
   q?: string;
@@ -21,105 +32,107 @@ export interface OpportunityQuery {
   mode?: string;
   tag?: string;
   location?: string;
+  locationGroup?: string;
   institution?: string;
+  institutionType?: string;
+  academicLevel?: string;
+  eligibilityFilter?: string;
   deadlineWindow?: string;
+  fundingType?: string;
+  experienceLevel?: string;
   includeClosed?: boolean;
   sort?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface OpportunityFacetCounts {
+  locationGroups: Record<string, number>;
+  academicLevels: Record<string, number>;
+  institutionTypes: Record<string, number>;
+  eligibilityGroups: Record<string, number>;
+  fundingTypes: Record<string, number>;
+  experienceLevels: Record<string, number>;
+}
+
+export interface PaginatedOpportunitiesResponse {
+  opportunities: Opportunity[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+  hasMore: boolean;
+  categoryCounts: Record<string, number>;
+  facetCounts: OpportunityFacetCounts;
+}
+
+function queryStaticSamplesPaginated(params?: OpportunityQuery): PaginatedOpportunitiesResponse {
+  const filtered = filterOpportunitiesList(INITIAL_SAMPLE_OPPORTUNITIES, params || {});
+  const sorted = sortOpportunitiesList(
+    filtered,
+    params?.sort || (params?.q ? 'relevance' : 'closing_soon'),
+    params?.q || ''
+  );
+
+  const page = Math.max(1, params?.page || 1);
+  const limit = params?.limit && params.limit > 0 ? params.limit : Math.max(50, sorted.length);
+  const total = sorted.length;
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+  const safePage = Math.min(page, totalPages);
+  const startIdx = (safePage - 1) * limit;
+  const opportunities = sorted.slice(startIdx, startIdx + limit);
+
+  const pool = filterOpportunitiesList(INITIAL_SAMPLE_OPPORTUNITIES, {
+    includeClosed: params?.includeClosed,
+  });
+  const categoryCounts: Record<string, number> = {};
+  for (const c of DEFAULT_OPPORTUNITY_CATEGORIES) categoryCounts[c] = 0;
+
+  const facetCounts: OpportunityFacetCounts = {
+    locationGroups: {},
+    academicLevels: {},
+    institutionTypes: {},
+    eligibilityGroups: {},
+    fundingTypes: {},
+    experienceLevels: {},
+  };
+
+  for (const item of pool) {
+    const cat = normalizeOpportunityCategory(item.category);
+    categoryCounts[cat] = (categoryCounts[cat] || 0) + 1;
+    const f = deriveOpportunityFacets(item);
+    for (const lg of f.locationGroups) {
+      facetCounts.locationGroups[lg] = (facetCounts.locationGroups[lg] || 0) + 1;
+    }
+    for (const al of f.academicLevels) {
+      facetCounts.academicLevels[al] = (facetCounts.academicLevels[al] || 0) + 1;
+    }
+    facetCounts.institutionTypes[f.institutionType] =
+      (facetCounts.institutionTypes[f.institutionType] || 0) + 1;
+    for (const eg of f.eligibilityGroups) {
+      facetCounts.eligibilityGroups[eg] = (facetCounts.eligibilityGroups[eg] || 0) + 1;
+    }
+    facetCounts.fundingTypes[f.fundingType] =
+      (facetCounts.fundingTypes[f.fundingType] || 0) + 1;
+    for (const ex of f.experienceLevels) {
+      facetCounts.experienceLevels[ex] = (facetCounts.experienceLevels[ex] || 0) + 1;
+    }
+  }
+
+  return {
+    opportunities,
+    total,
+    page: safePage,
+    limit,
+    totalPages,
+    hasMore: safePage < totalPages,
+    categoryCounts,
+    facetCounts,
+  };
 }
 
 function queryStaticSamples(params?: OpportunityQuery): Opportunity[] {
-  const now = Date.now();
-  let list = INITIAL_SAMPLE_OPPORTUNITIES.map((item) => {
-    if (
-      item.status === 'published' &&
-      item.deadline_at &&
-      Date.parse(item.deadline_at) < now
-    ) {
-      return { ...item, status: 'expired' as const };
-    }
-    return item;
-  });
-
-  if (!params?.includeClosed) {
-    list = list.filter((o) => o.status === 'published');
-  } else {
-    list = list.filter(
-      (o) =>
-        o.status === 'published' ||
-        o.status === 'expired' ||
-        o.status === 'cancelled'
-    );
-  }
-
-  if (params?.category && params.category !== 'All') {
-    list = list.filter((o) => o.category === params.category);
-  }
-  if (params?.mode && params.mode !== 'All') {
-    list = list.filter((o) => o.mode === params.mode);
-  }
-  if (params?.tag) {
-    list = list.filter((o) => o.interest_tags.includes(params.tag as never));
-  }
-  if (params?.location) {
-    const loc = params.location.toLowerCase();
-    list = list.filter((o) => o.location.toLowerCase().includes(loc));
-  }
-  if (params?.institution && params.institution !== 'All') {
-    const inst = params.institution.toLowerCase();
-    list = list.filter(
-      (o) =>
-        o.institution.toLowerCase().includes(inst) ||
-        o.location.toLowerCase().includes(inst)
-    );
-  }
-  if (params?.deadlineWindow && params.deadlineWindow !== 'all') {
-    list = list.filter((o) => {
-      if (params.deadlineWindow === 'rolling') return !o.deadline_at;
-      if (!o.deadline_at) return false;
-      const ms = Date.parse(o.deadline_at);
-      if (Number.isNaN(ms) || ms < now) return false;
-      const days = (ms - now) / (1000 * 60 * 60 * 24);
-      if (params.deadlineWindow === 'week') return days <= 7;
-      if (params.deadlineWindow === 'two_weeks') return days <= 14;
-      if (params.deadlineWindow === 'month') return days <= 30;
-      return true;
-    });
-  }
-  if (params?.q) {
-    const q = params.q.toLowerCase();
-    list = list.filter(
-      (o) =>
-        o.title.toLowerCase().includes(q) ||
-        o.summary.toLowerCase().includes(q) ||
-        o.organiser.toLowerCase().includes(q) ||
-        o.institution.toLowerCase().includes(q) ||
-        o.location.toLowerCase().includes(q) ||
-        o.category.toLowerCase().includes(q)
-    );
-  }
-
-  const sort = params?.sort || 'closing_soon';
-  list.sort((a, b) => {
-    if (sort === 'newest') {
-      return (
-        Date.parse(b.published_at || b.created_at) -
-        Date.parse(a.published_at || a.created_at)
-      );
-    }
-    if (sort === 'upcoming_start') {
-      const aTime = a.start_at ? Date.parse(a.start_at) : Number.MAX_SAFE_INTEGER;
-      const bTime = b.start_at ? Date.parse(b.start_at) : Number.MAX_SAFE_INTEGER;
-      return aTime - bTime;
-    }
-    const aOpen = a.status === 'published' ? 0 : 1;
-    const bOpen = b.status === 'published' ? 0 : 1;
-    if (aOpen !== bOpen) return aOpen - bOpen;
-    const aDead = a.deadline_at ? Date.parse(a.deadline_at) : Number.MAX_SAFE_INTEGER;
-    const bDead = b.deadline_at ? Date.parse(b.deadline_at) : Number.MAX_SAFE_INTEGER;
-    return aDead - bDead;
-  });
-
-  return list;
+  return queryStaticSamplesPaginated(params).opportunities;
 }
 
 async function parseJsonOrThrow(res: Response, fallbackMsg: string) {
@@ -168,38 +181,109 @@ export async function fetchAnnouncements(): Promise<PlatformAnnouncement[]> {
   }
 }
 
-export async function fetchOpportunities(params?: OpportunityQuery): Promise<Opportunity[]> {
+export async function fetchPublicConfig(): Promise<PublicConfigResponse> {
+  try {
+    const res = await fetch('/api/config/public');
+    const ct = res.headers.get('content-type') || '';
+    if (!res.ok || !ct.includes('application/json')) {
+      return {
+        whatsappConfigured: false,
+        whatsappDigits: null,
+        emailServiceConfigured: false,
+        aiConfigured: false,
+      };
+    }
+    return (await res.json()) as PublicConfigResponse;
+  } catch {
+    return {
+      whatsappConfigured: false,
+      whatsappDigits: null,
+      emailServiceConfigured: false,
+      aiConfigured: false,
+    };
+  }
+}
+
+function buildOpportunitiesQueryString(params?: OpportunityQuery): string {
   const qs = new URLSearchParams();
   if (params?.q) qs.set('q', params.q);
   if (params?.category && params.category !== 'All') qs.set('category', params.category);
   if (params?.mode && params.mode !== 'All') qs.set('mode', params.mode);
   if (params?.tag) qs.set('tag', params.tag);
   if (params?.location) qs.set('location', params.location);
+  if (params?.locationGroup && params.locationGroup !== 'All') {
+    qs.set('locationGroup', params.locationGroup);
+  }
   if (params?.institution && params.institution !== 'All') qs.set('institution', params.institution);
+  if (params?.institutionType && params.institutionType !== 'All') {
+    qs.set('institutionType', params.institutionType);
+  }
+  if (params?.academicLevel && params.academicLevel !== 'All') {
+    qs.set('academicLevel', params.academicLevel);
+  }
+  if (params?.eligibilityFilter && params.eligibilityFilter !== 'All') {
+    qs.set('eligibilityFilter', params.eligibilityFilter);
+  }
   if (params?.deadlineWindow && params.deadlineWindow !== 'all') {
     qs.set('deadlineWindow', params.deadlineWindow);
   }
+  if (params?.fundingType && params.fundingType !== 'All') {
+    qs.set('fundingType', params.fundingType);
+  }
+  if (params?.experienceLevel && params.experienceLevel !== 'All') {
+    qs.set('experienceLevel', params.experienceLevel);
+  }
   if (params?.includeClosed) qs.set('includeClosed', 'true');
   if (params?.sort) qs.set('sort', params.sort);
+  if (params?.page) qs.set('page', String(params.page));
+  if (params?.limit) qs.set('limit', String(params.limit));
+  return qs.toString();
+}
 
-  const query = qs.toString();
+export async function fetchOpportunitiesPaginated(
+  params?: OpportunityQuery,
+  signal?: AbortSignal
+): Promise<PaginatedOpportunitiesResponse> {
+  const query = buildOpportunitiesQueryString(params);
   try {
-    const res = await fetch(`/api/opportunities${query ? `?${query}` : ''}`);
+    const res = await fetch(`/api/opportunities${query ? `?${query}` : ''}`, { signal });
     const ct = res.headers.get('content-type') || '';
     if (res.status === 404 || (res.ok && !ct.includes('application/json'))) {
-      return queryStaticSamples(params);
+      return queryStaticSamplesPaginated(params);
     }
     if (!res.ok) {
-      throw new Error('Unable to load opportunities right now.');
+      throw new Error('Unable to load opportunities right now. Please try again.');
     }
-    const data = (await res.json()) as { opportunities: Opportunity[] };
-    return data.opportunities;
+    const data = (await res.json()) as Partial<PaginatedOpportunitiesResponse>;
+    const opportunities = Array.isArray(data.opportunities) ? data.opportunities : [];
+    return {
+      opportunities,
+      total: typeof data.total === 'number' ? data.total : opportunities.length,
+      page: typeof data.page === 'number' ? data.page : 1,
+      limit: typeof data.limit === 'number' ? data.limit : Math.max(12, opportunities.length),
+      totalPages: typeof data.totalPages === 'number' ? data.totalPages : 1,
+      hasMore: Boolean(data.hasMore),
+      categoryCounts: data.categoryCounts || {},
+      facetCounts: data.facetCounts || {
+        locationGroups: {},
+        academicLevels: {},
+        institutionTypes: {},
+        eligibilityGroups: {},
+        fundingTypes: {},
+        experienceLevels: {},
+      },
+    };
   } catch (err) {
     if (err instanceof TypeError) {
-      return queryStaticSamples(params);
+      return queryStaticSamplesPaginated(params);
     }
     throw err;
   }
+}
+
+export async function fetchOpportunities(params?: OpportunityQuery): Promise<Opportunity[]> {
+  const res = await fetchOpportunitiesPaginated(params);
+  return res.opportunities;
 }
 
 export async function fetchOpportunityBySlug(slug: string): Promise<Opportunity> {
@@ -320,10 +404,30 @@ export async function parseCvWithConsent(
   return (data.extracted || {}) as ExtractedCvProfile;
 }
 
+export interface NewsletterStatusResponse {
+  subscribed: boolean;
+  subscription: {
+    first_name: string;
+    email: string;
+    categories: string[];
+    frequency: EmailFrequency;
+    verified: boolean;
+    subscribed_at: string;
+    updated_at: string;
+  } | null;
+}
+
+export async function fetchNewsletterStatus(email: string): Promise<NewsletterStatusResponse> {
+  const res = await fetch(`/api/newsletter/status?email=${encodeURIComponent(email)}`);
+  return parseJsonOrThrow(res, 'Could not load subscription status.');
+}
+
 export async function subscribeNewsletter(payload: {
   first_name: string;
   email: string;
   consent: boolean;
+  categories?: string[];
+  frequency?: EmailFrequency;
 }) {
   const res = await fetch('/api/newsletter', {
     method: 'POST',
@@ -333,6 +437,29 @@ export async function subscribeNewsletter(payload: {
   return (await parseJsonOrThrow(res, 'Could not subscribe right now.')) as {
     ok: true;
     email: string;
+    categories: string[];
+    frequency: EmailFrequency;
+    verified: boolean;
+    emailServiceConfigured: boolean;
+    emailDispatched: boolean;
+    message: string;
+  };
+}
+
+export async function updateNewsletterPreferences(payload: {
+  email: string;
+  first_name?: string;
+  categories?: string[];
+  frequency?: EmailFrequency;
+}) {
+  const res = await fetch('/api/newsletter', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return (await parseJsonOrThrow(res, 'Could not update preferences right now.')) as {
+    ok: true;
+    subscription: NonNullable<NewsletterStatusResponse['subscription']>;
     message: string;
   };
 }
@@ -419,6 +546,31 @@ export async function contributorCreateSubmission(
   return parseJsonOrThrow(res, 'Could not submit opportunity.');
 }
 
+export interface DuplicateMatch {
+  id: string;
+  kind: 'opportunity' | 'submission';
+  title: string;
+  organiser: string;
+  status: string;
+  slug?: string;
+}
+
+export async function checkContributorDuplicate(
+  token: string,
+  payload: { title?: string; source_url?: string; registration_url?: string }
+): Promise<DuplicateMatch[]> {
+  const res = await fetch('/api/contributor/check-duplicate', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonOrThrow(res, 'Could not check duplicates.');
+  return (data.matches || []) as DuplicateMatch[];
+}
+
 export async function contributorUpdateSubmission(
   token: string,
   id: string,
@@ -467,6 +619,7 @@ export async function loginAdmin(passcode: string): Promise<string> {
 export interface AdminOverviewData {
   counts: {
     pendingSubmissions: number;
+    updatesRequestedSubmissions: number;
     published: number;
     expired: number;
     cancelled: number;
@@ -484,6 +637,7 @@ export interface AdminOverviewData {
   announcements: PlatformAnnouncement[];
   source_registry: SourceRegistryEntry[];
   duplicateFlags: Record<string, string[]>;
+  audit_logs: AdminAuditEntry[];
 }
 
 export async function fetchAdminOverview(token: string): Promise<AdminOverviewData> {
@@ -497,7 +651,12 @@ export async function fetchAdminOverview(token: string): Promise<AdminOverviewDa
 export async function adminReviewSubmission(
   token: string,
   id: string,
-  payload: { action: 'approve' | 'reject'; review_note?: string; featured?: boolean }
+  payload: {
+    action: 'approve' | 'reject' | 'request_updates';
+    review_note?: string;
+    featured?: boolean;
+    proposed_fields?: Partial<SubmissionProposedFields>;
+  }
 ): Promise<{ submission: SubmissionRecord; opportunity?: Opportunity }> {
   const res = await fetch(`/api/admin/submissions/${encodeURIComponent(id)}/review`, {
     method: 'POST',

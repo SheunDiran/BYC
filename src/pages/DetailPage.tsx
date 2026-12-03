@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -12,19 +12,29 @@ import {
   CheckCircle2,
   Clock,
   ExternalLink,
+  FileText,
   Flag,
   Gift,
   GraduationCap,
+  Mail,
   MapPin,
   Share2,
   ShieldCheck,
+  Sparkles,
+  Trash2,
   UserCheck,
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.tsx';
 import { ImageWithFallback } from '../components/ImageWithFallback.tsx';
 import { OpportunityAssistant } from '../components/OpportunityAssistant.tsx';
+import { OpportunityCard } from '../components/OpportunityCard.tsx';
+import { ScrollReveal } from '../components/ScrollReveal.tsx';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
-import { fetchOpportunityBySlug, submitIssueReport } from '../lib/api.ts';
+import {
+  fetchOpportunities,
+  fetchOpportunityBySlug,
+  submitIssueReport,
+} from '../lib/api.ts';
 import {
   downloadOpportunityIcs,
   formatDeadlineSummary,
@@ -32,13 +42,38 @@ import {
   formatWatDateTime,
 } from '../lib/dates.ts';
 import {
+  deriveOpportunityFacets,
+  findRelatedOpportunities,
+  getOpportunityStatusInfo,
+} from '../lib/opportunityIntelligence.ts';
+import {
   TRACKER_STATUSES,
   type Opportunity,
   type TrackerStatus,
 } from '../shared/types.ts';
 
+const REPORT_REASONS = [
+  'Expired or closed deadline',
+  'Broken link',
+  'Incorrect or outdated information',
+  'Misleading or suspicious listing',
+  'Duplicate listing',
+  'Wrong category',
+  'Other',
+];
+
 export const DetailPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
+  const location = useLocation();
+  const stateFrom = (location.state as { from?: string } | null)?.from;
+  let storedFrom = '/opportunities';
+  try {
+    storedFrom = window.sessionStorage.getItem('btc_last_explore_url') || '/opportunities';
+  } catch {
+    storedFrom = '/opportunities';
+  }
+  const backToExploreUrl = stateFrom || storedFrom;
+
   const {
     savedIds,
     toggleSavedId,
@@ -47,16 +82,20 @@ export const DetailPage: React.FC = () => {
     toggleReminder,
     toggleSkillCheck,
     setPrepNote,
+    recentlyViewedIds,
+    recordRecentlyViewed,
+    clearRecentlyViewed,
   } = useAppStorage();
 
   const [opportunity, setOpportunity] = useState<Opportunity | null>(null);
+  const [catalog, setCatalog] = useState<Opportunity[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [shareNote, setShareNote] = useState<string | null>(null);
   const [reminderNotice, setReminderNotice] = useState<string | null>(null);
 
   const [reportOpen, setReportOpen] = useState(false);
-  const [reportReason, setReportReason] = useState('Broken or incorrect link');
+  const [reportReason, setReportReason] = useState(REPORT_REASONS[0]);
   const [reportDetails, setReportDetails] = useState('');
   const [reportSending, setReportSending] = useState(false);
   const [reportSuccess, setReportSuccess] = useState<string | null>(null);
@@ -67,9 +106,15 @@ export const DetailPage: React.FC = () => {
     let active = true;
     setLoading(true);
     setError(null);
+    setReportOpen(false);
+    setReportSuccess(null);
+    setReportError(null);
+
     fetchOpportunityBySlug(slug)
       .then((opp) => {
-        if (active) setOpportunity(opp);
+        if (!active) return;
+        setOpportunity(opp);
+        recordRecentlyViewed(opp.id);
       })
       .catch((err) => {
         if (active) {
@@ -83,17 +128,46 @@ export const DetailPage: React.FC = () => {
       .finally(() => {
         if (active) setLoading(false);
       });
+
     return () => {
       active = false;
     };
-  }, [slug]);
+  }, [slug, recordRecentlyViewed]);
+
+  // Fetch catalog cleanly for Related Opportunities & Recently Viewed shelves
+  useEffect(() => {
+    let active = true;
+    fetchOpportunities({ includeClosed: false, limit: 150 })
+      .then((list) => {
+        if (active) setCatalog(list);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const relatedOpportunities = useMemo(() => {
+    if (!opportunity || catalog.length === 0) return [];
+    return findRelatedOpportunities(opportunity, catalog, 3);
+  }, [opportunity, catalog]);
+
+  const recentlyViewedOthers = useMemo(() => {
+    if (!opportunity || recentlyViewedIds.length === 0 || catalog.length === 0) return [];
+    const byId = new Map(catalog.map((o) => [o.id, o]));
+    return recentlyViewedIds
+      .filter((id) => id !== opportunity.id)
+      .map((id) => byId.get(id))
+      .filter((o): o is Opportunity => Boolean(o))
+      .slice(0, 3);
+  }, [opportunity, recentlyViewedIds, catalog]);
 
   if (loading) {
     return (
       <AppShell pageTitle="Loading..." savedCount={savedIds.length}>
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-6">
-          <div className="h-64 rounded-3xl bg-[#FFFBF5]/60 dark:bg-[#11251E]/60 animate-pulse" />
-          <div className="h-48 rounded-2xl bg-[#FFFBF5]/60 dark:bg-[#11251E]/60 animate-pulse" />
+          <div className="h-64 rounded-3xl bg-[#F8FAFC] dark:bg-[#1A1E36]/60 animate-pulse" />
+          <div className="h-48 rounded-2xl bg-[#F8FAFC] dark:bg-[#1A1E36]/60 animate-pulse" />
         </div>
       </AppShell>
     );
@@ -103,13 +177,13 @@ export const DetailPage: React.FC = () => {
     return (
       <AppShell pageTitle="Not found" savedCount={savedIds.length}>
         <div className="max-w-2xl mx-auto px-4 sm:px-6 py-16 text-center space-y-4">
-          <h1 className="font-display text-2xl font-bold text-[#242A26] dark:text-[#F4EFE7]">
+          <h1 className="font-display text-2xl font-bold text-[#18181B] dark:text-[#F4F6FF]">
             Listing unavailable
           </h1>
-          <p className="text-sm text-[#747C75] dark:text-[#A6B5AC]">{error}</p>
+          <p className="text-sm text-[#52525B] dark:text-[#B9BFE3]">{error}</p>
           <Link
-            to="/opportunities"
-            className="min-h-[44px] px-5 rounded-xl bg-[#173D32] dark:bg-[#D8C39E] text-[#F7EFE6] dark:text-[#102C25] text-sm font-semibold inline-flex items-center gap-2"
+            to={backToExploreUrl}
+            className="min-h-[44px] px-5 rounded-xl bg-[#0F766E] text-[#FFFFFF] text-sm font-semibold inline-flex items-center gap-2"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Back to Explore</span>
@@ -121,17 +195,18 @@ export const DetailPage: React.FC = () => {
 
   const isSaved = savedIds.includes(opportunity.id);
   const prep = getPrepState(opportunity.id);
-  const isClosed =
-    opportunity.status === 'expired' || opportunity.status === 'cancelled';
+  const statusInfo = getOpportunityStatusInfo(opportunity);
+  const isClosed = statusInfo.isClosed;
+  const derivedFacets = deriveOpportunityFacets(opportunity);
 
   const handleShare = async () => {
-    const url = window.location.href;
+    const shareUrl = `${window.location.origin}/opportunities/${opportunity.slug}`;
     if (navigator.share) {
       try {
         await navigator.share({
           title: opportunity.title,
           text: `${opportunity.title} — ${opportunity.organiser}`,
-          url,
+          url: shareUrl,
         });
         return;
       } catch {
@@ -139,11 +214,25 @@ export const DetailPage: React.FC = () => {
       }
     }
     try {
-      await navigator.clipboard.writeText(url);
+      await navigator.clipboard.writeText(shareUrl);
       setShareNote('Link copied');
       window.setTimeout(() => setShareNote(null), 2200);
     } catch {
-      setShareNote('Copy link from your address bar');
+      const textarea = document.createElement('textarea');
+      textarea.value = shareUrl;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        setShareNote('Link copied');
+        window.setTimeout(() => setShareNote(null), 2200);
+      } catch {
+        setShareNote('Copy link from address bar');
+      } finally {
+        document.body.removeChild(textarea);
+      }
     }
   };
 
@@ -182,12 +271,12 @@ export const DetailPage: React.FC = () => {
 
   return (
     <AppShell pageTitle={opportunity.category} savedCount={savedIds.length}>
-      <article className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 pb-24 md:pb-8">
+      <article className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 pb-24 md:pb-10">
         {/* Back link & utility bar */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
-            to="/opportunities"
-            className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#173D32] dark:text-[#D8C39E] hover:underline min-h-[44px]"
+            to={backToExploreUrl}
+            className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#0F766E] dark:text-[#5EEAD4] hover:underline min-h-[44px]"
           >
             <ArrowLeft className="w-4 h-4" aria-hidden="true" />
             <span>Back to Explore</span>
@@ -200,8 +289,8 @@ export const DetailPage: React.FC = () => {
               aria-pressed={isSaved}
               className={`min-h-[44px] px-4 rounded-xl border text-xs font-semibold inline-flex items-center gap-2 transition-colors ${
                 isSaved
-                  ? 'border-[#173D32] bg-[#173D32] text-[#F7EFE6] dark:border-[#D8C39E] dark:bg-[#D8C39E] dark:text-[#102C25]'
-                  : 'border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] text-[#242A26] dark:text-[#F4EFE7]'
+                  ? 'border-[#0F766E] bg-[#0F766E] text-[#FFFFFF]'
+                  : 'border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] text-[#18181B] dark:text-[#F4F6FF]'
               }`}
             >
               <Bookmark
@@ -217,8 +306,8 @@ export const DetailPage: React.FC = () => {
               onClick={handleReminder}
               className={`min-h-[44px] px-4 rounded-xl border text-xs font-semibold inline-flex items-center gap-2 transition-colors ${
                 prep.reminderSet
-                  ? 'border-[#256D4E] bg-[#DCE6DA]/70 text-[#173D32] dark:bg-[#173128] dark:text-[#D8C39E]'
-                  : 'border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] text-[#242A26] dark:text-[#F4EFE7]'
+                  ? 'border-[#0F766E]/40 bg-[#F0FDFA] text-[#0F766E] dark:bg-[#1A1E36] dark:text-[#5EEAD4]'
+                  : 'border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] text-[#18181B] dark:text-[#F4F6FF]'
               }`}
             >
               <CalendarPlus className="w-4 h-4" aria-hidden="true" />
@@ -228,9 +317,13 @@ export const DetailPage: React.FC = () => {
             <button
               type="button"
               onClick={() => void handleShare()}
-              className="min-h-[44px] px-4 rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] text-xs font-semibold text-[#242A26] dark:text-[#F4EFE7] inline-flex items-center gap-2"
+              className="min-h-[44px] px-4 rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] text-xs font-semibold text-[#18181B] dark:text-[#F4F6FF] hover:border-[#0F766E] inline-flex items-center gap-2 transition-colors"
             >
-              <Share2 className="w-4 h-4" aria-hidden="true" />
+              {shareNote ? (
+                <Check className="w-4 h-4 text-[#0F766E] dark:text-[#5EEAD4]" aria-hidden="true" />
+              ) : (
+                <Share2 className="w-4 h-4" aria-hidden="true" />
+              )}
               <span>{shareNote || 'Share'}</span>
             </button>
           </div>
@@ -239,255 +332,339 @@ export const DetailPage: React.FC = () => {
         {reminderNotice && (
           <div
             role="status"
-            className="rounded-xl border border-[#256D4E]/30 bg-[#DCE6DA]/60 dark:bg-[#173128] px-4 py-3 text-xs font-medium text-[#173D32] dark:text-[#D8C39E] flex items-center gap-2"
+            className="rounded-xl border border-[#0F766E]/30 bg-[#F0FDFA] dark:bg-[#1A1E36] px-4 py-3 text-xs font-medium text-[#0F766E] dark:text-[#5EEAD4] flex items-center gap-2"
           >
             <Bell className="w-4 h-4 shrink-0" />
             <span>{reminderNotice}</span>
           </div>
         )}
 
-        {/* Hero Banner + Title Summary */}
-        <section className="rounded-3xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] overflow-hidden">
-          <ImageWithFallback
-            src={opportunity.banner_url}
-            alt={`${opportunity.title} — ${opportunity.organiser}`}
-            category={opportunity.category}
-            aspectClassName="aspect-[16/8] sm:aspect-[21/8]"
-            priority
-          />
-
-          <div className="p-6 sm:p-8 space-y-4">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[#747C75] dark:text-[#A6B5AC]">
-              <span className="font-semibold text-[#173D32] dark:text-[#D8C39E]">
-                {opportunity.category}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span className="font-medium">
-                {opportunity.is_sample
-                  ? 'Sample / Demo Data'
-                  : opportunity.verified_at
-                    ? `Source verified ${formatWatDate(opportunity.verified_at)}`
-                    : 'Community reviewed'}
-              </span>
-              {isClosed && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-semibold text-[#B44842] dark:text-[#E57D76]">
-                    {opportunity.status === 'cancelled' ? 'Cancelled' : 'Applications Closed'}
-                  </span>
-                </>
-              )}
-            </div>
-
-            <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-[#242A26] dark:text-[#F4EFE7] leading-tight">
-              {opportunity.title}
-            </h1>
-
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-[#747C75] dark:text-[#A6B5AC]">
-              <span className="inline-flex items-center gap-1.5 font-medium text-[#173D32] dark:text-[#D8C39E]">
-                <Building2 className="w-4 h-4" aria-hidden="true" />
-                {opportunity.organiser}
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <GraduationCap className="w-4 h-4" aria-hidden="true" />
-                {opportunity.institution}
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <MapPin className="w-4 h-4" aria-hidden="true" />
-                {opportunity.mode} · {opportunity.location}
-              </span>
-            </div>
-
-            <p className="text-sm sm:text-base text-[#242A26]/90 dark:text-[#F4EFE7]/90 leading-relaxed max-w-3xl">
-              {opportunity.summary}
-            </p>
+        {isClosed && (
+          <div
+            role="status"
+            className="rounded-xl border border-[#DC2626]/35 bg-[#FEF2F2] dark:bg-[#2A151B] px-4 py-3 text-xs sm:text-sm font-medium text-[#DC2626] dark:text-[#FCA5A5] flex items-start gap-2.5"
+          >
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>
+              {opportunity.status === 'cancelled'
+                ? 'This opportunity has been marked cancelled by its organiser or moderators. Confirm on the official source before preparing.'
+                : `Applications closed${opportunity.deadline_at ? ` on ${formatWatDateTime(opportunity.deadline_at)}` : ''}. This listing remains visible for reference only.`}
+            </span>
           </div>
-        </section>
+        )}
+
+        {/* Hero Banner + Title Summary */}
+        <ScrollReveal>
+          <section className="rounded-3xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] overflow-hidden shadow-xs">
+            <ImageWithFallback
+              src={opportunity.banner_url}
+              alt={`${opportunity.title} — ${opportunity.organiser}`}
+              category={opportunity.category}
+              aspectClassName="aspect-[16/8] sm:aspect-[21/8]"
+              priority
+            />
+
+            <div className="p-6 sm:p-8 space-y-4">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-[#52525B] dark:text-[#B9BFE3]">
+                <Link
+                  to={`/opportunities?category=${encodeURIComponent(opportunity.category)}`}
+                  className="font-semibold text-[#0F766E] dark:text-[#5EEAD4] hover:underline"
+                >
+                  {opportunity.category}
+                </Link>
+                <span aria-hidden="true">·</span>
+                <span className={`font-semibold ${statusInfo.toneClass}`}>
+                  {statusInfo.lifecycle}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="font-medium">
+                  {opportunity.is_sample
+                    ? 'Sample / Demo Data'
+                    : opportunity.verified_at
+                      ? `Source verified ${formatWatDate(opportunity.verified_at)}`
+                      : 'Community reviewed'}
+                </span>
+              </div>
+
+              <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-[#18181B] dark:text-[#F4F6FF] leading-tight">
+                {opportunity.title}
+              </h1>
+
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-[#52525B] dark:text-[#B9BFE3]">
+                <span className="inline-flex items-center gap-1.5 font-medium text-[#0F766E] dark:text-[#5EEAD4]">
+                  <Building2 className="w-4 h-4" aria-hidden="true" />
+                  {opportunity.organiser}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <GraduationCap className="w-4 h-4" aria-hidden="true" />
+                  {opportunity.institution}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <MapPin className="w-4 h-4" aria-hidden="true" />
+                  {opportunity.mode} · {opportunity.location}
+                </span>
+              </div>
+
+              <p className="text-sm sm:text-base text-[#18181B]/90 dark:text-[#F4F6FF]/90 leading-relaxed max-w-3xl">
+                {opportunity.summary}
+              </p>
+            </div>
+          </section>
+        </ScrollReveal>
 
         {/* Main 2-column Detail Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left 8 cols: Full Details, Qualifications, Benefits, Instructions, AI Assistant */}
+          {/* Left 8 cols */}
           <div className="lg:col-span-8 space-y-6">
             {/* Key Facts Grid */}
-            <section className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#747C75] dark:text-[#A6B5AC]">
-                  Opening Date
-                </p>
-                <p className="mt-1 text-sm font-medium text-[#242A26] dark:text-[#F4EFE7] font-mono tabular-nums">
-                  {opportunity.opening_at
-                    ? formatWatDate(opportunity.opening_at)
-                    : 'Not supplied by source'}
-                </p>
-              </div>
+            <ScrollReveal>
+              <section className="rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#71717A] dark:text-[#94A3B8]">
+                    Opening Date
+                  </p>
+                  <p className="mt-1 text-sm font-medium text-[#18181B] dark:text-[#F4F6FF] font-mono tabular-nums">
+                    {opportunity.opening_at
+                      ? formatWatDate(opportunity.opening_at)
+                      : 'Not supplied by source'}
+                  </p>
+                </div>
 
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#747C75] dark:text-[#A6B5AC]">
-                  Application Deadline
-                </p>
-                <p
-                  className={`mt-1 text-sm font-semibold font-mono tabular-nums ${
-                    isClosed
-                      ? 'text-[#B44842] dark:text-[#E57D76]'
-                      : 'text-[#173D32] dark:text-[#D8C39E]'
-                  }`}
-                >
-                  {opportunity.deadline_at
-                    ? formatWatDateTime(opportunity.deadline_at)
-                    : 'Open / Rolling'}
-                </p>
-              </div>
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#71717A] dark:text-[#94A3B8]">
+                    Application Deadline
+                  </p>
+                  <p
+                    className={`mt-1 text-sm font-semibold font-mono tabular-nums ${
+                      isClosed
+                        ? 'text-[#DC2626] dark:text-[#FCA5A5]'
+                        : 'text-[#0F766E] dark:text-[#5EEAD4]'
+                    }`}
+                  >
+                    {opportunity.deadline_at
+                      ? formatWatDateTime(opportunity.deadline_at)
+                      : statusInfo.lifecycle}
+                  </p>
+                </div>
 
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#747C75] dark:text-[#A6B5AC]">
-                  Programme / Event Start
-                </p>
-                <p className="mt-1 text-sm font-medium text-[#242A26] dark:text-[#F4EFE7] font-mono tabular-nums">
-                  {opportunity.start_at
-                    ? formatWatDateTime(opportunity.start_at)
-                    : 'Not supplied by source'}
-                </p>
-              </div>
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#71717A] dark:text-[#94A3B8]">
+                    Programme / Event Start
+                  </p>
+                  <p className="mt-1 text-sm font-medium text-[#18181B] dark:text-[#F4F6FF] font-mono tabular-nums">
+                    {opportunity.start_at
+                      ? formatWatDateTime(opportunity.start_at)
+                      : 'Not supplied by source'}
+                  </p>
+                </div>
 
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#747C75] dark:text-[#A6B5AC]">
-                  Cost / Compensation
-                </p>
-                <p className="mt-1 text-sm font-medium text-[#242A26] dark:text-[#F4EFE7]">
-                  {opportunity.fee || 'Not supplied by source'}
-                </p>
-              </div>
-            </section>
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#71717A] dark:text-[#94A3B8]">
+                    Cost / Financial Support
+                  </p>
+                  <p className="mt-1 text-sm font-medium text-[#18181B] dark:text-[#F4F6FF]">
+                    {opportunity.fee || 'Not supplied by source'}
+                  </p>
+                </div>
 
-            {/* About the Opportunity */}
-            <section className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 sm:p-6 space-y-3">
-              <h2 className="font-display text-lg font-semibold text-[#242A26] dark:text-[#F4EFE7]">
-                About this opportunity
-              </h2>
-              <div className="text-sm sm:text-[15px] text-[#242A26]/90 dark:text-[#F4EFE7]/90 whitespace-pre-line leading-relaxed">
-                {opportunity.description}
-              </div>
-            </section>
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#71717A] dark:text-[#94A3B8]">
+                    Academic Level
+                  </p>
+                  <p className="mt-1 text-sm font-medium text-[#18181B] dark:text-[#F4F6FF]">
+                    {derivedFacets.academicLevels.join(', ')}
+                  </p>
+                </div>
+
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#71717A] dark:text-[#94A3B8]">
+                    Funding Classification
+                  </p>
+                  <p className="mt-1 text-sm font-medium text-[#18181B] dark:text-[#F4F6FF]">
+                    {derivedFacets.fundingType}
+                  </p>
+                </div>
+              </section>
+            </ScrollReveal>
+
+            {/* About */}
+            <ScrollReveal>
+              <section className="rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-5 sm:p-6 space-y-3">
+                <h2 className="font-display text-lg font-semibold text-[#18181B] dark:text-[#F4F6FF]">
+                  About this opportunity
+                </h2>
+                <div className="text-sm sm:text-[15px] text-[#18181B]/90 dark:text-[#F4F6FF]/90 whitespace-pre-line leading-relaxed">
+                  {opportunity.description}
+                </div>
+              </section>
+            </ScrollReveal>
 
             {/* Eligibility & Qualifications */}
-            <section className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 sm:p-6 space-y-4">
-              <div className="flex items-center gap-2">
-                <UserCheck className="w-5 h-5 text-[#173D32] dark:text-[#D8C39E]" />
-                <h2 className="font-display text-lg font-semibold text-[#242A26] dark:text-[#F4EFE7]">
-                  Eligibility &amp; required qualifications
-                </h2>
-              </div>
-              <p className="text-sm font-medium text-[#242A26] dark:text-[#F4EFE7]">
-                {opportunity.eligibility || 'Not supplied by source.'}
-              </p>
-
-              {opportunity.qualifications.length > 0 ? (
-                <ul className="space-y-2 text-sm text-[#747C75] dark:text-[#A6B5AC]">
-                  {opportunity.qualifications.map((item) => (
-                    <li key={item} className="flex items-start gap-2.5">
-                      <CheckCircle2
-                        className="w-4 h-4 text-[#256D4E] dark:text-[#7FD1A7] shrink-0 mt-0.5"
-                        aria-hidden="true"
-                      />
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">
-                  Additional qualifications: Not supplied by source.
-                </p>
-              )}
-            </section>
-
-            {/* Benefits & Application Requirements Checklist */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-              <section className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 sm:p-6 space-y-3">
+            <ScrollReveal>
+              <section className="rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-5 sm:p-6 space-y-4">
                 <div className="flex items-center gap-2">
-                  <Gift className="w-4 h-4 text-[#173D32] dark:text-[#D8C39E]" />
-                  <h2 className="font-display text-base font-semibold text-[#242A26] dark:text-[#F4EFE7]">
-                    Benefits
+                  <UserCheck className="w-5 h-5 text-[#0F766E] dark:text-[#5EEAD4]" />
+                  <h2 className="font-display text-lg font-semibold text-[#18181B] dark:text-[#F4F6FF]">
+                    Eligibility &amp; required qualifications
                   </h2>
                 </div>
-                {opportunity.benefits.length > 0 ? (
-                  <ul className="space-y-2 text-sm text-[#747C75] dark:text-[#A6B5AC]">
-                    {opportunity.benefits.map((b) => (
-                      <li key={b} className="flex items-start gap-2">
-                        <span className="text-[#173D32] dark:text-[#D8C39E] font-bold">·</span>
-                        <span>{b}</span>
+                <p className="text-sm font-medium text-[#18181B] dark:text-[#F4F6FF]">
+                  {opportunity.eligibility || 'Not supplied by source.'}
+                </p>
+
+                {opportunity.qualifications.length > 0 ? (
+                  <ul className="space-y-2 text-sm text-[#52525B] dark:text-[#B9BFE3]">
+                    {opportunity.qualifications.map((item) => (
+                      <li key={item} className="flex items-start gap-2.5">
+                        <CheckCircle2
+                          className="w-4 h-4 text-[#0F766E] dark:text-[#5EEAD4] shrink-0 mt-0.5"
+                          aria-hidden="true"
+                        />
+                        <span>{item}</span>
                       </li>
                     ))}
                   </ul>
                 ) : (
-                  <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">
-                    Not supplied by source.
+                  <p className="text-xs text-[#71717A] dark:text-[#94A3B8]">
+                    Additional qualifications: Not supplied by source.
                   </p>
                 )}
               </section>
+            </ScrollReveal>
 
-              <section className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 sm:p-6 space-y-3">
-                <h2 className="font-display text-base font-semibold text-[#242A26] dark:text-[#F4EFE7]">
-                  Preparation checklist
-                </h2>
-                {opportunity.required_skills.length > 0 ? (
-                  <div className="space-y-2">
-                    {opportunity.required_skills.map((skill) => {
-                      const checked = prep.checkedSkills.includes(skill);
-                      return (
-                        <button
-                          key={skill}
-                          type="button"
-                          onClick={() => toggleSkillCheck(opportunity.id, skill)}
-                          aria-pressed={checked}
-                          className="w-full min-h-[40px] flex items-center gap-2.5 text-left text-sm text-[#242A26] dark:text-[#F4EFE7] py-1"
-                        >
-                          <span
-                            className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
-                              checked
-                                ? 'bg-[#173D32] border-[#173D32] text-[#F7EFE6] dark:bg-[#D8C39E] dark:border-[#D8C39E] dark:text-[#102C25]'
-                                : 'border-[#DFD7C8] dark:border-[#214036]'
-                            }`}
-                          >
-                            {checked && <Check className="w-3.5 h-3.5" />}
-                          </span>
-                          <span className={checked ? 'line-through opacity-70' : ''}>
-                            {skill}
-                          </span>
-                        </button>
-                      );
-                    })}
+            {/* Benefits & Preparation Checklist */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+              <ScrollReveal>
+                <section className="h-full rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-5 sm:p-6 space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Gift className="w-4 h-4 text-[#0F766E] dark:text-[#5EEAD4]" />
+                    <h2 className="font-display text-base font-semibold text-[#18181B] dark:text-[#F4F6FF]">
+                      Benefits
+                    </h2>
                   </div>
-                ) : (
-                  <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">
-                    No prerequisites listed by source.
-                  </p>
-                )}
-              </section>
+                  {opportunity.benefits.length > 0 ? (
+                    <ul className="space-y-2 text-sm text-[#52525B] dark:text-[#B9BFE3]">
+                      {opportunity.benefits.map((b) => (
+                        <li key={b} className="flex items-start gap-2">
+                          <span className="text-[#0F766E] dark:text-[#5EEAD4] font-bold">·</span>
+                          <span>{b}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-xs text-[#71717A] dark:text-[#94A3B8]">
+                      Not supplied by source.
+                    </p>
+                  )}
+                </section>
+              </ScrollReveal>
+
+              <ScrollReveal delay={0.06}>
+                <section className="h-full rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-5 sm:p-6 space-y-3">
+                  <h2 className="font-display text-base font-semibold text-[#18181B] dark:text-[#F4F6FF]">
+                    Preparation checklist
+                  </h2>
+                  {opportunity.required_skills.length > 0 ? (
+                    <div className="space-y-2">
+                      {opportunity.required_skills.map((skill) => {
+                        const checked = prep.checkedSkills.includes(skill);
+                        return (
+                          <button
+                            key={skill}
+                            type="button"
+                            onClick={() => toggleSkillCheck(opportunity.id, skill)}
+                            aria-pressed={checked}
+                            className="w-full min-h-[40px] flex items-center gap-2.5 text-left text-sm text-[#18181B] dark:text-[#F4F6FF] py-1"
+                          >
+                            <span
+                              className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
+                                checked
+                                  ? 'bg-[#0F766E] border-[#0F766E] text-[#FFFFFF]'
+                                  : 'border-[#CBD5E1] dark:border-[#2E325C]'
+                              }`}
+                            >
+                              {checked && <Check className="w-3.5 h-3.5" />}
+                            </span>
+                            <span className={checked ? 'line-through opacity-70' : ''}>
+                              {skill}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-[#71717A] dark:text-[#94A3B8]">
+                      No prerequisites listed by source.
+                    </p>
+                  )}
+                </section>
+              </ScrollReveal>
             </div>
 
-            {/* Application Instructions */}
-            <section className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 sm:p-6 space-y-2">
-              <h2 className="font-display text-base font-semibold text-[#242A26] dark:text-[#F4EFE7]">
-                Application instructions
-              </h2>
-              <p className="text-sm text-[#747C75] dark:text-[#A6B5AC] leading-relaxed">
-                {opportunity.application_instructions ||
-                  'Follow the official registration link below and verify all instructions directly on the organiser portal.'}
-              </p>
-            </section>
+            {/* Application Instructions & Required Documents */}
+            <ScrollReveal>
+              <section className="rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-5 sm:p-6 space-y-4">
+                <div className="space-y-1.5">
+                  <h2 className="font-display text-base font-semibold text-[#18181B] dark:text-[#F4F6FF]">
+                    Application instructions
+                  </h2>
+                  <p className="text-sm text-[#52525B] dark:text-[#B9BFE3] leading-relaxed">
+                    {opportunity.application_instructions ||
+                      'Follow the official registration link below and verify all instructions directly on the organiser portal.'}
+                  </p>
+                </div>
 
-            {/* AI Assistant Companion (Screen 6 Item 17) */}
+                <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#2E325C] grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-semibold text-[#18181B] dark:text-[#F4F6FF] flex items-center gap-1.5">
+                      <FileText className="w-3.5 h-3.5 text-[#0F766E] dark:text-[#5EEAD4]" aria-hidden="true" />
+                      <span>Required Documents</span>
+                    </p>
+                    {opportunity.required_documents && opportunity.required_documents.length > 0 ? (
+                      <ul className="space-y-1 text-xs text-[#52525B] dark:text-[#B9BFE3]">
+                        {opportunity.required_documents.map((doc) => (
+                          <li key={doc} className="flex items-start gap-1.5">
+                            <span className="text-[#0F766E] dark:text-[#5EEAD4] font-bold">·</span>
+                            <span>{doc}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-xs text-[#71717A] dark:text-[#94A3B8]">
+                        Not specified — check official portal.
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-semibold text-[#18181B] dark:text-[#F4F6FF] flex items-center gap-1.5">
+                      <Mail className="w-3.5 h-3.5 text-[#0F766E] dark:text-[#5EEAD4]" aria-hidden="true" />
+                      <span>Organiser Contact</span>
+                    </p>
+                    <p className="text-xs text-[#52525B] dark:text-[#B9BFE3] break-words">
+                      {opportunity.contact_info?.trim()
+                        ? opportunity.contact_info
+                        : 'Not provided by source — use the official portal link.'}
+                    </p>
+                    <p className="text-[11px] font-mono text-[#71717A] dark:text-[#94A3B8] pt-1">
+                      Last updated {formatWatDate(opportunity.updated_at)}
+                    </p>
+                  </div>
+                </div>
+              </section>
+            </ScrollReveal>
+
+            {/* Beyond AI Companion */}
             <OpportunityAssistant
               opportunityId={opportunity.id}
               opportunityTitle={opportunity.title}
             />
           </div>
 
-          {/* Right 4 cols: Apply CTA, Tracker Status, Personal Notes, Official Source, Report */}
+          {/* Right 4 cols */}
           <aside className="lg:col-span-4 space-y-5 lg:sticky lg:top-20">
-            {/* Primary Apply Box */}
-            <section className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#173D32] dark:bg-[#173128] text-[#F7EFE6] p-5 sm:p-6 space-y-4">
-              <div className="flex items-center gap-2 text-xs font-mono text-[#D8C39E]">
+            <section className="rounded-2xl border border-[#0F766E]/25 bg-[#0B2A22] text-[#FFFFFF] p-5 sm:p-6 space-y-4 shadow-sm">
+              <div className="flex items-center gap-2 text-xs font-mono text-[#5EEAD4]">
                 <Clock className="w-4 h-4" aria-hidden="true" />
                 <span>
                   {formatDeadlineSummary(opportunity.deadline_at, opportunity.status)}
@@ -498,7 +675,7 @@ export const DetailPage: React.FC = () => {
                 href={opportunity.registration_url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full min-h-[48px] px-5 rounded-xl bg-[#E9DDCB] text-[#102C25] hover:bg-[#FFFBF5] text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                className="w-full min-h-[48px] px-5 rounded-xl bg-[#FFFFFF] text-[#0B2A22] hover:bg-[#F0FDFA] text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
               >
                 <span>{isClosed ? 'Visit Archived Link' : 'Apply / Official Portal'}</span>
                 <ExternalLink className="w-4 h-4" aria-hidden="true" />
@@ -508,22 +685,22 @@ export const DetailPage: React.FC = () => {
                 href={opportunity.source_url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full min-h-[42px] px-4 rounded-xl border border-[#F7EFE6]/20 text-xs font-medium text-[#DCE6DA] hover:bg-[#102C25]/50 inline-flex items-center justify-center gap-2 transition-colors"
+                className="w-full min-h-[42px] px-4 rounded-xl border border-[#FFFFFF]/20 text-xs font-medium text-[#E2E8F0] hover:bg-[#FFFFFF]/10 inline-flex items-center justify-center gap-2 transition-colors"
               >
-                <ShieldCheck className="w-4 h-4 text-[#D8C39E]" aria-hidden="true" />
+                <ShieldCheck className="w-4 h-4 text-[#5EEAD4]" aria-hidden="true" />
                 <span>Inspect Official Source URL</span>
               </a>
             </section>
 
             {/* Personal Application Tracker */}
-            <section className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-3">
+            <section className="rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-5 space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="font-display text-sm font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                <h2 className="font-display text-sm font-semibold text-[#18181B] dark:text-[#F4F6FF]">
                   Your Application Tracker
                 </h2>
                 <Link
                   to="/tracker"
-                  className="text-xs font-semibold text-[#173D32] dark:text-[#D8C39E] hover:underline"
+                  className="text-xs font-semibold text-[#0F766E] dark:text-[#5EEAD4] hover:underline"
                 >
                   Open Tracker →
                 </Link>
@@ -539,7 +716,7 @@ export const DetailPage: React.FC = () => {
                   onChange={(e) =>
                     setTrackerStatus(opportunity.id, e.target.value as TrackerStatus)
                   }
-                  className="w-full min-h-[44px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3 text-sm font-medium text-[#242A26] dark:text-[#F4EFE7]"
+                  className="w-full min-h-[44px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#111424] px-3 text-sm font-medium text-[#18181B] dark:text-[#F4F6FF]"
                 >
                   {TRACKER_STATUSES.map((st) => (
                     <option key={st} value={st}>
@@ -552,7 +729,7 @@ export const DetailPage: React.FC = () => {
               <div>
                 <label
                   htmlFor="detail-prep-note"
-                  className="block text-xs font-medium text-[#747C75] dark:text-[#A6B5AC] mb-1"
+                  className="block text-xs font-medium text-[#52525B] dark:text-[#B9BFE3] mb-1"
                 >
                   Personal prep notes (stored on this device)
                 </label>
@@ -562,15 +739,15 @@ export const DetailPage: React.FC = () => {
                   value={prep.note}
                   onChange={(e) => setPrepNote(opportunity.id, e.target.value)}
                   placeholder="Referee contact, essay draft notes, documents needed..."
-                  className="w-full rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] p-3 text-xs sm:text-sm text-[#242A26] dark:text-[#F4EFE7] placeholder:text-[#747C75]"
+                  className="w-full rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#111424] p-3 text-xs sm:text-sm text-[#18181B] dark:text-[#F4F6FF] placeholder:text-[#71717A]"
                 />
               </div>
             </section>
 
             {/* Source Attribution & Report Incorrect Info */}
-            <section className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-3">
-              <div className="flex items-start gap-2.5 text-xs text-[#747C75] dark:text-[#A6B5AC]">
-                <Calendar className="w-4 h-4 shrink-0 mt-0.5 text-[#173D32] dark:text-[#D8C39E]" />
+            <section className="rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-5 space-y-3">
+              <div className="flex items-start gap-2.5 text-xs text-[#52525B] dark:text-[#B9BFE3]">
+                <Calendar className="w-4 h-4 shrink-0 mt-0.5 text-[#0F766E] dark:text-[#5EEAD4]" />
                 <span>
                   {opportunity.is_sample
                     ? 'Illustrative demo record showing structure and timeline tracking.'
@@ -581,49 +758,54 @@ export const DetailPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setReportOpen((v) => !v)}
-                className="w-full min-h-[42px] px-3 rounded-xl border border-[#DFD7C8] dark:border-[#214036] text-xs font-medium text-[#747C75] dark:text-[#A6B5AC] hover:text-[#B44842] dark:hover:text-[#E57D76] inline-flex items-center justify-center gap-2 transition-colors"
+                className="w-full min-h-[42px] px-3 rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] text-xs font-medium text-[#52525B] dark:text-[#B9BFE3] hover:text-[#DC2626] dark:hover:text-[#FCA5A5] inline-flex items-center justify-center gap-2 transition-colors"
               >
                 <Flag className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Report outdated or incorrect info</span>
               </button>
 
               {reportOpen && (
-                <form onSubmit={handleReportSubmit} className="space-y-3 pt-2 border-t border-[#DFD7C8] dark:border-[#214036]">
+                <form
+                  onSubmit={handleReportSubmit}
+                  className="space-y-3 pt-2 border-t border-[#E2E8F0] dark:border-[#2E325C]"
+                >
+                  <label htmlFor="report-reason" className="sr-only">
+                    Report reason
+                  </label>
                   <select
+                    id="report-reason"
                     value={reportReason}
                     onChange={(e) => setReportReason(e.target.value)}
-                    className="w-full min-h-[40px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3 text-xs text-[#242A26] dark:text-[#F4EFE7]"
+                    className="w-full min-h-[40px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#111424] px-3 text-xs text-[#18181B] dark:text-[#F4F6FF]"
                   >
-                    <option value="Expired or closed early">Expired or closed early</option>
-                    <option value="Broken or incorrect link">Broken or incorrect link</option>
-                    <option value="Inaccurate date, fee, or eligibility">
-                      Inaccurate date, fee, or eligibility
-                    </option>
-                    <option value="Duplicate listing">Duplicate listing</option>
-                    <option value="Suspicious or unverified source">
-                      Suspicious or unverified source
-                    </option>
+                    {REPORT_REASONS.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
                   </select>
                   <textarea
                     rows={2}
                     required
                     value={reportDetails}
                     onChange={(e) => setReportDetails(e.target.value)}
-                    placeholder="Briefly explain what needs correction..."
-                    className="w-full rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] p-2.5 text-xs text-[#242A26] dark:text-[#F4EFE7]"
+                    placeholder="Briefly explain what needs moderation review..."
+                    className="w-full rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#111424] p-2.5 text-xs text-[#18181B] dark:text-[#F4F6FF]"
                   />
                   <button
                     type="submit"
                     disabled={reportSending}
-                    className="w-full min-h-[40px] rounded-xl bg-[#173D32] dark:bg-[#D8C39E] text-[#F7EFE6] dark:text-[#102C25] text-xs font-semibold"
+                    className="w-full min-h-[40px] rounded-xl bg-[#0F766E] text-[#FFFFFF] text-xs font-semibold disabled:opacity-60"
                   >
-                    {reportSending ? 'Submitting...' : 'Send Report'}
+                    {reportSending ? 'Submitting...' : 'Submit Report for Review'}
                   </button>
                   {reportSuccess && (
-                    <p className="text-xs text-[#256D4E] dark:text-[#7FD1A7]">{reportSuccess}</p>
+                    <p className="text-xs text-[#0F766E] dark:text-[#5EEAD4]">
+                      {reportSuccess}
+                    </p>
                   )}
                   {reportError && (
-                    <p className="text-xs text-[#B44842] dark:text-[#E57D76] flex items-center gap-1">
+                    <p className="text-xs text-[#DC2626] dark:text-[#FCA5A5] flex items-center gap-1">
                       <AlertTriangle className="w-3.5 h-3.5" />
                       {reportError}
                     </p>
@@ -633,6 +815,72 @@ export const DetailPage: React.FC = () => {
             </section>
           </aside>
         </div>
+
+        {/* Related Opportunities (strict relevance match, hidden cleanly if insufficient matches) */}
+        {relatedOpportunities.length > 0 && (
+          <ScrollReveal className="pt-8 border-t border-[#E2E8F0] dark:border-[#2E325C] space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-[#0F766E] dark:text-[#5EEAD4]" />
+                <h2 className="font-display text-lg sm:text-xl font-semibold text-[#18181B] dark:text-[#F4F6FF]">
+                  Related opportunities
+                </h2>
+              </div>
+              <Link
+                to={`/opportunities?category=${encodeURIComponent(opportunity.category)}`}
+                className="text-xs font-semibold text-[#0F766E] dark:text-[#5EEAD4] hover:underline"
+              >
+                Explore all {opportunity.category} →
+              </Link>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {relatedOpportunities.map((rel) => (
+                <OpportunityCard
+                  key={rel.id}
+                  opportunity={rel}
+                  isSaved={savedIds.includes(rel.id)}
+                  onToggleSave={toggleSavedId}
+                  compact
+                  fromUrl={backToExploreUrl}
+                />
+              ))}
+            </div>
+          </ScrollReveal>
+        )}
+
+        {/* Recently Viewed Opportunities */}
+        {recentlyViewedOthers.length > 0 && (
+          <ScrollReveal className="pt-6 border-t border-[#E2E8F0] dark:border-[#2E325C] space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Clock className="w-4 h-4 text-[#0F766E] dark:text-[#5EEAD4]" />
+                <h2 className="font-display text-base sm:text-lg font-semibold text-[#18181B] dark:text-[#F4F6FF]">
+                  Recently viewed
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={clearRecentlyViewed}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#52525B] dark:text-[#94A3B8] hover:text-[#DC2626]"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Clear history</span>
+              </button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {recentlyViewedOthers.map((rv) => (
+                <OpportunityCard
+                  key={`rv-${rv.id}`}
+                  opportunity={rv}
+                  isSaved={savedIds.includes(rv.id)}
+                  onToggleSave={toggleSavedId}
+                  compact
+                  fromUrl={backToExploreUrl}
+                />
+              ))}
+            </div>
+          </ScrollReveal>
+        )}
       </article>
     </AppShell>
   );

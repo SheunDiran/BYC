@@ -1,19 +1,45 @@
 export const DEFAULT_OPPORTUNITY_CATEGORIES = [
-  'Internships',
-  'Scholarships & Grants',
-  'Volunteering',
-  'Conferences & Events',
-  'Hackathons',
-  'Competitions & Challenges',
+  'Scholarships',
+  'Grants',
   'Fellowships',
-  'Graduate Programmes',
-  'Student Leadership',
-  'Training Programmes',
+  'Internships',
+  'Graduate Trainee Programmes',
+  'Competitions',
+  'Hackathons',
+  'Bootcamps',
   'Workshops',
-  'Career Development',
-  'Entrepreneurship',
-  'Other',
+  'Conferences',
+  'Exchange Programmes',
+  'Study Abroad Opportunities',
+  'Research Opportunities',
+  'Volunteering',
+  'Leadership Programmes',
+  'Entrepreneurship Programmes',
+  'Accelerator Programmes',
+  'Mentorship Programmes',
+  'Awards',
+  'Other Opportunities',
 ] as const;
+
+export const LEGACY_CATEGORY_ALIASES: Record<string, string> = {
+  Events: 'Conferences',
+  'Conferences & Events': 'Conferences',
+  'Scholarships & Grants': 'Scholarships',
+  Competitions: 'Competitions',
+  'Competitions & Challenges': 'Competitions',
+  'Graduate Programmes': 'Graduate Trainee Programmes',
+  'Student Leadership': 'Leadership Programmes',
+  'Training Programmes': 'Bootcamps',
+  'Career Development': 'Mentorship Programmes',
+  Entrepreneurship: 'Entrepreneurship Programmes',
+  Other: 'Other Opportunities',
+};
+
+export function normalizeOpportunityCategory(raw: unknown): string {
+  if (typeof raw !== 'string' || !raw.trim()) return 'Other Opportunities';
+  const trimmed = raw.trim();
+  return LEGACY_CATEGORY_ALIASES[trimmed] || trimmed;
+}
 
 export type OpportunityCategory = string;
 
@@ -77,6 +103,27 @@ export const PARTICIPATION_MODES: ParticipationMode[] = [
   'Hybrid',
 ];
 
+export type EmailFrequency = 'weekly' | 'deadlines' | 'instant';
+
+export type ReminderWindowDays = 7 | 3 | 1;
+
+export type ComputedOpportunityLifecycle =
+  | 'Open'
+  | 'Closing today'
+  | 'Closing soon'
+  | 'Closed'
+  | 'Upcoming'
+  | 'Ongoing'
+  | 'Deadline not specified';
+
+export type OpportunitySortOption =
+  | 'relevance'
+  | 'recently_added'
+  | 'newest'
+  | 'closing_soon'
+  | 'deadline_furthest'
+  | 'alphabetical';
+
 export interface CategoryEntry {
   id: string;
   name: string;
@@ -100,8 +147,10 @@ export interface Opportunity {
   eligibility: string;
   qualifications: string[];
   required_skills: string[];
+  required_documents?: string[];
   benefits: string[];
   application_instructions: string;
+  contact_info?: string;
   opening_at: string | null;
   start_at: string | null;
   deadline_at: string | null;
@@ -135,8 +184,11 @@ export interface SubmissionProposedFields {
   eligibility: string;
   qualifications: string[];
   required_skills: string[];
+  required_documents?: string[];
   benefits: string[];
   application_instructions: string;
+  contact_info?: string;
+  supporting_evidence?: string;
   fee: string;
   source_url: string;
   registration_url: string;
@@ -150,7 +202,14 @@ export interface SubmissionRecord {
   contributor_name: string | null;
   submitter_contact_private: string;
   proposed_fields: SubmissionProposedFields;
-  status: 'draft' | 'pending' | 'approved' | 'rejected' | 'published' | 'expired';
+  status:
+    | 'draft'
+    | 'pending'
+    | 'updates_requested'
+    | 'approved'
+    | 'rejected'
+    | 'published'
+    | 'expired';
   review_note: string | null;
   reviewer: string | null;
   opportunity_id: string | null;
@@ -197,7 +256,30 @@ export interface NewsletterSubscription {
   first_name: string;
   email: string;
   consent: boolean;
+  categories: string[];
+  frequency: EmailFrequency;
+  verified: boolean;
+  verification_token?: string;
   subscribed_at: string;
+  updated_at?: string;
+}
+
+export interface AdminAuditEntry {
+  id: string;
+  action: string;
+  target_type: 'submission' | 'opportunity' | 'category' | 'contributor' | 'announcement' | 'report';
+  target_id: string;
+  target_label: string;
+  note: string;
+  actor: string;
+  timestamp: string;
+}
+
+export interface PublicConfigResponse {
+  whatsappConfigured: boolean;
+  whatsappDigits: string | null;
+  emailServiceConfigured: boolean;
+  aiConfigured: boolean;
 }
 
 export interface PlatformAnnouncement {
@@ -224,6 +306,7 @@ export interface UserPreferences {
   onboardingComplete: boolean;
   emailDigestEnabled: boolean;
   pushRemindersEnabled: boolean;
+  reminderIntervals: ReminderWindowDays[];
   updatedAt: string | null;
 }
 
@@ -273,4 +356,3 @@ export interface BeyondAIChatMessage {
   assessment?: BeyondAIAssessment;
   timestamp: string;
 }
-

@@ -99,11 +99,24 @@ export const submissionSchema = z.object({
     .max(240, 'Eligibility must be under 240 characters'),
   qualifications: optionalStringArraySchema,
   required_skills: optionalStringArraySchema,
+  required_documents: optionalStringArraySchema,
   benefits: optionalStringArraySchema,
   application_instructions: z
     .string()
     .trim()
     .max(1200, 'Instructions must be under 1200 characters')
+    .optional()
+    .default(''),
+  contact_info: z
+    .string()
+    .trim()
+    .max(240, 'Contact info must be under 240 characters')
+    .optional()
+    .default(''),
+  supporting_evidence: z
+    .string()
+    .trim()
+    .max(600, 'Supporting evidence or reference must be under 600 characters')
     .optional()
     .default(''),
   fee: z
@@ -125,11 +138,24 @@ export const submissionSchema = z.object({
 export const reportSchema = z.object({
   opportunity_id: z.string().trim().min(1, 'Opportunity ID is required').max(100),
   reason: z.enum([
+    'Expired or closed deadline',
+    'Broken link',
+    'Incorrect or outdated information',
+    'Misleading or suspicious listing',
+    'Duplicate listing',
+    'Wrong category',
+    'Other',
     'Expired or closed early',
     'Broken or incorrect link',
     'Inaccurate date, fee, or eligibility',
-    'Duplicate listing',
     'Suspicious or unverified source',
+    'The application link is broken',
+    'The deadline is incorrect',
+    'The opportunity has already closed',
+    'The information is inaccurate',
+    'The opportunity appears suspicious',
+    'The listing is duplicated',
+    'Another issue needs attention',
   ]),
   details: z
     .string()
@@ -152,6 +178,15 @@ export const newsletterSchema = z.object({
   consent: z.boolean().refine((val) => val === true, {
     message: 'Please confirm permission to receive updates.',
   }),
+  categories: z.array(z.string().trim().min(1).max(64)).max(20).optional().default([]),
+  frequency: z.enum(['weekly', 'deadlines', 'instant']).optional().default('weekly'),
+});
+
+export const newsletterUpdateSchema = z.object({
+  email: z.string().trim().email('Enter a valid email address').max(160),
+  first_name: z.string().trim().min(1).max(80).optional(),
+  categories: z.array(z.string().trim().min(1).max(64)).max(20).optional(),
+  frequency: z.enum(['weekly', 'deadlines', 'instant']).optional(),
 });
 
 export const contributorRegisterSchema = z.object({
@@ -180,8 +215,10 @@ export const adminOpportunityPatchSchema = z.object({
   eligibility: z.string().trim().min(2).max(240).optional(),
   qualifications: optionalStringArraySchema.optional(),
   required_skills: optionalStringArraySchema.optional(),
+  required_documents: optionalStringArraySchema.optional(),
   benefits: optionalStringArraySchema.optional(),
   application_instructions: z.string().trim().max(1200).optional(),
+  contact_info: z.string().trim().max(240).optional(),
   opening_at: optionalIsoDateSchema,
   start_at: optionalIsoDateSchema,
   deadline_at: optionalIsoDateSchema,

@@ -27,10 +27,10 @@ interface OpportunityAssistantProps {
 }
 
 const PREP_PROMPT_CHIPS = [
-  'Explain eligibility rules and edge cases simply.',
-  'How should I tailor my CV and portfolio for this?',
-  'Outline a realistic preparation timeline before the deadline.',
-  'What does a strong application statement or pitch look like?',
+  'Am I eligible for this opportunity?',
+  'What skills, documents, or experience do I need?',
+  'Does my volunteering or project experience count?',
+  'What should I prepare before the deadline?',
 ];
 
 function getEligibilityBadgeStyle(status: EligibilityCategory): string {

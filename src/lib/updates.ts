@@ -69,29 +69,42 @@ export function deriveInAppUpdates(
       continue;
     }
 
-    // 2. Saved item approaching deadline (within 7 days)
-    if (isSaved && opp.status === 'published' && opp.deadline_at) {
+    // 2. Saved item approaching deadline matching configured reminder intervals (7d / 3d / 1d)
+    const activeIntervals =
+      Array.isArray(preferences.reminderIntervals)
+        ? preferences.reminderIntervals
+        : [7, 3, 1];
+    if (isSaved && opp.status === 'published' && opp.deadline_at && activeIntervals.length > 0) {
       const days = daysUntil(opp.deadline_at);
-      if (days !== null && days >= 0 && days <= 7) {
-        items.push({
-          id: `upd-deadline-${opp.id}`,
-          opportunityId: opp.id,
-          slug: opp.slug,
-          title: `Approaching deadline: ${opp.title}`,
-          body:
-            days === 0
-              ? 'Closes today (WAT). Open the listing to visit the official link.'
-              : days === 1
-                ? 'Closes tomorrow (WAT). Saved is not applied.'
-                : `Closes in ${days} days (${formatWatDate(opp.deadline_at)}).`,
-          kind: 'deadline',
-          section: days <= 3 ? 'Today' : 'Earlier',
-          timestamp: opp.updated_at,
-        });
+      if (days !== null && days >= 0) {
+        const matchedWindow = activeIntervals
+          .slice()
+          .sort((a, b) => a - b)
+          .find((win) => days <= win);
+        if (matchedWindow !== undefined) {
+          items.push({
+            id: `upd-deadline-${opp.id}-w${matchedWindow}`,
+            opportunityId: opp.id,
+            slug: opp.slug,
+            title:
+              matchedWindow === 1
+                ? `Final call (${days === 0 ? 'today' : '1 day left'}): ${opp.title}`
+                : `Reminder (${matchedWindow}-day window): ${opp.title}`,
+            body:
+              days === 0
+                ? 'Closes today (WAT). Open the listing to visit the official link.'
+                : days === 1
+                  ? 'Closes tomorrow (WAT). Saved is not applied.'
+                  : `Closes in ${days} days (${formatWatDate(opp.deadline_at)}).`,
+            kind: 'deadline',
+            section: days <= 3 ? 'Today' : 'Earlier',
+            timestamp: opp.updated_at,
+          });
+        }
       }
     }
 
-    // 3. Upcoming event announcement (starts within 10 days)
+    // 3. Upcoming event announcement (starts within 10 days, active published only)
     if (opp.status === 'published' && opp.start_at) {
       const daysToStart = daysUntil(opp.start_at);
       if (daysToStart !== null && daysToStart >= 0 && daysToStart <= 10) {
@@ -127,5 +140,12 @@ export function deriveInAppUpdates(
     }
   }
 
-  return items.sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
+  const seen = new Set<string>();
+  return items
+    .filter((item) => {
+      if (seen.has(item.id)) return false;
+      seen.add(item.id);
+      return true;
+    })
+    .sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
 }

@@ -6,40 +6,51 @@ import {
   Calendar,
   Code2,
   Compass,
+  FlaskConical,
+  Globe,
   GraduationCap,
   HeartHandshake,
+  Laptop,
   Lightbulb,
+  Plane,
+  Rocket,
   Sparkles,
   TrendingUp,
   Trophy,
   Users,
+  Wallet,
   Wrench,
 } from 'lucide-react';
+import { normalizeOpportunityCategory } from '../shared/types.ts';
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
-  Internships: Briefcase,
-  'Scholarships & Grants': Award,
-  Volunteering: HeartHandshake,
-  'Conferences & Events': Calendar,
-  Hackathons: Code2,
-  'Competitions & Challenges': Trophy,
-  Fellowships: Sparkles,
-  'Graduate Programmes': GraduationCap,
-  'Student Leadership': Users,
-  'Training Programmes': BookOpen,
-  Workshops: Wrench,
-  'Career Development': TrendingUp,
-  Entrepreneurship: Lightbulb,
-  Other: Compass,
-  // Legacy aliases
-  Events: Calendar,
   Scholarships: Award,
+  Grants: Wallet,
+  Fellowships: Sparkles,
+  Internships: Briefcase,
+  'Graduate Trainee Programmes': GraduationCap,
   Competitions: Trophy,
+  Hackathons: Code2,
+  Bootcamps: Laptop,
+  Workshops: Wrench,
+  Conferences: Calendar,
+  'Exchange Programmes': Globe,
+  'Study Abroad Opportunities': Plane,
+  'Research Opportunities': FlaskConical,
+  Volunteering: HeartHandshake,
+  'Leadership Programmes': Users,
+  'Entrepreneurship Programmes': Lightbulb,
+  'Accelerator Programmes': Rocket,
+  'Mentorship Programmes': TrendingUp,
+  Awards: Award,
+  'Other Opportunities': Compass,
+  'Training Programmes': BookOpen,
 };
 
 export function getCategoryIcon(
   category?: string
 ): React.ComponentType<{ className?: string }> {
   if (!category) return Compass;
-  return ICON_MAP[category] || Compass;
+  const canonical = normalizeOpportunityCategory(category);
+  return ICON_MAP[category] || ICON_MAP[canonical] || Compass;
 }
