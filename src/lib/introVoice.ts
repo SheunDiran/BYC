@@ -90,6 +90,22 @@ export function resumeVoiceNarration(): void {
   }
 }
 
+async function tryFetchAudioBuffer(url: string): Promise<ArrayBuffer | null> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    if (!contentType.includes('audio') && !contentType.includes('octet-stream')) {
+      return null;
+    }
+    const buf = await res.arrayBuffer();
+    if (buf.byteLength <= 44) return null;
+    return buf;
+  } catch {
+    return null;
+  }
+}
+
 async function fetchVoiceArrayBuffer(act: number): Promise<ArrayBuffer | null> {
   if (act < 1 || act > 5) return null;
   const cached = rawAudioCache.get(act);
@@ -99,14 +115,11 @@ async function fetchVoiceArrayBuffer(act: number): Promise<ArrayBuffer | null> {
   if (!inflight) {
     inflight = (async () => {
       try {
-        const res = await fetch(`/api/intro-voice/${act}`);
-        if (!res.ok) return null;
-        const contentType = res.headers.get('content-type') || '';
-        if (!contentType.includes('audio') && !contentType.includes('octet-stream')) {
-          return null;
-        }
-        const buf = await res.arrayBuffer();
-        if (buf.byteLength <= 44) return null;
+        const buf =
+          (await tryFetchAudioBuffer(`/audio/intro/act-${act}.wav`)) ||
+          (await tryFetchAudioBuffer(`/api/intro-voice/${act}`));
+        if (!buf) return null;
+
         rawAudioCache.set(act, buf);
         if (isIntroAudioRunning()) {
           const graph = ensureIntroAudioGraph();

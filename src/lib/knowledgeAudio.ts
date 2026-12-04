@@ -303,9 +303,84 @@ class DocumentaryAtmosphere {
 
 export const documentaryAtmosphere = new DocumentaryAtmosphere();
 
+const STATIC_KNOWLEDGE_AUDIO_KEYS = new Set<string>([
+  'leadership-in-motion-sdgs--Zephyr--lead-intro',
+]);
+
+export function pickMatchingBrowserVoice(studioVoice: StudioVoiceId): {
+  voice: SpeechSynthesisVoice | null;
+  pitch: number;
+} {
+  const defaultPitch =
+    studioVoice === 'Charon' ? 0.86 : studioVoice === 'Puck' ? 1.1 : studioVoice === 'Kore' ? 1.05 : 1.0;
+
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    return { voice: null, pitch: defaultPitch };
+  }
+  const voices = window.speechSynthesis.getVoices() || [];
+  if (!voices.length) return { voice: null, pitch: defaultPitch };
+
+  const english = voices.filter((v) => v.lang.toLowerCase().startsWith('en'));
+  const pool = english.length ? english : voices;
+  const wantMale = studioVoice === 'Charon' || studioVoice === 'Puck';
+
+  const scored = [...pool].sort((a, b) => {
+    const scoreVoice = (v: SpeechSynthesisVoice) => {
+      const n = v.name.toLowerCase();
+      let s = 0;
+      if (n.includes('natural') || n.includes('neural') || n.includes('online')) s += 45;
+      if (n.includes('google')) s += 25;
+      const soundsMale =
+        n.includes('daniel') ||
+        n.includes('david') ||
+        n.includes('george') ||
+        n.includes('ryan') ||
+        n.includes('guy') ||
+        n.includes('mark') ||
+        n.includes('alex') ||
+        n.includes('male');
+      const soundsFemale =
+        n.includes('aria') ||
+        n.includes('jenny') ||
+        n.includes('samantha') ||
+        n.includes('libby') ||
+        n.includes('serena') ||
+        n.includes('zira') ||
+        n.includes('victoria') ||
+        n.includes('karen') ||
+        n.includes('female');
+      if (wantMale && soundsMale) s += 35;
+      if (!wantMale && soundsFemale) s += 35;
+      if (v.localService) s += 4;
+      return s;
+    };
+    return scoreVoice(b) - scoreVoice(a);
+  });
+
+  return { voice: scored[0] ?? null, pitch: defaultPitch };
+}
+
 // Segment prefetcher for instant Listen transitions between paragraphs
 const audioBlobUrlCache = new Map<string, string>();
 const inflightPrefetch = new Map<string, Promise<string | null>>();
+let apiTtsUnavailableOnHost = false;
+
+async function fetchValidAudioBlobUrl(url: string, signal?: AbortSignal): Promise<string | null> {
+  try {
+    const res = await fetch(url, { signal });
+    if (!res.ok) return null;
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    // Guard against static hosts (e.g., Vercel SPA fallback) returning text/html with HTTP 200
+    if (!contentType.includes('audio') && !contentType.includes('octet-stream')) {
+      return null;
+    }
+    const blob = await res.blob();
+    if (blob.size <= 44) return null;
+    return URL.createObjectURL(blob);
+  } catch {
+    return null;
+  }
+}
 
 export async function fetchSegmentAudioUrl(
   slug: string,
@@ -320,16 +395,26 @@ export async function fetchSegmentAudioUrl(
   const inflight = inflightPrefetch.get(key);
   if (inflight) return inflight;
 
+  const fileKey = `${slug}--${voice}--${segmentId}`;
   const promise = (async () => {
     try {
-      const res = await fetch(
-        `/api/knowledge/tts/${encodeURIComponent(slug)}/${encodeURIComponent(voice)}/${encodeURIComponent(segmentId)}`,
-        { signal }
-      );
-      if (!res.ok) return null;
-      const blob = await res.blob();
-      if (blob.size <= 44) return null;
-      const url = URL.createObjectURL(blob);
+      let url: string | null = null;
+      if (STATIC_KNOWLEDGE_AUDIO_KEYS.has(fileKey)) {
+        url = await fetchValidAudioBlobUrl(
+          `/audio/knowledge/${encodeURIComponent(fileKey)}.wav`,
+          signal
+        );
+      }
+      if (!url && !apiTtsUnavailableOnHost) {
+        url = await fetchValidAudioBlobUrl(
+          `/api/knowledge/tts/${encodeURIComponent(slug)}/${encodeURIComponent(voice)}/${encodeURIComponent(segmentId)}`,
+          signal
+        );
+        if (!url && !signal?.aborted) {
+          apiTtsUnavailableOnHost = true;
+        }
+      }
+      if (!url) return null;
       audioBlobUrlCache.set(key, url);
       return url;
     } catch {

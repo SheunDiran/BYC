@@ -50,7 +50,7 @@ export default defineConfig(() => {
           cleanupOutdatedCaches: true,
           clientsClaim: true,
           skipWaiting: true,
-          navigateFallbackDenylist: [/^\/api\//, /\?import$/],
+          navigateFallbackDenylist: [/^\/api\//, /^\/audio\//, /\?import$/, /\.[a-z0-9]{2,5}$/i],
           runtimeCaching: [
             {
               urlPattern: /^\/api\/(?:admin|contributor|ai)\/.*/i,

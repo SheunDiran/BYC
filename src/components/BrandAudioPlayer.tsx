@@ -103,6 +103,13 @@ export const BrandAudioPlayer: React.FC<BrandAudioPlayerProps> = ({
         audio.load();
         return;
       }
+      audioRef.current = null;
+      if (statusRef.current === 'loading') {
+        if (speakWithBrowserFallback(mutedRef.current)) {
+          updateStatus('playing');
+          return;
+        }
+      }
       updateStatus('idle');
     };
 

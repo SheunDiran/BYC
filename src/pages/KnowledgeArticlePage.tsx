@@ -16,6 +16,7 @@ import {
   fetchSegmentAudioUrl,
   getBrowserVoiceChoices,
   isSpeechSynthesisAvailable,
+  pickMatchingBrowserVoice,
   resolveEnsembleVoice,
   STUDIO_VOICE_CHOICES,
   type StudioVoiceId,
@@ -53,10 +54,15 @@ export const KnowledgeArticlePage: React.FC = () => {
   const [autoFollowScroll, setAutoFollowScroll] = useState<boolean>(true);
   const [pausedByManualScroll, setPausedByManualScroll] = useState<boolean>(false);
   const [audioError, setAudioError] = useState<string | null>(null);
+  const [speechCharIndex, setSpeechCharIndex] = useState<number>(0);
 
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const playTokenRef = useRef<number>(0);
-  const programmaticScrollRef = useRef<boolean>(false);
+  const speechTrackerTimerRef = useRef<number | null>(null);
+  const lastAudioMetricsRef = useRef<{ segmentText: string; token: number }>({
+    segmentText: '',
+    token: 0,
+  });
   const lastSpokenVoiceRef = useRef<string | null>(null);
   const isPlayingRef = useRef<boolean>(false);
   isPlayingRef.current = isPlaying;
@@ -133,15 +139,23 @@ export const KnowledgeArticlePage: React.FC = () => {
       if (scrollTop > 12) {
         documentaryAtmosphere.notifyScrollActivity(pct / 100);
       }
+    };
 
-      if (isPlayingRef.current && !programmaticScrollRef.current && autoFollowScroll) {
+    const onUserScrollIntent = () => {
+      if (mode !== 'cinematic' && isPlayingRef.current && autoFollowScroll) {
         setPausedByManualScroll(true);
       }
     };
 
     window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('wheel', onUserScrollIntent, { passive: true });
+    window.addEventListener('touchmove', onUserScrollIntent, { passive: true });
     onScroll();
-    return () => window.removeEventListener('scroll', onScroll);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('wheel', onUserScrollIntent);
+      window.removeEventListener('touchmove', onUserScrollIntent);
+    };
   }, [autoFollowScroll, mode]);
 
   // Passive reading position tracker when NOT actively narrating (maintains continuity across mode switches)
@@ -173,8 +187,36 @@ export const KnowledgeArticlePage: React.FC = () => {
     return () => observer.disconnect();
   }, [flatSegments, isPlaying, mode]);
 
+  const clearSpeechTracker = useCallback(() => {
+    if (speechTrackerTimerRef.current !== null) {
+      window.clearInterval(speechTrackerTimerRef.current);
+      speechTrackerTimerRef.current = null;
+    }
+  }, []);
+
+  const startHtmlAudioTracker = useCallback(
+    (el: HTMLAudioElement, segmentText: string, token: number) => {
+      clearSpeechTracker();
+      lastAudioMetricsRef.current = { segmentText, token };
+      speechTrackerTimerRef.current = window.setInterval(() => {
+        if (playTokenRef.current !== token) {
+          clearSpeechTracker();
+          return;
+        }
+        if (el.paused || el.ended) return;
+        const duration = el.duration;
+        if (Number.isFinite(duration) && duration > 0) {
+          const ratio = Math.max(0, Math.min(0.995, el.currentTime / duration));
+          setSpeechCharIndex(Math.floor(ratio * segmentText.length));
+        }
+      }, 55);
+    },
+    [clearSpeechTracker]
+  );
+
   const stopAllAudio = useCallback(() => {
     playTokenRef.current += 1;
+    clearSpeechTracker();
     if (audioElRef.current) {
       audioElRef.current.onended = null;
       audioElRef.current.onerror = null;
@@ -184,9 +226,10 @@ export const KnowledgeArticlePage: React.FC = () => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
+    setSpeechCharIndex(0);
     setIsPlaying(false);
     setIsLoadingAudio(false);
-  }, []);
+  }, [clearSpeechTracker]);
 
   useEffect(() => {
     return () => {
@@ -205,11 +248,7 @@ export const KnowledgeArticlePage: React.FC = () => {
   const scrollToSegmentElement = useCallback((segmentId: string) => {
     const el = document.querySelector<HTMLElement>(`[data-segment-id="${segmentId}"]`);
     if (!el) return;
-    programmaticScrollRef.current = true;
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    window.setTimeout(() => {
-      programmaticScrollRef.current = false;
-    }, 650);
   }, []);
 
   // Core playback runner from a specific segment index
@@ -225,6 +264,7 @@ export const KnowledgeArticlePage: React.FC = () => {
       }
 
       const token = ++playTokenRef.current;
+      clearSpeechTracker();
       const seg = flatSegments[idx];
       const activeVoiceId = voiceIdOverride || selectedVoiceId;
       const voiceSpec =
@@ -233,6 +273,7 @@ export const KnowledgeArticlePage: React.FC = () => {
 
       setActiveSegmentIdx(idx);
       setActiveSectionIndex(seg.sectionIndex);
+      setSpeechCharIndex(0);
       setAudioError(null);
       setIsPlaying(true);
 
@@ -250,6 +291,11 @@ export const KnowledgeArticlePage: React.FC = () => {
       }
 
       documentaryAtmosphere.unlock();
+      if (!audioElRef.current) {
+        audioElRef.current = new Audio();
+      }
+      audioElRef.current.muted = muted;
+      audioElRef.current.volume = muted ? 0 : volume;
 
       const playViaSpeechSynthesis = () => {
         if (!isSpeechSynthesisAvailable()) {
@@ -258,10 +304,19 @@ export const KnowledgeArticlePage: React.FC = () => {
           setIsLoadingAudio(false);
           return;
         }
+        const resolvedName = resolveEnsembleVoice(
+          seg.sectionIndex,
+          seg.segmentId === 's4-p24'
+        );
+        const chapterVoiceId: StudioVoiceId =
+          voiceSpec.engine === 'gemini' && voiceSpec.geminiVoice
+            ? voiceSpec.geminiVoice
+            : resolvedName;
+
         setActiveVoiceName(
           voiceSpec.engine === 'browser'
             ? voiceSpec.label.replace('Device Voice · ', '')
-            : resolveEnsembleVoice(seg.sectionIndex, seg.segmentId === 's4-p24')
+            : chapterVoiceId
         );
         const utter = new SpeechSynthesisUtterance(seg.text);
         utter.rate = activeSpeed;
@@ -271,9 +326,52 @@ export const KnowledgeArticlePage: React.FC = () => {
             .getVoices()
             .find((v) => v.voiceURI === voiceSpec.browserVoiceUri);
           if (match) utter.voice = match;
+        } else {
+          const matched = pickMatchingBrowserVoice(chapterVoiceId);
+          if (matched.voice) {
+            utter.voice = matched.voice;
+            utter.lang = matched.voice.lang;
+          }
+          utter.pitch = matched.pitch;
         }
+
+        // Hybrid real-time highlight cursor: prefers native SpeechSynthesis onboundary,
+        // seamlessly backed by calibrated speech-rate pacing where voices omit onboundary.
+        let boundaryDriven = false;
+        let startedAtMs = 0;
+        const estDurationMs = Math.max(
+          1100,
+          (seg.text.length / (14.4 * Math.max(0.6, activeSpeed))) * 1000
+        );
+
+        utter.onstart = () => {
+          if (playTokenRef.current !== token) return;
+          startedAtMs = performance.now();
+          clearSpeechTracker();
+          speechTrackerTimerRef.current = window.setInterval(() => {
+            if (playTokenRef.current !== token) {
+              clearSpeechTracker();
+              return;
+            }
+            if (boundaryDriven) return;
+            const elapsed = performance.now() - startedAtMs;
+            const ratio = Math.max(0, Math.min(0.98, elapsed / estDurationMs));
+            setSpeechCharIndex(Math.floor(ratio * seg.text.length));
+          }, 55);
+        };
+
+        utter.onboundary = (event) => {
+          if (playTokenRef.current !== token) return;
+          if (typeof event.charIndex === 'number') {
+            boundaryDriven = true;
+            setSpeechCharIndex(event.charIndex);
+          }
+        };
+
         utter.onend = () => {
           if (playTokenRef.current !== token) return;
+          clearSpeechTracker();
+          setSpeechCharIndex(seg.text.length);
           if (idx + 1 < flatSegments.length) {
             void playSegmentAt(idx + 1, activeVoiceId, activeSpeed);
           } else {
@@ -282,6 +380,7 @@ export const KnowledgeArticlePage: React.FC = () => {
         };
         utter.onerror = () => {
           if (playTokenRef.current !== token) return;
+          clearSpeechTracker();
           setIsPlaying(false);
           setIsLoadingAudio(false);
         };
@@ -354,10 +453,16 @@ export const KnowledgeArticlePage: React.FC = () => {
             return;
           }
           setIsLoadingAudio(false);
-        } catch {
-          setIsLoadingAudio(false);
-          setAudioError('Tap Play to start audio narration.');
-          setIsPlaying(false);
+          startHtmlAudioTracker(el, seg.text, token);
+        } catch (err) {
+          if (playTokenRef.current !== token) return;
+          if (err instanceof DOMException && err.name === 'NotAllowedError') {
+            setIsLoadingAudio(false);
+            setAudioError('Tap Play to start audio narration.');
+            setIsPlaying(false);
+          } else {
+            playViaSpeechSynthesis();
+          }
         }
       } else {
         playViaSpeechSynthesis();
@@ -366,6 +471,7 @@ export const KnowledgeArticlePage: React.FC = () => {
     [
       article.slug,
       autoFollowScroll,
+      clearSpeechTracker,
       flatSegments,
       mode,
       muted,
@@ -373,6 +479,7 @@ export const KnowledgeArticlePage: React.FC = () => {
       playbackSpeed,
       scrollToSegmentElement,
       selectedVoiceId,
+      startHtmlAudioTracker,
       stopAllAudio,
       voiceChoices,
       volume,
@@ -436,6 +543,7 @@ export const KnowledgeArticlePage: React.FC = () => {
   const handleTogglePlayPause = () => {
     if (isPlaying) {
       playTokenRef.current += 1;
+      clearSpeechTracker();
       if (audioElRef.current) audioElRef.current.pause();
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         window.speechSynthesis.cancel();
@@ -445,7 +553,9 @@ export const KnowledgeArticlePage: React.FC = () => {
     } else {
       const el = audioElRef.current;
       if (el && el.src && !el.ended && el.paused && el.currentTime > 0 && !selectedVoiceId.startsWith('browser:')) {
+        const resumeToken = ++playTokenRef.current;
         setIsPlaying(true);
+        startHtmlAudioTracker(el, activeSegment.text, resumeToken);
         void el.play().catch(() => {
           void playSegmentAt(activeSegmentIdx);
         });
@@ -557,21 +667,41 @@ export const KnowledgeArticlePage: React.FC = () => {
           article={article}
           initialSectionIndex={activeSectionIndex}
           isPlayingNarration={isPlaying}
+          activeSegmentId={activeSegment.segmentId}
+          activeSegmentText={activeSegment.text}
+          activeNarrationSectionIndex={activeSegment.sectionIndex}
+          speechCharIndex={speechCharIndex}
           ambientMuted={ambientMuted}
           onToggleAmbientMute={handleToggleAmbientMute}
           activeVoiceName={activeVoiceName}
-          onToggleNarrationForScene={(segId) => {
-            if (isPlaying) {
+          onToggleNarrationForScene={(segId, targetSectionIdx) => {
+            const isSameChapterPlaying =
+              isPlaying &&
+              (targetSectionIdx !== undefined
+                ? activeSegment.sectionIndex === targetSectionIdx
+                : activeSegment.segmentId === segId);
+            if (isSameChapterPlaying) {
               stopAllAudio();
             } else {
               const idx = flatSegments.findIndex((s) => s.segmentId === segId);
               void playSegmentAt(idx >= 0 ? idx : 0);
             }
           }}
+          onPlaySegmentById={(segId) => {
+            const idx = flatSegments.findIndex((s) => s.segmentId === segId);
+            if (idx >= 0) {
+              void playSegmentAt(idx);
+            }
+          }}
+          onTogglePlayPause={handleTogglePlayPause}
+          onPrevSection={handlePrevSection}
+          onNextSection={handleNextSection}
           onSceneFocusChange={(secIdx, segId) => {
             setActiveSectionIndex(secIdx);
-            const foundIdx = flatSegments.findIndex((s) => s.segmentId === segId);
-            if (foundIdx >= 0) setActiveSegmentIdx(foundIdx);
+            if (!isPlaying) {
+              const foundIdx = flatSegments.findIndex((s) => s.segmentId === segId);
+              if (foundIdx >= 0) setActiveSegmentIdx(foundIdx);
+            }
           }}
           onExitToRead={handleExitCinematicToRead}
           onSwitchToListen={handleSwitchCinematicToListen}
@@ -584,7 +714,11 @@ export const KnowledgeArticlePage: React.FC = () => {
             onSelectMode={handleSelectMode}
             activeSectionIndex={activeSectionIndex}
             activeSegmentId={activeSegment.segmentId}
+            speechCharIndex={speechCharIndex}
+            activeVoiceName={activeVoiceName}
+            autoFollowScroll={autoFollowScroll && !pausedByManualScroll}
             isPlayingAudio={isPlaying}
+            onTogglePlayPause={handleTogglePlayPause}
             readProgressPct={readProgressPct}
             ambientMuted={ambientMuted}
             onToggleAmbientMute={handleToggleAmbientMute}
@@ -604,6 +738,8 @@ export const KnowledgeArticlePage: React.FC = () => {
               totalSections={article.sections.length}
               currentSegmentIndex={activeSegmentIdx}
               totalSegments={flatSegments.length}
+              activeSegmentText={activeSegment.text}
+              speechCharIndex={speechCharIndex}
               activeVoiceName={activeVoiceName}
               playbackSpeed={playbackSpeed}
               onChangeSpeed={handleChangeSpeed}
@@ -614,6 +750,8 @@ export const KnowledgeArticlePage: React.FC = () => {
                 if (v > 0 && muted) setMuted(false);
               }}
               onToggleMute={() => setMuted((prev) => !prev)}
+              ambientMuted={ambientMuted}
+              onToggleAmbientMute={handleToggleAmbientMute}
               selectedVoiceId={selectedVoiceId}
               voiceChoices={voiceChoices}
               onSelectVoice={handleChangeVoice}

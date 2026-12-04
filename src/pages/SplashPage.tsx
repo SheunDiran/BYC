@@ -387,8 +387,23 @@ export const SplashPage: React.FC = () => {
         pauseVoiceNarration();
         setIsSpeaking(false);
       } else {
-        resumeIntroAudio();
-        resumeVoiceNarration();
+        void unlockIntroAudio().then((ok) => {
+          if (ok) {
+            setNeedsGestureUnlock(false);
+            if (lastStageSpokenRef.current !== currentStage) {
+              lastStageSpokenRef.current = currentStage;
+              triggerStageAudioAndVoice(
+                currentStage,
+                voiceEnabled,
+                soundEnabled,
+                Math.max(2.4, PROLOGUE_DURATION_SEC - elapsedSec)
+              );
+            } else {
+              resumeIntroAudio();
+              resumeVoiceNarration();
+            }
+          }
+        });
       }
       return nextPaused;
     });

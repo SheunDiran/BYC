@@ -84,7 +84,7 @@ const RAW_SECTIONS: ArticleSection[] = [
       },
       {
         id: 's1-p4',
-        text: 'This is one of the ideas at the heart of Young Leaders Drive and the wider Take The Lead 3.0 experience: young people do not have to wait until they occupy important positions before they can make a difference. Leadership can begin with noticing what needs to change, taking initiative and being willing to contribute.',
+        text: 'This is one of the ideas at the heart of Young Leaders Tribe and the wider Take The Lead 3.0 experience: young people do not have to wait until they occupy important positions before they can make a difference. Leadership can begin with noticing what needs to change, taking initiative and being willing to contribute.',
       },
       {
         id: 's1-p5',

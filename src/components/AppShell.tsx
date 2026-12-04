@@ -176,6 +176,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           </Link>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            <ThemeToggle className="!min-h-[38px] !min-w-[38px]" />
             <Link
               to="/contribute"
               className="min-h-[36px] px-3 rounded-lg text-xs font-semibold inline-flex items-center whitespace-nowrap bg-[#18181B] text-[#FFFFFF] dark:bg-[#0F766E]"
