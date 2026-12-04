@@ -10,6 +10,9 @@ const BASE_MUSIC_GAIN = 0.62;
 const DUCKED_MUSIC_GAIN = 0.22;
 
 const activeMusicNodes = new Set<AudioScheduledSourceNode>();
+let ambientLoopTimer: number | null = null;
+let ambientBusGain: GainNode | null = null;
+let ambientPlaying = false;
 
 export function ensureIntroAudioGraph(): {
   ctx: AudioContext;
@@ -37,10 +40,14 @@ export function ensureIntroAudioGraph(): {
     musicBusGain = sharedCtx.createGain();
     musicBusGain.gain.setValueAtTime(BASE_MUSIC_GAIN, sharedCtx.currentTime);
 
+    ambientBusGain = sharedCtx.createGain();
+    ambientBusGain.gain.setValueAtTime(0.14, sharedCtx.currentTime);
+
     voiceBusGain = sharedCtx.createGain();
     voiceBusGain.gain.setValueAtTime(1.0, sharedCtx.currentTime);
 
     musicBusGain.connect(compressor);
+    ambientBusGain.connect(musicBusGain);
     voiceBusGain.connect(compressor);
     compressor.connect(masterGain);
     masterGain.connect(sharedCtx.destination);
@@ -76,7 +83,16 @@ export function duckIntroAudio(ducked: boolean): void {
   musicBusGain.gain.linearRampToValueAtTime(target, now + 0.16);
 }
 
+export function stopIntroAmbientBed(): void {
+  ambientPlaying = false;
+  if (ambientLoopTimer !== null) {
+    window.clearInterval(ambientLoopTimer);
+    ambientLoopTimer = null;
+  }
+}
+
 export function stopAllMusicNodes(): void {
+  stopIntroAmbientBed();
   for (const node of activeMusicNodes) {
     try {
       node.stop();
@@ -89,6 +105,7 @@ export function stopAllMusicNodes(): void {
 }
 
 export function pauseIntroAudio(): void {
+  stopIntroAmbientBed();
   if (sharedCtx && sharedCtx.state === 'running') {
     void sharedCtx.suspend().catch(() => {});
   }
@@ -218,147 +235,229 @@ function playSoftAirWhoosh(
 }
 
 /**
- * Unique BTC Sonic Logo ("Ta-dum" inspired original double-pulse + lush Dmaj9 horizon bloom
- * + subtle living 30-second emerald ambient resonance that swells into the curtain reveal).
+ * Unique BTC Sonic Logo synced to the 5-second prologue:
+ * - 0.05s–1.25s: Rising kinetic air shimmer as scattered logo pieces converge
+ * - 1.32s: Signature BTC Double-Pulse ("Buh-BUM") as logo locks in the center
+ * - 1.65s–4.85s: Lush Dmaj9 horizon bloom + subtle signature studio beat pulse into the 5s reveal
  */
-export function playSignatureIntro(remainingPrologueSec = 30): void {
+export function playSignatureIntro(remainingPrologueSec = 5): void {
   const graph = ensureIntroAudioGraph();
   if (!graph || graph.ctx.state !== 'running') return;
   const { ctx, musicBus } = graph;
 
   stopAllMusicNodes();
 
-  // Beat 1 (0.08s): Deep resonant sub pulse + warm marimba pluck ("Be-")
+  const totalWindow = Math.max(2.2, Math.min(8, remainingPrologueSec));
+  const compact = totalWindow < 3.4;
+
+  // Phase 1: Kinetic convergence shimmer + subtle magnetic lock ticks as scattered pieces appear & converge
+  if (!compact) {
+    playSoftAirWhoosh(ctx, musicBus, 0.25, 1.8, 0.14);
+    playTone(ctx, musicBus, {
+      freqStart: 220,
+      freqEnd: 440,
+      delaySec: 0.35,
+      attackSec: 0.45,
+      durationSec: 1.72,
+      peakGain: 0.1,
+      type: 'sine',
+      filterStartHz: 900,
+      filterEndHz: 2200,
+    });
+    // Delicate ascending magnetic chimes as the 7 scattered pieces converge toward center
+    [
+      { delay: 0.85, freq: 587.33 },
+      { delay: 1.15, freq: 739.99 },
+      { delay: 1.45, freq: 880.0 },
+      { delay: 1.78, freq: 1046.5 },
+    ].forEach((tick) => {
+      playTone(ctx, musicBus, {
+        freqStart: tick.freq,
+        delaySec: tick.delay,
+        attackSec: 0.008,
+        durationSec: 0.16,
+        peakGain: 0.075,
+        type: 'triangle',
+        filterStartHz: 2200,
+      });
+    });
+  }
+
+  // Phase 2: Signature BTC Double-Pulse ("Be-YOND") right at 2.12s crest lock
+  const lockOffset = compact ? 0.08 : Math.min(2.12, totalWindow * 0.43);
+
+  // Pulse 1: Deep resonant sub + warm marimba D4
   playTone(ctx, musicBus, {
-    freqStart: 112,
+    freqStart: 118,
     freqEnd: 48,
-    delaySec: 0.08,
-    attackSec: 0.012,
-    durationSec: 0.45,
-    peakGain: 0.54,
+    delaySec: lockOffset,
+    attackSec: 0.01,
+    durationSec: 0.36,
+    peakGain: 0.56,
     type: 'sine',
-    filterStartHz: 320,
+    filterStartHz: 340,
   });
   playTone(ctx, musicBus, {
     freqStart: 293.66, // D4
-    delaySec: 0.08,
+    delaySec: lockOffset,
     attackSec: 0.01,
-    durationSec: 0.38,
-    peakGain: 0.18,
+    durationSec: 0.32,
+    peakGain: 0.2,
     type: 'triangle',
-    filterStartHz: 1150,
+    filterStartHz: 1400,
   });
 
-  // Beat 2 (0.36s): Punchy deeper studio anchor ("-yond")
+  // Pulse 2: Deeper punchier studio anchor + A4 fifth chime
   playTone(ctx, musicBus, {
     freqStart: 146.83, // D3
-    freqEnd: 58,
-    delaySec: 0.36,
-    attackSec: 0.012,
-    durationSec: 1.05,
-    peakGain: 0.62,
+    freqEnd: 54,
+    delaySec: lockOffset + 0.26,
+    attackSec: 0.01,
+    durationSec: 0.9,
+    peakGain: 0.65,
     type: 'sine',
-    filterStartHz: 380,
+    filterStartHz: 420,
   });
   playTone(ctx, musicBus, {
-    freqStart: 440.0, // A4 warm fifth chime
-    delaySec: 0.36,
-    attackSec: 0.014,
-    durationSec: 0.72,
-    peakGain: 0.24,
+    freqStart: 440.0, // A4
+    delaySec: lockOffset + 0.26,
+    attackSec: 0.012,
+    durationSec: 0.68,
+    peakGain: 0.25,
     type: 'triangle',
-    filterStartHz: 1900,
+    filterStartHz: 2100,
   });
 
-  // Beat 3 (0.60s -> 3.6s): Signature BTC Dmaj9 Horizon Chord Bloom
+  // Phase 3: Signature BTC Dmaj9 Horizon Chord + Rhythmic Background Beat as "Beyond the Classroom" appears
+  const chordStart = lockOffset + 0.44;
+  const chordDuration = Math.max(1.5, totalWindow - chordStart - 0.1);
   const chordNotes = [
-    { f: 146.83, gain: 0.24, type: 'sine' as OscillatorType, detune: -4 }, // D3
-    { f: 220.0, gain: 0.18, type: 'sine' as OscillatorType, detune: 3 }, // A3
-    { f: 293.66, gain: 0.19, type: 'triangle' as OscillatorType, detune: -3 }, // D4
-    { f: 369.99, gain: 0.17, type: 'sine' as OscillatorType, detune: 5 }, // F#4
-    { f: 440.0, gain: 0.16, type: 'triangle' as OscillatorType, detune: -5 }, // A4
-    { f: 554.37, gain: 0.14, type: 'sine' as OscillatorType, detune: 0 }, // C#5
-    { f: 659.25, gain: 0.11, type: 'sine' as OscillatorType, detune: 6 }, // E5 shimmer
+    { f: 146.83, gain: 0.22, type: 'sine' as OscillatorType, detune: -4 }, // D3
+    { f: 220.0, gain: 0.16, type: 'sine' as OscillatorType, detune: 3 }, // A3
+    { f: 293.66, gain: 0.18, type: 'triangle' as OscillatorType, detune: -3 }, // D4
+    { f: 369.99, gain: 0.16, type: 'sine' as OscillatorType, detune: 5 }, // F#4
+    { f: 440.0, gain: 0.15, type: 'triangle' as OscillatorType, detune: -5 }, // A4
+    { f: 554.37, gain: 0.13, type: 'sine' as OscillatorType, detune: 0 }, // C#5
+    { f: 659.25, gain: 0.1, type: 'sine' as OscillatorType, detune: 6 }, // E5 shimmer
   ];
 
   chordNotes.forEach((n, idx) => {
     playTone(ctx, musicBus, {
       freqStart: n.f,
-      delaySec: 0.56 + idx * 0.03,
-      attackSec: 0.14,
-      durationSec: 2.8,
+      delaySec: chordStart + idx * 0.025,
+      attackSec: 0.1,
+      durationSec: chordDuration,
       peakGain: n.gain,
       type: n.type,
-      filterStartHz: 480,
+      filterStartHz: 520,
       filterEndHz: 3600,
       detuneCents: n.detune,
     });
   });
 
-  // Delicate upper crystal bell glint as the BTC logo gleams
+  // Crystal glint chime on name lock
   playTone(ctx, musicBus, {
     freqStart: 1174.66, // D6
-    delaySec: 0.85,
-    attackSec: 0.02,
-    durationSec: 1.4,
-    peakGain: 0.09,
+    delaySec: chordStart + 0.18,
+    attackSec: 0.015,
+    durationSec: 1.15,
+    peakGain: 0.095,
     type: 'sine',
   });
 
-  // Warm ambient studio pad sustained cleanly across the remaining prologue
-  const padDuration = Math.max(4, Math.min(28, remainingPrologueSec - 1.5));
-  if (padDuration > 4) {
-    [73.42, 146.83, 220.0].forEach((freq, i) => {
-      playTone(ctx, musicBus, {
-        freqStart: freq,
-        delaySec: 1.8,
-        attackSec: 2.2,
-        durationSec: padDuration,
-        peakGain: i === 0 ? 0.12 : 0.075,
-        type: 'sine',
-        filterStartHz: 420,
-      });
+  // Distinctive BTC background groove beat (warm kick + crisp rim pulse) carrying into Act I
+  const beatStepSec = 0.56; // ~107 BPM confident pulse
+  const beatCount = Math.max(2, Math.floor((totalWindow - chordStart - 0.25) / beatStepSec));
+  for (let b = 0; b < beatCount; b += 1) {
+    const t = chordStart + 0.12 + b * beatStepSec;
+    // Warm heartbeat kick
+    playTone(ctx, musicBus, {
+      freqStart: 108,
+      freqEnd: 46,
+      delaySec: t,
+      attackSec: 0.008,
+      durationSec: 0.24,
+      peakGain: 0.42,
+      type: 'sine',
+      filterStartHz: 260,
     });
-
-    // Subtle harmonic shimmer pulses during long hold (at ~9s and ~18s if remaining time allows)
-    if (remainingPrologueSec > 16) {
+    // Crisp woody marimba off-beat accent
+    if (t + beatStepSec * 0.5 < totalWindow - 0.15) {
       playTone(ctx, musicBus, {
-        freqStart: 587.33,
-        delaySec: Math.min(9.5, remainingPrologueSec * 0.35),
-        attackSec: 0.6,
-        durationSec: 3.4,
-        peakGain: 0.06,
-        type: 'sine',
-      });
-    }
-    if (remainingPrologueSec > 23) {
-      playTone(ctx, musicBus, {
-        freqStart: 739.99,
-        delaySec: Math.min(18.5, remainingPrologueSec * 0.65),
-        attackSec: 0.7,
-        durationSec: 3.6,
-        peakGain: 0.055,
-        type: 'sine',
-      });
-    }
-    // Anticipation swell right before the 30s curtain parts
-    if (remainingPrologueSec > 6) {
-      playTone(ctx, musicBus, {
-        freqStart: 293.66,
-        freqEnd: 440.0,
-        delaySec: Math.max(2.5, remainingPrologueSec - 2.4),
-        attackSec: 1.6,
-        durationSec: 2.4,
+        freqStart: b % 2 === 0 ? 587.33 : 659.25,
+        delaySec: t + beatStepSec * 0.5,
+        attackSec: 0.006,
+        durationSec: 0.16,
         peakGain: 0.11,
         type: 'triangle',
-        filterStartHz: 500,
-        filterEndHz: 2400,
+        filterStartHz: 1800,
       });
     }
   }
 }
 
-export function playIntroCue(act: 0 | 1 | 2 | 3 | 4 | 5, remainingPrologueSec = 30): void {
+export function startIntroAmbientBed(): void {
+  if (ambientPlaying) return;
+  const graph = ensureIntroAudioGraph();
+  if (!graph || !ambientBusGain || graph.ctx.state !== 'running') return;
+
+  ambientPlaying = true;
+  const schedulePhrase = () => {
+    if (!ambientPlaying || !sharedCtx || !ambientBusGain || sharedCtx.state !== 'running') {
+      return;
+    }
+    const ctx = sharedCtx;
+    const bus = ambientBusGain;
+
+    // Minimal, warm, energizing Dmaj9 pad + soft organic kalimba pulse (2.4s cycle)
+    playTone(ctx, bus, {
+      freqStart: 146.83, // D3
+      delaySec: 0,
+      attackSec: 0.45,
+      durationSec: 2.35,
+      peakGain: 0.34,
+      type: 'sine',
+      filterStartHz: 360,
+    });
+    playTone(ctx, bus, {
+      freqStart: 220.0, // A3
+      delaySec: 0.05,
+      attackSec: 0.5,
+      durationSec: 2.3,
+      peakGain: 0.22,
+      type: 'sine',
+      filterStartHz: 480,
+    });
+    playTone(ctx, bus, {
+      freqStart: 369.99, // F#4
+      delaySec: 0.15,
+      attackSec: 0.35,
+      durationSec: 2.1,
+      peakGain: 0.14,
+      type: 'triangle',
+      filterStartHz: 780,
+    });
+
+    // Subtle 4-beat organic pulse
+    const plucks = [293.66, 440.0, 554.37, 440.0];
+    plucks.forEach((f, idx) => {
+      playTone(ctx, bus, {
+        freqStart: f,
+        delaySec: idx * 0.6,
+        attackSec: 0.015,
+        durationSec: 0.48,
+        peakGain: idx === 0 ? 0.18 : 0.11,
+        type: 'triangle',
+        filterStartHz: 1100,
+      });
+    });
+  };
+
+  schedulePhrase();
+  ambientLoopTimer = window.setInterval(schedulePhrase, 2400);
+}
+
+export function playIntroCue(act: 0 | 1 | 2 | 3 | 4 | 5, remainingPrologueSec = 5): void {
   if (act === 0) {
     playSignatureIntro(remainingPrologueSec);
     return;
@@ -369,78 +468,79 @@ export function playIntroCue(act: 0 | 1 | 2 | 3 | 4 | 5, remainingPrologueSec = 
   const { ctx, musicBus } = graph;
 
   stopAllMusicNodes();
+  startIntroAmbientBed();
 
   if (act === 1) {
     // Curtain open silk whoosh + Signal crystalline arpeggio
-    playSoftAirWhoosh(ctx, musicBus, 0, 0.95, 0.18);
+    playSoftAirWhoosh(ctx, musicBus, 0, 0.85, 0.16);
     playTone(ctx, musicBus, {
       freqStart: 146.83,
-      delaySec: 0.05,
-      attackSec: 0.25,
-      durationSec: 3.2,
-      peakGain: 0.18,
+      delaySec: 0.04,
+      attackSec: 0.2,
+      durationSec: 2.6,
+      peakGain: 0.15,
       type: 'sine',
-      filterStartHz: 480,
+      filterStartHz: 460,
     });
     playTone(ctx, musicBus, {
       freqStart: 587.33, // D5
-      delaySec: 0.2,
+      delaySec: 0.12,
       attackSec: 0.02,
-      durationSec: 1.4,
-      peakGain: 0.15,
+      durationSec: 1.15,
+      peakGain: 0.12,
       type: 'sine',
     });
     playTone(ctx, musicBus, {
       freqStart: 880.0, // A5
-      delaySec: 0.42,
+      delaySec: 0.28,
       attackSec: 0.02,
-      durationSec: 1.5,
-      peakGain: 0.11,
+      durationSec: 1.25,
+      peakGain: 0.09,
       type: 'triangle',
-      filterStartHz: 2400,
+      filterStartHz: 2200,
     });
   } else if (act === 2) {
     // Convergence — warm harmonic lock
     playTone(ctx, musicBus, {
       freqStart: 110,
       freqEnd: 62,
-      delaySec: 0.06,
+      delaySec: 0.04,
       attackSec: 0.02,
-      durationSec: 0.75,
-      peakGain: 0.3,
+      durationSec: 0.7,
+      peakGain: 0.26,
       type: 'sine',
     });
     [293.66, 369.99, 554.37].forEach((freq, i) => {
       playTone(ctx, musicBus, {
         freqStart: freq,
-        delaySec: 0.14 + i * 0.09,
+        delaySec: 0.1 + i * 0.08,
         attackSec: 0.04,
-        durationSec: 2.0,
-        peakGain: 0.14,
+        durationSec: 1.8,
+        peakGain: 0.12,
         type: 'triangle',
-        filterStartHz: 1900,
+        filterStartHz: 1800,
       });
     });
   } else if (act === 3) {
     // Campus World opens — airy sweep + open fifth uplift
-    playSoftAirWhoosh(ctx, musicBus, 0, 0.85, 0.15);
+    playSoftAirWhoosh(ctx, musicBus, 0, 0.75, 0.13);
     playTone(ctx, musicBus, {
       freqStart: 196.0, // G3
-      delaySec: 0.08,
-      attackSec: 0.3,
-      durationSec: 2.4,
-      peakGain: 0.2,
+      delaySec: 0.06,
+      attackSec: 0.25,
+      durationSec: 2.2,
+      peakGain: 0.16,
       type: 'sine',
     });
     playTone(ctx, musicBus, {
       freqStart: 440.0,
       freqEnd: 587.33,
-      delaySec: 0.18,
-      attackSec: 0.22,
-      durationSec: 1.8,
-      peakGain: 0.13,
+      delaySec: 0.14,
+      attackSec: 0.2,
+      durationSec: 1.6,
+      peakGain: 0.11,
       type: 'triangle',
-      filterStartHz: 1800,
+      filterStartHz: 1700,
     });
   } else if (act === 4) {
     // Method — subtle rhythmic 5-pulse cadence
@@ -448,12 +548,12 @@ export function playIntroCue(act: 0 | 1 | 2 | 3 | 4 | 5, remainingPrologueSec = 
     steps.forEach((freq, idx) => {
       playTone(ctx, musicBus, {
         freqStart: freq,
-        delaySec: 0.1 + idx * 0.32,
+        delaySec: 0.08 + idx * 0.3,
         attackSec: 0.02,
-        durationSec: 0.7,
-        peakGain: 0.12,
+        durationSec: 0.65,
+        peakGain: 0.1,
         type: 'triangle',
-        filterStartHz: 2100,
+        filterStartHz: 1900,
       });
     });
   } else if (act === 5) {
@@ -461,12 +561,12 @@ export function playIntroCue(act: 0 | 1 | 2 | 3 | 4 | 5, remainingPrologueSec = 
     [293.66, 440.0, 554.37, 739.99].forEach((freq, idx) => {
       playTone(ctx, musicBus, {
         freqStart: freq,
-        delaySec: 0.06 + idx * 0.05,
+        delaySec: 0.05 + idx * 0.05,
         attackSec: 0.06,
-        durationSec: 2.6,
-        peakGain: 0.16,
+        durationSec: 2.4,
+        peakGain: 0.14,
         type: idx % 2 === 0 ? 'sine' : 'triangle',
-        filterStartHz: 2500,
+        filterStartHz: 2400,
       });
     });
   }

@@ -139,10 +139,10 @@ export const KnowledgeHubPage: React.FC = () => {
               <span>Application Preparation Guides</span>
             </div>
             <h2 className="font-display text-xl sm:text-2xl font-bold text-[#18181B] dark:text-[#FFFFFF]">
-              Looking for checklists for CVs, scholarships, or SIWES applications?
+              Ready to step into real scholarships, internships, events, or volunteering?
             </h2>
             <p className="text-sm text-[#52525B] dark:text-[#B9BFE3] leading-relaxed">
-              Pair long-form leadership thinking with step-by-step preparation playbooks in the BTC Preparation Guides and Career Hub.
+              Pair long-form leadership ideas with live opportunities and practical preparation checklists across Beyond the Classroom.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3 shrink-0">
@@ -154,10 +154,10 @@ export const KnowledgeHubPage: React.FC = () => {
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </Link>
             <Link
-              to="/career"
+              to="/opportunities"
               className="min-h-[44px] px-5 rounded-xl bg-[#18181B] dark:bg-[#0F766E] text-[#FFFFFF] hover:bg-[#0F766E] text-sm font-semibold inline-flex items-center gap-2 transition-colors"
             >
-              <span>Career Hub</span>
+              <span>Explore Opportunities</span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </Link>
           </div>

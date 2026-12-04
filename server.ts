@@ -300,7 +300,7 @@ const INTRO_VOICE_SCRIPTS: Record<string, string> = {
   '1': 'Every breakthrough starts as a single signal, waiting just beyond your lecture hall.',
   '2': 'Beyond the Classroom gathers scattered campus notices into one clear, verified space.',
   '3': 'Explore real internships, scholarships, and fellowships across universities and global communities.',
-  '4': 'Understand eligibility early, check your CV readiness, and apply with genuine confidence.',
+  '4': 'Understand eligibility early, prepare thoughtfully, and apply with genuine confidence.',
   '5': 'Beyond the Classroom. Discover opportunities, and go further.',
 };
 

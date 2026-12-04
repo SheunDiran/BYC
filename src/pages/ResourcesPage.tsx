@@ -180,10 +180,10 @@ export const ResourcesPage: React.FC = () => {
             </p>
           </div>
           <Link
-            to="/career"
-            className="min-h-[44px] px-4 rounded-xl bg-[#F0FDFA] dark:bg-[#132625] text-[#0F766E] dark:text-[#5EEAD4] border border-[#99F6E4] dark:border-[#1E3A38] text-xs font-semibold inline-flex items-center gap-2 hover:bg-[#0F766E] hover:text-[#FFFFFF] transition-colors self-start md:self-auto whitespace-nowrap"
+            to="/knowledge/leadership-in-motion-sdgs?mode=cinematic"
+            className="min-h-[44px] px-4 rounded-xl bg-[#06231B] text-[#FFFFFF] border border-[#0D3B2E] text-xs font-semibold inline-flex items-center gap-2 hover:bg-[#0F766E] transition-colors self-start md:self-auto whitespace-nowrap"
           >
-            <span>Open Career Hub &amp; CV Checklist</span>
+            <span>Open Knowledge Hub Experience</span>
             <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
           </Link>
         </div>

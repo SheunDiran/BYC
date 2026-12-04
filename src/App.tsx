@@ -5,7 +5,6 @@ import { AboutPage } from './pages/AboutPage.tsx';
 import { AdminPage } from './pages/AdminPage.tsx';
 import { AssistantPage } from './pages/AssistantPage.tsx';
 import { CalendarPage } from './pages/CalendarPage.tsx';
-import { CareerPage } from './pages/CareerPage.tsx';
 import { ContributePage } from './pages/ContributePage.tsx';
 import { DetailPage } from './pages/DetailPage.tsx';
 import { ExplorerPage } from './pages/ExplorerPage.tsx';
@@ -37,9 +36,9 @@ export default function App() {
           <Route path="/tracker" element={<SavedPage />} />
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/calendar" element={<CalendarPage />} />
-          <Route path="/career" element={<CareerPage />} />
-          <Route path="/career-experience" element={<Navigate to="/career" replace />} />
-          <Route path="/cv-readiness" element={<Navigate to="/career" replace />} />
+          <Route path="/career" element={<Navigate to="/opportunities" replace />} />
+          <Route path="/career-experience" element={<Navigate to="/opportunities" replace />} />
+          <Route path="/cv-readiness" element={<Navigate to="/opportunities" replace />} />
           <Route path="/knowledge" element={<KnowledgeHubPage />} />
           <Route path="/knowledge/:slug" element={<KnowledgeArticlePage />} />
           <Route path="/resources" element={<ResourcesPage />} />

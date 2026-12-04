@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { KnowledgeArticle } from '../../data/knowledgeArticles.ts';
-import { documentaryAtmosphere } from '../../lib/knowledgeAudio.ts';
+import { documentaryAtmosphere, resolveEnsembleVoice } from '../../lib/knowledgeAudio.ts';
 import { FivePsDiagram } from './FivePsDiagram.tsx';
 import { GemstoneTeamsShowcase } from './GemstoneTeamsShowcase.tsx';
 import { KNOWLEDGE_MEDIA_MAP } from './knowledgeMedia.ts';
@@ -30,6 +30,9 @@ interface CinematicExperienceModeProps {
   article: KnowledgeArticle;
   initialSectionIndex: number;
   isPlayingNarration: boolean;
+  ambientMuted?: boolean;
+  onToggleAmbientMute?: () => void;
+  activeVoiceName?: string;
   onToggleNarrationForScene: (segmentId: string) => void;
   onSceneFocusChange: (sectionIndex: number, segmentId: string) => void;
   onExitToRead: (sectionIndex: number, segmentId: string) => void;
@@ -40,6 +43,9 @@ export const CinematicExperienceMode: React.FC<CinematicExperienceModeProps> = (
   article,
   initialSectionIndex,
   isPlayingNarration,
+  ambientMuted: externalMuted,
+  onToggleAmbientMute,
+  activeVoiceName,
   onToggleNarrationForScene,
   onSceneFocusChange,
   onExitToRead,
@@ -50,28 +56,30 @@ export const CinematicExperienceMode: React.FC<CinematicExperienceModeProps> = (
   const [activeScene, setActiveScene] = useState<number>(() =>
     Math.min(4, Math.max(0, initialSectionIndex > 0 ? initialSectionIndex + 1 : 0))
   );
-  const [ambientMuted, setAmbientMuted] = useState(false);
+  const [internalMuted, setInternalMuted] = useState(false);
+  const ambientMuted = externalMuted ?? internalMuted;
+  const toggleMuted = onToggleAmbientMute ?? (() => setInternalMuted((prev) => !prev));
   const [expandedChapterTextIdx, setExpandedChapterTextIdx] = useState<number | null>(null);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sceneRefs = useRef<Array<HTMLElement | null>>([]);
   const totalScenes = article.sections.length + 2; // Opening + 4 chapters + Finale
 
-  // Start optional Web Audio documentary atmosphere gently once user interacts
+  // Keep documentary atmosphere active & sync scroll shimmer inside cinematic container
   useEffect(() => {
     documentaryAtmosphere.setMuted(ambientMuted);
     documentaryAtmosphere.startAmbient();
-
-    const handleFirstGesture = () => {
-      documentaryAtmosphere.unlock();
+    const container = containerRef.current;
+    const onContainerScroll = () => {
+      if (!container) return;
+      const maxScroll = container.scrollHeight - container.clientHeight;
+      const ratio = maxScroll > 0 ? Math.min(1, Math.max(0, container.scrollTop / maxScroll)) : 0;
+      documentaryAtmosphere.notifyScrollActivity(ratio);
     };
-    window.addEventListener('pointerdown', handleFirstGesture, { once: true, passive: true });
-    window.addEventListener('keydown', handleFirstGesture, { once: true, passive: true });
+    container?.addEventListener('scroll', onContainerScroll, { passive: true });
 
     return () => {
-      window.removeEventListener('pointerdown', handleFirstGesture);
-      window.removeEventListener('keydown', handleFirstGesture);
-      documentaryAtmosphere.stopAmbient();
+      container?.removeEventListener('scroll', onContainerScroll);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -195,7 +203,7 @@ export const CinematicExperienceMode: React.FC<CinematicExperienceModeProps> = (
               type="button"
               onClick={() => {
                 documentaryAtmosphere.unlock();
-                setAmbientMuted((prev) => !prev);
+                toggleMuted();
               }}
               aria-label={ambientMuted ? 'Unmute documentary ambience' : 'Mute documentary ambience'}
               className="min-h-[38px] px-3 rounded-xl border border-[#FFFFFF]/18 bg-[#0A2D23] hover:border-[#5EEAD4] text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
@@ -220,6 +228,13 @@ export const CinematicExperienceMode: React.FC<CinematicExperienceModeProps> = (
               <span className="hidden sm:inline">Listen mode</span>
             </button>
 
+            <Link
+              to="/knowledge"
+              className="hidden md:inline-flex min-h-[38px] px-3 rounded-xl border border-[#FFFFFF]/18 bg-[#0A2D23] hover:border-[#5EEAD4] text-xs font-medium items-center gap-1.5 transition-colors whitespace-nowrap"
+            >
+              <span>Knowledge Hub</span>
+            </Link>
+
             <button
               type="button"
               onClick={() => {
@@ -229,7 +244,7 @@ export const CinematicExperienceMode: React.FC<CinematicExperienceModeProps> = (
               className="min-h-[38px] px-3.5 rounded-xl bg-[#FFFFFF] text-[#051B15] hover:bg-[#ECFDF5] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
             >
               <X className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Exit to article</span>
+              <span>Read article</span>
             </button>
           </div>
         </div>
@@ -391,7 +406,11 @@ export const CinematicExperienceMode: React.FC<CinematicExperienceModeProps> = (
                       ) : (
                         <Play className="w-3.5 h-3.5" aria-hidden="true" />
                       )}
-                      <span>{isPlayingNarration ? 'Pause Voice' : 'Listen Chapter'}</span>
+                      <span>
+                        {isPlayingNarration
+                          ? `Pause · ${activeVoiceName || resolveEnsembleVoice(secIdx)}`
+                          : `Listen · ${resolveEnsembleVoice(secIdx)}`}
+                      </span>
                     </button>
 
                     <button
@@ -500,8 +519,15 @@ export const CinematicExperienceMode: React.FC<CinematicExperienceModeProps> = (
                 className="min-h-[46px] px-5 rounded-xl bg-[#FFFFFF] text-[#051B15] hover:bg-[#ECFDF5] text-sm font-semibold inline-flex items-center gap-2 transition-colors"
               >
                 <BookOpen className="w-4 h-4" aria-hidden="true" />
-                <span>Return to Article</span>
+                <span>Read Full Article</span>
               </button>
+              <Link
+                to="/knowledge"
+                className="min-h-[46px] px-5 rounded-xl border border-[#34D399]/40 bg-[#0D3D30] hover:border-[#5EEAD4] text-[#FFFFFF] text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+              >
+                <span>Knowledge Hub</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </Link>
               <Link
                 to="/opportunities"
                 className="min-h-[46px] px-5 rounded-xl bg-[#FF6B4A] hover:bg-[#E85738] text-[#FFFFFF] text-sm font-semibold inline-flex items-center gap-2 transition-colors"

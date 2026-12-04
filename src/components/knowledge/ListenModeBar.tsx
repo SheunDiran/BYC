@@ -23,6 +23,7 @@ interface ListenModeBarProps {
   totalSections: number;
   currentSegmentIndex: number;
   totalSegments: number;
+  activeVoiceName?: string;
   playbackSpeed: number;
   onChangeSpeed: (speed: number) => void;
   volume: number;
@@ -54,6 +55,7 @@ export const ListenModeBar: React.FC<ListenModeBarProps> = ({
   totalSections,
   currentSegmentIndex,
   totalSegments,
+  activeVoiceName,
   playbackSpeed,
   onChangeSpeed,
   volume,
@@ -214,6 +216,12 @@ export const ListenModeBar: React.FC<ListenModeBarProps> = ({
               <span>
                 {currentSegmentIndex + 1}/{totalSegments}
               </span>
+              {activeVoiceName && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="text-[#5EEAD4] font-semibold">{activeVoiceName}</span>
+                </>
+              )}
             </div>
             <p className="text-xs sm:text-sm font-semibold truncate text-[#FFFFFF]">
               {audioError || currentSectionTitle}

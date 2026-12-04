@@ -6,10 +6,12 @@
 import {
   duckIntroAudio,
   ensureIntroAudioGraph,
+  isIntroAudioRunning,
   unlockIntroAudio,
 } from './introSound.ts';
 
 const rawAudioCache = new Map<number, ArrayBuffer>();
+const decodedAudioCache = new Map<number, AudioBuffer>();
 const inflightPreloads = new Map<number, Promise<ArrayBuffer | null>>();
 
 let activeVoiceSource: AudioBufferSourceNode | null = null;
@@ -106,6 +108,15 @@ async function fetchVoiceArrayBuffer(act: number): Promise<ArrayBuffer | null> {
         const buf = await res.arrayBuffer();
         if (buf.byteLength <= 44) return null;
         rawAudioCache.set(act, buf);
+        if (isIntroAudioRunning()) {
+          const graph = ensureIntroAudioGraph();
+          if (graph) {
+            void graph.ctx
+              .decodeAudioData(buf.slice(0))
+              .then((decoded) => decodedAudioCache.set(act, decoded))
+              .catch(() => {});
+          }
+        }
         return buf;
       } catch {
         return null;
@@ -269,7 +280,12 @@ export function speakActNarration(
           }
 
           try {
-            const audioBuffer = await graph.ctx.decodeAudioData(wavData.slice(0));
+            const cachedDecoded = decodedAudioCache.get(act);
+            const audioBuffer =
+              cachedDecoded || (await graph.ctx.decodeAudioData(wavData.slice(0)));
+            if (!cachedDecoded) {
+              decodedAudioCache.set(act, audioBuffer);
+            }
             if (currentReqId !== speakRequestId) return;
 
             const src = graph.ctx.createBufferSource();

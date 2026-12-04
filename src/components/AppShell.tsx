@@ -9,6 +9,8 @@ import { BrandMark } from './BrandMark.tsx';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
 import { ThemeToggle } from './ThemeToggle.tsx';
 
+const CINEMATIC_KNOWLEDGE_ENTRY = '/knowledge/leadership-in-motion-sdgs?mode=cinematic';
+
 interface AppShellProps {
   children: React.ReactNode;
   pageTitle?: string;
@@ -64,24 +66,44 @@ export const AppShell: React.FC<AppShellProps> = ({
   }, [drawerOpen]);
 
   const isOverlayHero = transparentHero && !scrolled;
+  const isVolunteeringView =
+    location.pathname === '/opportunities' && location.search.includes('Volunteering');
+  const isKnowledgeView = location.pathname.startsWith('/knowledge');
 
   const desktopHeaderSurface = isOverlayHero
     ? 'bg-[#FFFFFF]/90 dark:bg-[#111424]/88 backdrop-blur-md border-b border-[#E2E8F0]/70 dark:border-[#2E325C] text-[#18181B] dark:text-[#FFFFFF]'
     : 'bg-[#FFFFFF]/96 dark:bg-[#111424]/95 backdrop-blur-md border-b border-[#E2E8F0] dark:border-[#2E325C] text-[#18181B] dark:text-[#FFFFFF] shadow-[0_6px_24px_-16px_rgba(15,23,42,0.16)]';
 
-  const desktopLinkClass = ({ isActive }: { isActive: boolean }) =>
+  const getDesktopLinkClass = (active: boolean) =>
     `relative text-sm font-medium whitespace-nowrap shrink-0 py-1.5 transition-colors duration-200 ${
-      isActive
+      active
         ? 'text-[#0F766E] dark:text-[#5EEAD4] font-semibold'
         : 'text-[#52525B] hover:text-[#18181B] dark:text-[#B9BFE3] dark:hover:text-[#FFFFFF]'
     }`;
 
-  const mobileTabClass = ({ isActive }: { isActive: boolean }) =>
+  const getMobileTabClass = (active: boolean) =>
     `relative flex flex-col items-center justify-center min-h-[44px] py-1 text-[11px] font-medium tracking-tight transition-colors duration-200 ${
-      isActive
+      active
         ? 'text-[#0F766E] dark:text-[#5EEAD4] font-semibold'
         : 'text-[#52525B] dark:text-[#B9BFE3]'
     }`;
+
+  const desktopNavItems = [
+    { to: '/home', label: 'Discover', active: location.pathname === '/home' },
+    {
+      to: '/opportunities',
+      label: 'Opportunities',
+      active: location.pathname.startsWith('/opportunities') && !isVolunteeringView,
+    },
+    { to: CINEMATIC_KNOWLEDGE_ENTRY, label: 'Knowledge Hub', active: isKnowledgeView },
+    { to: '/calendar', label: 'Events', active: location.pathname === '/calendar' },
+    {
+      to: '/opportunities?category=Volunteering',
+      label: 'Volunteering',
+      active: isVolunteeringView,
+    },
+    { to: '/contribute', label: 'Post', active: location.pathname === '/contribute' },
+  ];
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FFFFFF] text-[#18181B] dark:bg-[#111424] dark:text-[#FFFFFF] overflow-x-hidden transition-colors duration-200">
@@ -92,6 +114,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           className="fixed top-0 left-0 right-0 h-[2.5px] z-50 origin-left bg-gradient-to-r from-[#0F766E] via-[#7C6AF2] to-[#FF6B4A] pointer-events-none"
         />
       )}
+
       {/* Desktop Header — Crisp White Glass 3-Zone Top Bar */}
       <header
         className={`hidden md:block ${
@@ -104,27 +127,16 @@ export const AppShell: React.FC<AppShellProps> = ({
           </Link>
 
           <nav aria-label="Primary navigation" className="flex items-center gap-5 lg:gap-7">
-            {[
-              { to: '/home', label: 'Discover' },
-              { to: '/opportunities', label: 'Opportunities' },
-              { to: '/knowledge', label: 'Knowledge' },
-              { to: '/career', label: 'Career Hub' },
-              { to: '/calendar', label: 'Events' },
-              { to: '/about', label: 'About' },
-            ].map((item) => (
-              <NavLink key={item.to} to={item.to} className={desktopLinkClass}>
-                {({ isActive }) => (
-                  <>
-                    <span>{item.label}</span>
-                    <span
-                      aria-hidden="true"
-                      className={`absolute left-0 right-0 bottom-0 h-[2px] rounded-full bg-[#0F766E] dark:bg-[#5EEAD4] transition-transform duration-200 origin-left ${
-                        isActive ? 'scale-x-100' : 'scale-x-0'
-                      }`}
-                    />
-                  </>
-                )}
-              </NavLink>
+            {desktopNavItems.map((item) => (
+              <Link key={item.to} to={item.to} className={getDesktopLinkClass(item.active)}>
+                <span>{item.label}</span>
+                <span
+                  aria-hidden="true"
+                  className={`absolute left-0 right-0 bottom-0 h-[2px] rounded-full bg-[#0F766E] dark:bg-[#5EEAD4] transition-transform duration-200 origin-left ${
+                    item.active ? 'scale-x-100' : 'scale-x-0'
+                  }`}
+                />
+              </Link>
             ))}
           </nav>
 
@@ -165,10 +177,10 @@ export const AppShell: React.FC<AppShellProps> = ({
 
           <div className="flex items-center gap-1.5 shrink-0">
             <Link
-              to="/interests"
+              to="/contribute"
               className="min-h-[36px] px-3 rounded-lg text-xs font-semibold inline-flex items-center whitespace-nowrap bg-[#18181B] text-[#FFFFFF] dark:bg-[#0F766E]"
             >
-              Get started
+              Post
             </Link>
             <button
               type="button"
@@ -208,7 +220,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             <div className="md:col-span-5 space-y-3.5">
               <BrandMark variant="lockup" tone="auto" size="sm" />
               <p className="text-sm text-[#52525B] dark:text-[#B9BFE3] max-w-md leading-relaxed">
-                Verified scholarships, internships, fellowships, competitions, and career readiness in one calm student workspace.
+                Verified opportunities, events, volunteering, and Knowledge Hub stories in one calm student workspace.
               </p>
               <div className="pt-1">
                 <PWAInstallButton variant="subtle" />
@@ -217,7 +229,7 @@ export const AppShell: React.FC<AppShellProps> = ({
 
             <div className="md:col-span-3 space-y-2.5 text-xs">
               <p className="font-display font-semibold tracking-tight text-sm text-[#0F766E] dark:text-[#5EEAD4]">
-                Explore &amp; Prepare
+                Discover &amp; Participate
               </p>
               <ul className="space-y-2 text-[#52525B] dark:text-[#B9BFE3]">
                 <li>
@@ -226,8 +238,8 @@ export const AppShell: React.FC<AppShellProps> = ({
                   </Link>
                 </li>
                 <li>
-                  <Link to="/career" className="hover:text-[#0F766E] dark:hover:text-[#FFFFFF]">
-                    Career &amp; Experience Hub
+                  <Link to={CINEMATIC_KNOWLEDGE_ENTRY} className="hover:text-[#0F766E] dark:hover:text-[#FFFFFF]">
+                    Knowledge Hub · Cinematic
                   </Link>
                 </li>
                 <li>
@@ -236,8 +248,11 @@ export const AppShell: React.FC<AppShellProps> = ({
                   </Link>
                 </li>
                 <li>
-                  <Link to="/knowledge" className="hover:text-[#0F766E] dark:hover:text-[#FFFFFF]">
-                    Knowledge Hub
+                  <Link
+                    to="/opportunities?category=Volunteering"
+                    className="hover:text-[#0F766E] dark:hover:text-[#FFFFFF]"
+                  >
+                    Volunteering Openings
                   </Link>
                 </li>
                 <li>
@@ -275,7 +290,12 @@ export const AppShell: React.FC<AppShellProps> = ({
                 </li>
                 <li>
                   <Link to="/contribute" className="hover:text-[#0F766E] dark:hover:text-[#FFFFFF]">
-                    Contribute an Opportunity
+                    Post an Opportunity
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/knowledge" className="hover:text-[#0F766E] dark:hover:text-[#FFFFFF]">
+                    Knowledge Hub Index
                   </Link>
                 </li>
                 <li>
@@ -323,14 +343,14 @@ export const AppShell: React.FC<AppShellProps> = ({
 
       <BeyondAIFloatingTrigger />
 
-      {/* Mobile Fixed 5-Tab Thumb Bar */}
+      {/* Mobile Fixed 5-Tab Thumb Bar with prominent Know.Hub direct cinematic entry */}
       {!hideBottomNav && (
         <nav
           aria-label="Mobile navigation"
           className="md:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF]/95 dark:bg-[#111424]/95 backdrop-blur-md pb-safe"
         >
           <div className="grid grid-cols-5 h-16 items-center">
-            <NavLink to="/home" className={mobileTabClass}>
+            <NavLink to="/home" className={({ isActive }) => getMobileTabClass(isActive)}>
               {({ isActive }) => (
                 <>
                   <span>Discover</span>
@@ -340,27 +360,22 @@ export const AppShell: React.FC<AppShellProps> = ({
                 </>
               )}
             </NavLink>
-            <NavLink to="/opportunities" className={mobileTabClass}>
-              {({ isActive }) => (
-                <>
-                  <span>Explore</span>
-                  {isActive && (
-                    <span className="mt-1 w-5 h-[2px] rounded-full bg-[#0F766E] dark:bg-[#5EEAD4]" />
-                  )}
-                </>
+            <Link
+              to="/opportunities"
+              className={getMobileTabClass(location.pathname.startsWith('/opportunities'))}
+            >
+              <span>Explore</span>
+              {location.pathname.startsWith('/opportunities') && (
+                <span className="mt-1 w-5 h-[2px] rounded-full bg-[#0F766E] dark:bg-[#5EEAD4]" />
               )}
-            </NavLink>
-            <NavLink to="/career" className={mobileTabClass}>
-              {({ isActive }) => (
-                <>
-                  <span>Career</span>
-                  {isActive && (
-                    <span className="mt-1 w-5 h-[2px] rounded-full bg-[#0F766E] dark:bg-[#5EEAD4]" />
-                  )}
-                </>
+            </Link>
+            <Link to={CINEMATIC_KNOWLEDGE_ENTRY} className={getMobileTabClass(isKnowledgeView)}>
+              <span>Know.Hub</span>
+              {isKnowledgeView && (
+                <span className="mt-1 w-5 h-[2px] rounded-full bg-[#0F766E] dark:bg-[#5EEAD4]" />
               )}
-            </NavLink>
-            <NavLink to="/calendar" className={mobileTabClass}>
+            </Link>
+            <NavLink to="/calendar" className={({ isActive }) => getMobileTabClass(isActive)}>
               {({ isActive }) => (
                 <>
                   <span>Events</span>
@@ -370,7 +385,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                 </>
               )}
             </NavLink>
-            <NavLink to="/saved" className={mobileTabClass}>
+            <NavLink to="/saved" className={({ isActive }) => getMobileTabClass(isActive)}>
               {({ isActive }) => (
                 <>
                   <span>Saved{savedCount > 0 ? ` (${savedCount})` : ''}</span>
@@ -410,42 +425,54 @@ export const AppShell: React.FC<AppShellProps> = ({
               <nav aria-label="Mobile menu primary links" className="px-5 pt-6">
                 <ul className="divide-y divide-[#E2E8F0] dark:divide-[#2E325C]">
                   {[
-                    { num: '01', to: '/home', label: 'Discover' },
-                    { num: '02', to: '/opportunities', label: 'Opportunities' },
-                    { num: '03', to: '/career', label: 'Career & Experience' },
-                    { num: '04', to: '/calendar', label: 'Events' },
-                    { num: '05', to: '/about', label: 'About' },
-                  ].map((item) => {
-                    const active = location.pathname === item.to;
-                    return (
-                      <li key={item.to}>
-                        <Link
-                          to={item.to}
-                          onClick={() => setDrawerOpen(false)}
-                          className="group flex items-center justify-between py-4 min-h-[56px]"
-                        >
-                          <div className="flex items-baseline gap-4">
-                            <span className="font-mono text-xs text-[#0F766E] tabular-nums">
-                              {item.num}
-                            </span>
-                            <span
-                              className={`font-display text-2xl font-bold tracking-tight transition-colors ${
-                                active
-                                  ? 'text-[#0F766E] dark:text-[#5EEAD4]'
-                                  : 'text-[#18181B] dark:text-[#FFFFFF]'
-                              }`}
-                            >
-                              {item.label}
-                            </span>
-                          </div>
-                          <ArrowUpRight
-                            className="w-5 h-5 text-[#52525B] dark:text-[#B9BFE3] group-hover:text-[#0F766E]"
-                            aria-hidden="true"
-                          />
-                        </Link>
-                      </li>
-                    );
-                  })}
+                    { num: '01', to: '/home', label: 'Discover', active: location.pathname === '/home' },
+                    {
+                      num: '02',
+                      to: '/opportunities',
+                      label: 'Opportunities',
+                      active: location.pathname.startsWith('/opportunities') && !isVolunteeringView,
+                    },
+                    {
+                      num: '03',
+                      to: CINEMATIC_KNOWLEDGE_ENTRY,
+                      label: 'Knowledge Hub',
+                      active: isKnowledgeView,
+                    },
+                    { num: '04', to: '/calendar', label: 'Events', active: location.pathname === '/calendar' },
+                    {
+                      num: '05',
+                      to: '/opportunities?category=Volunteering',
+                      label: 'Volunteering',
+                      active: isVolunteeringView,
+                    },
+                  ].map((item) => (
+                    <li key={item.to}>
+                      <Link
+                        to={item.to}
+                        onClick={() => setDrawerOpen(false)}
+                        className="group flex items-center justify-between py-4 min-h-[56px]"
+                      >
+                        <div className="flex items-baseline gap-4">
+                          <span className="font-mono text-xs text-[#0F766E] tabular-nums">
+                            {item.num}
+                          </span>
+                          <span
+                            className={`font-display text-2xl font-bold tracking-tight transition-colors ${
+                              item.active
+                                ? 'text-[#0F766E] dark:text-[#5EEAD4]'
+                                : 'text-[#18181B] dark:text-[#FFFFFF]'
+                            }`}
+                          >
+                            {item.label}
+                          </span>
+                        </div>
+                        <ArrowUpRight
+                          className="w-5 h-5 text-[#52525B] dark:text-[#B9BFE3] group-hover:text-[#0F766E]"
+                          aria-hidden="true"
+                        />
+                      </Link>
+                    </li>
+                  ))}
                 </ul>
               </nav>
 
@@ -458,11 +485,11 @@ export const AppShell: React.FC<AppShellProps> = ({
                   Sign in
                 </Link>
                 <Link
-                  to="/interests"
+                  to="/contribute"
                   onClick={() => setDrawerOpen(false)}
                   className="min-h-[48px] rounded-xl bg-[#0F766E] text-[#FFFFFF] text-sm font-semibold flex items-center justify-center gap-1.5"
                 >
-                  <span>Get started</span>
+                  <span>Post Opportunity</span>
                   <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </Link>
               </div>
@@ -473,15 +500,14 @@ export const AppShell: React.FC<AppShellProps> = ({
                 </p>
                 <div className="grid grid-cols-2 gap-x-4 gap-y-1 pt-3 text-sm">
                   {[
-                    { to: '/knowledge', label: 'Knowledge Hub' },
-                    { to: '/career#cv-readiness-checklist', label: 'CV Readiness' },
+                    { to: '/knowledge', label: 'Knowledge Hub Index' },
                     { to: '/saved', label: `Saved (${savedCount})` },
                     { to: '/tracker', label: 'Deadline Tracker' },
                     { to: '/assistant', label: 'Beyond AI' },
                     { to: '/resources', label: 'Prep Guides' },
                     { to: '/notifications', label: `Alerts (${unreadCount})` },
                     { to: '/profile', label: 'Profile' },
-                    { to: '/contribute', label: 'Post Opportunity' },
+                    { to: '/about', label: 'About BTC' },
                   ].map((item) => (
                     <Link
                       key={item.to}

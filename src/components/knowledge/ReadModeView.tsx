@@ -7,6 +7,7 @@ import {
   Headphones,
   ListOrdered,
   Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import type {
@@ -35,6 +36,8 @@ interface ReadModeViewProps {
   onListenFromSegment: (segmentId: string) => void;
   showReturnTop: boolean;
   onReturnTop: () => void;
+  ambientMuted?: boolean;
+  onToggleAmbientMute?: () => void;
 }
 
 const renderVisualEmbed = (key: VisualEmbedKey) => {
@@ -69,6 +72,8 @@ export const ReadModeView: React.FC<ReadModeViewProps> = ({
   onListenFromSegment,
   showReturnTop,
   onReturnTop,
+  ambientMuted = false,
+  onToggleAmbientMute,
 }) => {
   const shouldReduceMotion = useReducedMotion();
   const coverPhoto = KNOWLEDGE_MEDIA_MAP[article.coverImageKey];
@@ -231,6 +236,21 @@ export const ReadModeView: React.FC<ReadModeViewProps> = ({
             <span className="hidden sm:inline font-mono tabular-nums text-xs text-[#52525B] dark:text-[#B9BFE3]">
               {Math.round(readProgressPct)}% read
             </span>
+            {onToggleAmbientMute && (
+              <button
+                type="button"
+                onClick={onToggleAmbientMute}
+                aria-label={ambientMuted ? 'Unmute background music' : 'Mute background music'}
+                className="min-h-[34px] px-2.5 rounded-lg border border-[#D6CEBE] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] text-[#1C1917] dark:text-[#FFFFFF] hover:border-[#0F766E] text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+              >
+                {ambientMuted ? (
+                  <VolumeX className="w-3.5 h-3.5 text-[#52525B] dark:text-[#B9BFE3]" aria-hidden="true" />
+                ) : (
+                  <Volume2 className="w-3.5 h-3.5 text-[#0F766E] dark:text-[#5EEAD4]" aria-hidden="true" />
+                )}
+                <span className="hidden md:inline">{ambientMuted ? 'Muted' : 'Sound'}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onSelectMode(activeMode === 'listen' ? 'read' : 'listen')}

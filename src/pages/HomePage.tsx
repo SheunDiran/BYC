@@ -3,9 +3,12 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   ArrowUpRight,
+  BookOpen,
   Bookmark,
   Check,
   Clock,
+  Film,
+  Headphones,
   MapPin,
   Search,
 } from 'lucide-react';
@@ -15,6 +18,7 @@ import homeCampusImg from '../assets/images/home_campus_hero_backdrop_1795782417
 import workshopImg from '../assets/images/welcome_students_workshop_1795779547728.jpg';
 import { AppShell } from '../components/AppShell.tsx';
 import { ImageWithFallback } from '../components/ImageWithFallback.tsx';
+import { KNOWLEDGE_MEDIA_MAP } from '../components/knowledge/knowledgeMedia.ts';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
 import {
   fetchAnnouncements,
@@ -121,13 +125,13 @@ const JOURNEY_STEPS: {
   {
     step: '03',
     label: 'Prepare',
-    headline: 'Build CV and application readiness.',
+    headline: 'Learn from leaders and build clarity.',
     description:
-      'Check your CV against beginner-friendly standards inside our Career Hub—even if you are starting without formal work experience.',
-    actionLabel: 'Open Career Hub',
-    actionTo: '/career',
-    previewTitle: 'Career & CV Readiness',
-    previewLine: 'Interactive CV Checklist · Preparation Guides · Beyond AI',
+      'Explore interactive stories inside our Knowledge Hub and read practical guides before submitting applications.',
+    actionLabel: 'Open Knowledge Hub',
+    actionTo: '/knowledge/leadership-in-motion-sdgs?mode=cinematic',
+    previewTitle: 'Knowledge Hub & Guides',
+    previewLine: 'Cinematic Stories · Multi-Voice Narration · Application Guides',
   },
   {
     step: '04',
@@ -315,7 +319,7 @@ export const HomePage: React.FC = () => {
               </h1>
 
               <p className="text-base sm:text-lg text-[#F8FAFC] max-w-xl leading-relaxed drop-shadow-xs">
-                Discover verified scholarships, internships, fellowships, and competitions—plus the CV readiness tools to prepare with confidence.
+                Discover verified scholarships, internships, volunteering, and campus events—plus immersive stories inside our Knowledge Hub.
               </p>
 
               <div className="flex flex-wrap items-center gap-3">
@@ -328,10 +332,11 @@ export const HomePage: React.FC = () => {
                 </Link>
 
                 <Link
-                  to="/career"
-                  className="min-h-[48px] px-6 rounded-xl bg-[#18181B]/55 backdrop-blur-md border border-[#FFFFFF]/35 text-[#FFFFFF] hover:bg-[#18181B]/75 text-sm font-semibold inline-flex items-center justify-center transition-all duration-200 hover:-translate-y-0.5 whitespace-nowrap"
+                  to="/knowledge/leadership-in-motion-sdgs?mode=cinematic"
+                  className="min-h-[48px] px-6 rounded-xl bg-[#06231B]/80 backdrop-blur-md border border-[#34D399]/45 text-[#FFFFFF] hover:bg-[#0B3429] text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all duration-200 hover:-translate-y-0.5 whitespace-nowrap"
                 >
-                  Career &amp; CV Hub
+                  <Film className="w-4 h-4 text-[#FF6B4A]" aria-hidden="true" />
+                  <span>Knowledge Hub</span>
                 </Link>
               </div>
 
@@ -422,6 +427,73 @@ export const HomePage: React.FC = () => {
                 )}
               </div>
             </motion.div>
+          </div>
+        </div>
+      </section>
+
+      {/* KNOWLEDGE HUB CINEMATIC SPOTLIGHT */}
+      <section
+        aria-labelledby="knowledge-spotlight-heading"
+        className="bg-[#06231B] text-[#FFFFFF] py-12 sm:py-16 border-b border-[#0D3B2E]"
+      >
+        <div className="max-w-7xl mx-auto px-4 sm:px-6">
+          <div className="rounded-3xl border border-[#34D399]/25 bg-[#082E24] overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch shadow-lg">
+            <div className="lg:col-span-7 p-6 sm:p-9 lg:p-10 flex flex-col justify-between gap-6">
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center gap-2.5 text-xs font-mono tracking-wide text-[#5EEAD4]">
+                  <span>Knowledge Hub Feature</span>
+                  <span aria-hidden="true">·</span>
+                  <span>Read · Listen · Documentary</span>
+                </div>
+                <h2
+                  id="knowledge-spotlight-heading"
+                  className="font-display text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight leading-[1.12] text-[#FFFFFF] text-balance"
+                >
+                  Leadership in Motion: Turning the Sustainable Development Goals into Reality
+                </h2>
+                <p className="text-sm sm:text-base text-[#D1FAE5]/90 leading-relaxed max-w-2xl">
+                  Experience our flagship interactive story: step inside a scroll-driven cinematic documentary, listen with multi-voice narration, or read the full editorial feature.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <Link
+                  to="/knowledge/leadership-in-motion-sdgs?mode=cinematic"
+                  className="min-h-[46px] px-5 rounded-xl bg-[#FF6B4A] hover:bg-[#E85738] text-[#FFFFFF] text-sm font-semibold inline-flex items-center gap-2 transition-colors shadow-sm whitespace-nowrap"
+                >
+                  <Film className="w-4 h-4" aria-hidden="true" />
+                  <span>Watch Cinematic Opening</span>
+                </Link>
+                <Link
+                  to="/knowledge/leadership-in-motion-sdgs?mode=listen"
+                  className="min-h-[46px] px-4 rounded-xl bg-[#0D3D30] border border-[#34D399]/35 hover:border-[#5EEAD4] text-[#FFFFFF] text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+                >
+                  <Headphones className="w-4 h-4 text-[#5EEAD4]" aria-hidden="true" />
+                  <span>Listen</span>
+                </Link>
+                <Link
+                  to="/knowledge"
+                  className="min-h-[46px] px-4 rounded-xl border border-[#FFFFFF]/20 hover:border-[#FFFFFF]/45 text-[#ECFDF5] text-sm font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                >
+                  <BookOpen className="w-4 h-4 text-[#A7F3D0]" aria-hidden="true" />
+                  <span>All stories</span>
+                </Link>
+              </div>
+            </div>
+
+            <div className="lg:col-span-5 relative min-h-[220px] lg:min-h-full overflow-hidden">
+              <img
+                src={KNOWLEDGE_MEDIA_MAP['sustainable-future'].src}
+                alt={KNOWLEDGE_MEDIA_MAP['sustainable-future'].alt}
+                loading="lazy"
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover object-center"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-t lg:bg-gradient-to-r from-[#082E24]/90 via-[#082E24]/30 to-transparent"
+              />
+            </div>
           </div>
         </div>
       </section>

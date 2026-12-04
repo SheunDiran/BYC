@@ -36,9 +36,9 @@ import { HomePage } from './HomePage.tsx';
 
 type IntroStage = 0 | 1 | 2 | 3 | 4 | 5;
 
-// 30s pure dark forest-green BTC logo prologue -> 38s narrated showcase (total 68s)
-const PROLOGUE_DURATION_SEC = 30;
-const TOTAL_INTRO_SECONDS = 68;
+// 5s cinematic dark forest-green BTC logo assembly -> 38s narrated showcase (total 43s)
+const PROLOGUE_DURATION_SEC = 5;
+const TOTAL_INTRO_SECONDS = 43;
 
 interface StageConfig {
   stage: IntroStage;
@@ -62,7 +62,7 @@ const STAGES: StageConfig[] = [
   },
   {
     stage: 1,
-    startSec: 30,
+    startSec: 5,
     tabLabel: '01 · Signal',
     eyebrow: 'Act I · The Signal',
     title: 'Every breakthrough begins as a single spark.',
@@ -72,7 +72,7 @@ const STAGES: StageConfig[] = [
   },
   {
     stage: 2,
-    startSec: 38,
+    startSec: 13,
     tabLabel: '02 · Convergence',
     eyebrow: 'Act II · Coming Together',
     title: 'Scattered notices converge into clarity.',
@@ -82,7 +82,7 @@ const STAGES: StageConfig[] = [
   },
   {
     stage: 3,
-    startSec: 46,
+    startSec: 21,
     tabLabel: '03 · Campus',
     eyebrow: 'Act III · The World Opens',
     title: 'Real access across universities and communities.',
@@ -92,17 +92,17 @@ const STAGES: StageConfig[] = [
   },
   {
     stage: 4,
-    startSec: 54,
+    startSec: 29,
     tabLabel: '04 · Method',
     eyebrow: 'Act IV · The Method',
     title: 'A clear path from discovery to submission.',
-    subtitle: 'Check CV readiness, track verified deadlines, and apply with confidence.',
+    subtitle: 'Understand eligibility early, track verified deadlines, and apply with confidence.',
     voiceLine:
-      'Understand eligibility early, check your CV readiness, and apply with genuine confidence.',
+      'Understand eligibility early, prepare thoughtfully, and apply with genuine confidence.',
   },
   {
     stage: 5,
-    startSec: 62,
+    startSec: 37,
     tabLabel: '05 · Launch',
     eyebrow: 'Act V · Welcome',
     title: 'Beyond the Classroom',
@@ -139,17 +139,17 @@ const CAMPUS_GALLERY = [
   },
   {
     src: careerInternshipImg,
-    title: 'Career Launchpad',
-    caption: 'Internships & CV readiness checks',
+    title: 'Community & Volunteering',
+    caption: 'Events, fellowships & shared impact',
   },
 ];
 
 function getStageForElapsed(sec: number): IntroStage {
   if (sec < PROLOGUE_DURATION_SEC) return 0;
-  if (sec < 38) return 1;
-  if (sec < 46) return 2;
-  if (sec < 54) return 3;
-  if (sec < 62) return 4;
+  if (sec < STAGES[2].startSec) return 1;
+  if (sec < STAGES[3].startSec) return 2;
+  if (sec < STAGES[4].startSec) return 3;
+  if (sec < STAGES[5].startSec) return 4;
   return 5;
 }
 
@@ -165,6 +165,7 @@ export const SplashPage: React.FC = () => {
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [needsGestureUnlock, setNeedsGestureUnlock] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [replayCycle, setReplayCycle] = useState(0);
 
   const lastStageSpokenRef = useRef<number>(-1);
   const finishedRef = useRef(false);
@@ -183,14 +184,14 @@ export const SplashPage: React.FC = () => {
   const secondsLeft = Math.max(0, Math.ceil(TOTAL_INTRO_SECONDS - elapsedSec));
 
   const triggerStageAudioAndVoice = useCallback(
-    (stage: IntroStage, allowVoice: boolean, allowSound: boolean, remainingPrologue = 30) => {
+    (stage: IntroStage, allowVoice: boolean, allowSound: boolean, remainingPrologue = PROLOGUE_DURATION_SEC) => {
       if (allowSound) {
         playIntroCue(stage, remainingPrologue);
       }
       const line = STAGES[stage].voiceLine;
       if (stage >= 1 && allowVoice && voiceSupported && line) {
         speakActNarration(stage, line, {
-          delayMs: stage === 1 ? 260 : 120,
+          delayMs: 0,
           onStart: () => setIsSpeaking(true),
           onEnd: () => setIsSpeaking(false),
           onBlocked: () => {
@@ -212,10 +213,18 @@ export const SplashPage: React.FC = () => {
 
     const initAudio = async () => {
       if (!soundEnabled && !voiceEnabled) return;
+      const userAct = (
+        navigator as Navigator & { userActivation?: { hasBeenActive?: boolean } }
+      ).userActivation;
+      if (userAct && !userAct.hasBeenActive) {
+        setNeedsGestureUnlock(true);
+        return;
+      }
       const running = await unlockIntroAudio();
       if (!active) return;
       if (running) {
         setNeedsGestureUnlock(false);
+        preloadIntroVoices([1, 2, 3, 4, 5]);
         if (lastStageSpokenRef.current !== currentStage) {
           lastStageSpokenRef.current = currentStage;
           triggerStageAudioAndVoice(currentStage, voiceEnabled, soundEnabled, PROLOGUE_DURATION_SEC);
@@ -243,7 +252,7 @@ export const SplashPage: React.FC = () => {
     if (lastStageSpokenRef.current === currentStage) return;
 
     lastStageSpokenRef.current = currentStage;
-    const remainingPrologue = Math.max(4, PROLOGUE_DURATION_SEC - elapsedSec);
+    const remainingPrologue = Math.max(2.4, PROLOGUE_DURATION_SEC - elapsedSec);
     triggerStageAudioAndVoice(currentStage, voiceEnabled, soundEnabled, remainingPrologue);
   }, [
     currentStage,
@@ -256,18 +265,19 @@ export const SplashPage: React.FC = () => {
     voiceEnabled,
   ]);
 
-  // Global first-gesture unlock so tapping/clicking anywhere wakes AudioContext + triggers Netflix-like sound & voice
+  // Global first-gesture unlock so tapping/clicking anywhere wakes AudioContext + triggers signature BTC beat & voice
   const handleUnlockInteraction = useCallback(() => {
     if (!soundEnabled && !voiceEnabled) return;
 
     void unlockIntroAudio().then((running) => {
       if (!running) return;
       setNeedsGestureUnlock(false);
+      preloadIntroVoices([1, 2, 3, 4, 5]);
       lastStageSpokenRef.current = currentStage;
 
       if (soundEnabled) {
         if (currentStage === 0) {
-          const remaining = Math.max(4, PROLOGUE_DURATION_SEC - elapsedSec);
+          const remaining = Math.max(2.4, PROLOGUE_DURATION_SEC - elapsedSec);
           playSignatureIntro(remaining);
         } else {
           playIntroCue(currentStage);
@@ -276,7 +286,7 @@ export const SplashPage: React.FC = () => {
 
       if (currentStage >= 1 && voiceEnabled && voiceSupported && STAGES[currentStage].voiceLine) {
         speakActNarration(currentStage, STAGES[currentStage].voiceLine, {
-          delayMs: 40,
+          delayMs: 0,
           onStart: () => setIsSpeaking(true),
           onEnd: () => setIsSpeaking(false),
         });
@@ -292,9 +302,13 @@ export const SplashPage: React.FC = () => {
       handleUnlockInteraction();
     };
     window.addEventListener('pointerdown', onFirstGesture, { once: true });
+    window.addEventListener('touchstart', onFirstGesture, { once: true, passive: true });
+    window.addEventListener('click', onFirstGesture, { once: true });
     window.addEventListener('keydown', onFirstGesture, { once: true });
     return () => {
       window.removeEventListener('pointerdown', onFirstGesture);
+      window.removeEventListener('touchstart', onFirstGesture);
+      window.removeEventListener('click', onFirstGesture);
       window.removeEventListener('keydown', onFirstGesture);
     };
   }, [handleUnlockInteraction, needsGestureUnlock]);
@@ -320,7 +334,7 @@ export const SplashPage: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [handleEnterPlatform]);
 
-  // Precision RAF timeline (30s dark-green prologue + 34s narrated showcase)
+  // Precision RAF timeline (5s dark-green BTC prologue + 38s narrated showcase)
   useEffect(() => {
     if (paused || exiting) return undefined;
 
@@ -330,18 +344,7 @@ export const SplashPage: React.FC = () => {
     const tick = (now: number) => {
       const delta = Math.min(120, now - lastTs);
       lastTs = now;
-      setElapsedMs((prev) => {
-        const next = Math.min(TOTAL_INTRO_SECONDS * 1000, prev + delta);
-        if (next >= TOTAL_INTRO_SECONDS * 1000 && !finishedRef.current) {
-          finishedRef.current = true;
-          markIntroSeen();
-          stopVoiceNarration();
-          closeIntroAudio();
-          setExiting(true);
-          window.setTimeout(() => navigate('/home', { replace: true }), 650);
-        }
-        return next;
-      });
+      setElapsedMs((prev) => Math.min(TOTAL_INTRO_SECONDS * 1000, prev + delta));
       if (!finishedRef.current) {
         rafId = window.requestAnimationFrame(tick);
       }
@@ -349,7 +352,19 @@ export const SplashPage: React.FC = () => {
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [exiting, markIntroSeen, navigate, paused]);
+  }, [exiting, paused]);
+
+  // Trigger clean exit transition once timeline reaches TOTAL_INTRO_SECONDS (outside state updater)
+  useEffect(() => {
+    if (elapsedMs < TOTAL_INTRO_SECONDS * 1000 || finishedRef.current) return undefined;
+    finishedRef.current = true;
+    markIntroSeen();
+    stopVoiceNarration();
+    closeIntroAudio();
+    setExiting(true);
+    const timer = window.setTimeout(() => navigate('/home', { replace: true }), 650);
+    return () => window.clearTimeout(timer);
+  }, [elapsedMs, markIntroSeen, navigate]);
 
   // Lock body scroll while intro curtain is active
   useEffect(() => {
@@ -420,6 +435,9 @@ export const SplashPage: React.FC = () => {
 
   const handleJumpToStage = (stage: IntroStage) => {
     const target = STAGES[stage];
+    if (stage === 0) {
+      setReplayCycle((c) => c + 1);
+    }
     setElapsedMs(target.startSec * 1000);
     setPaused(false);
     lastStageSpokenRef.current = stage;
@@ -447,6 +465,7 @@ export const SplashPage: React.FC = () => {
   const handleReplayFromStart = () => {
     finishedRef.current = false;
     setPaused(false);
+    setReplayCycle((c) => c + 1);
     setElapsedMs(0);
     lastStageSpokenRef.current = 0;
     stopVoiceNarration();
@@ -462,9 +481,12 @@ export const SplashPage: React.FC = () => {
     }
   };
 
-  // Smooth Method step progression across Act IV (54s -> 62s)
+  // Smooth Method step progression across Act IV
+  const act4Duration = STAGES[5].startSec - STAGES[4].startSec;
   const activeMethodIdx =
-    currentStage === 4 ? Math.min(4, Math.floor(((elapsedSec - 54) / 8) * 5)) : 4;
+    currentStage === 4
+      ? Math.min(4, Math.floor(((elapsedSec - STAGES[4].startSec) / act4Duration) * 5))
+      : 4;
 
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-[#FFFFFF]">
@@ -518,7 +540,7 @@ export const SplashPage: React.FC = () => {
               <div className="absolute inset-0 bg-gradient-to-b from-[#FAFBFD]/90 via-[#FAFBFD]/74 to-[#FAFBFD]/94" />
             </motion.div>
 
-            {/* Top Controls Bar — Shown ONLY after the 30s dark-green prologue opens */}
+            {/* Top Controls Bar — Shown ONLY after the 5s dark-green prologue opens */}
             {!isPrologue && (
               <motion.header
                 initial={{ opacity: 0, y: -10 }}
@@ -527,8 +549,9 @@ export const SplashPage: React.FC = () => {
                 className="relative z-30 max-w-7xl w-full mx-auto px-5 sm:px-8 pt-4 sm:pt-6 flex items-center justify-between gap-4"
               >
                 <div className="flex items-center gap-3 min-w-0 text-[#18181B]">
-                  <span className="font-display text-sm font-semibold tracking-tight whitespace-nowrap truncate">
-                    Beyond the Classroom
+                  <span className="font-display text-sm font-semibold tracking-tight whitespace-nowrap">
+                    <span className="sm:hidden">BTC</span>
+                    <span className="hidden sm:inline">Beyond the Classroom</span>
                   </span>
                   <span className="hidden sm:inline font-mono tabular-nums text-xs text-[#52525B]">
                     {String(Math.floor(showcaseElapsed)).padStart(2, '0')}s / {showcaseTotal}s
@@ -904,13 +927,13 @@ export const SplashPage: React.FC = () => {
                   </div>
 
                   {/* Editorial Headline & Subheadline for Acts 1–5 */}
-                  <AnimatePresence mode="wait">
+                  <AnimatePresence mode="popLayout">
                     <motion.div
                       key={stageMeta.stage}
-                      initial={{ opacity: 0, y: 14 }}
+                      initial={{ opacity: 0, y: 12 }}
                       animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -10 }}
-                      transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+                      exit={{ opacity: 0, y: -8, transition: { duration: 0.18 } }}
+                      transition={{ duration: 0.36, ease: [0.16, 1, 0.3, 1] }}
                       className="mt-4 sm:mt-6 space-y-2.5 max-w-2xl"
                     >
                       <p className="text-xs font-semibold tracking-wide text-[#0F766E]">
@@ -957,7 +980,7 @@ export const SplashPage: React.FC = () => {
               )}
             </main>
 
-            {/* Bottom Controls — Shown ONLY after the 30s dark-green prologue opens */}
+            {/* Bottom Controls — Shown ONLY after the 5s dark-green prologue opens */}
             {!isPrologue && (
               <motion.footer
                 initial={{ opacity: 0, y: 10 }}
@@ -1014,9 +1037,9 @@ export const SplashPage: React.FC = () => {
             )}
 
             {/* ============================================================== */}
-            {/* FIRST 30 SECONDS (0.0s–30.0s): PURE DARK FOREST-GREEN OPENING  */}
-            {/* Strictly dark forest-green + sliding BTC logo + sonic reveal.  */}
-            {/* Nothing else on the page; opens smoothly at 30.0s.             */}
+            {/* FIRST 5 SECONDS (0.0s–5.0s): DARK FOREST-GREEN CINEMATIC INTRO */}
+            {/* 1. Green backdrop  2. Scattered logo parts fly from L/R/T/B   */}
+            {/* 3. "Beyond the Classroom" appears  4. Signature BTC beat cues */}
             {/* ============================================================== */}
             <div
               aria-hidden={curtainOpen}
@@ -1033,8 +1056,10 @@ export const SplashPage: React.FC = () => {
               <motion.div
                 initial={{ x: '0%' }}
                 animate={{ x: curtainOpen ? '-102%' : '0%' }}
-                transition={{ duration: 1.05, ease: [0.16, 1, 0.3, 1] }}
-                className="w-1/2 h-full bg-[#06231B] border-r border-[#34D399]/20 relative"
+                transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
+                className={`w-1/2 h-full bg-[#06231B] relative ${
+                  curtainOpen ? 'border-r border-[#34D399]/20' : ''
+                }`}
                 style={{
                   backgroundImage:
                     'radial-gradient(circle at 100% 50%, rgba(15, 118, 92, 0.34) 0%, rgba(6, 35, 27, 1) 72%)',
@@ -1044,134 +1069,415 @@ export const SplashPage: React.FC = () => {
               <motion.div
                 initial={{ x: '0%' }}
                 animate={{ x: curtainOpen ? '102%' : '0%' }}
-                transition={{ duration: 1.05, ease: [0.16, 1, 0.3, 1] }}
-                className="w-1/2 h-full bg-[#06231B] border-l border-[#34D399]/20 relative"
+                transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
+                className={`w-1/2 h-full bg-[#06231B] relative ${
+                  curtainOpen ? 'border-l border-[#34D399]/20' : ''
+                }`}
                 style={{
                   backgroundImage:
                     'radial-gradient(circle at 0% 50%, rgba(15, 118, 92, 0.34) 0%, rgba(6, 35, 27, 1) 72%)',
                 }}
               />
 
-              {/* Centered Sliding BTC Logo inside the Pure Dark-Green Opening (0s–30s) */}
+              {/* Subtle geometric architectural calibration lines behind Stage 0 */}
+              <div
+                aria-hidden="true"
+                className={`absolute inset-0 pointer-events-none transition-opacity duration-500 ${
+                  curtainOpen ? 'opacity-0' : 'opacity-30'
+                }`}
+                style={{
+                  backgroundImage:
+                    'linear-gradient(to right, rgba(52,211,153,0.08) 1px, transparent 1px), linear-gradient(to bottom, rgba(52,211,153,0.08) 1px, transparent 1px)',
+                  backgroundSize: '72px 72px',
+                  maskImage: 'radial-gradient(circle at center, black 25%, transparent 72%)',
+                }}
+              />
+
+              {/* Centered 7-Piece Scattered-to-Assembled BTC Emblem + Studio Title Reveal (0s–5s) */}
               <motion.div
-                initial={{ opacity: 0, x: shouldReduceMotion ? 0 : -88, scale: 0.94 }}
+                key={`stage0-assembly-${replayCycle}`}
+                initial={{ opacity: 1 }}
                 animate={
                   curtainOpen
-                    ? { opacity: 0, x: 0, scale: 1.18 }
-                    : { opacity: 1, x: 0, scale: 1 }
+                    ? { opacity: 0, scale: 1.08 }
+                    : { opacity: 1, scale: 1 }
                 }
-                transition={{
-                  duration: curtainOpen ? 0.5 : 1.4,
-                  ease: [0.16, 1, 0.3, 1],
-                }}
+                transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
                 className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center pointer-events-none"
               >
-                <div className="relative flex flex-col items-center gap-5">
-                  {/* Soft Breathing Emerald Aura Ring */}
+                <div className="relative flex flex-col items-center gap-7">
+                  {/* Subtle precision calibration rings expanding softly during assembly */}
                   <motion.div
                     aria-hidden="true"
+                    initial={shouldReduceMotion ? { opacity: 0.3 } : { scale: 0.5, opacity: 0 }}
                     animate={
                       shouldReduceMotion
                         ? { opacity: 0.35 }
-                        : {
-                            scale: [0.92, 1.12, 0.94],
-                            opacity: [0.22, 0.52, 0.24],
-                          }
+                        : { scale: [0.5, 1.08, 1], opacity: [0, 0.5, 0.25] }
                     }
-                    transition={{ duration: 5.5, repeat: Infinity, ease: 'easeInOut' }}
-                    className="w-48 h-48 rounded-full border border-[#34D399]/30 absolute -top-9"
+                    transition={{ duration: 2.1, delay: 0.15, ease: [0.16, 1, 0.3, 1] }}
+                    className="w-56 h-56 sm:w-64 sm:h-64 rounded-full border border-[#34D399]/24 absolute -top-12 sm:-top-14"
+                  />
+                  <motion.div
+                    aria-hidden="true"
+                    initial={shouldReduceMotion ? { opacity: 0.2 } : { scale: 1.55, opacity: 0 }}
+                    animate={
+                      shouldReduceMotion
+                        ? { opacity: 0.2 }
+                        : { scale: [1.55, 1], opacity: [0, 0.32] }
+                    }
+                    transition={{ duration: 1.85, delay: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                    className="w-40 h-40 rounded-full border border-dashed border-[#A7F3D0]/28 absolute -top-4"
                   />
 
-                  {/* Sliding BTC Crest Badge */}
+                  {/* Dual Lock-On Shockwave Rings pulsing cleanly at 2.12s when all 7 pieces unite */}
                   <motion.div
-                    initial={{ x: shouldReduceMotion ? 0 : -48, opacity: 0 }}
-                    animate={{ x: 0, opacity: 1 }}
-                    transition={{ duration: 1.15, delay: 0.15, ease: [0.16, 1, 0.3, 1] }}
-                    className="relative w-28 h-28 rounded-3xl bg-[#0B3429] border border-[#34D399]/35 shadow-[0_28px_72px_rgba(0,0,0,0.5)] flex items-center justify-center overflow-hidden"
+                    aria-hidden="true"
+                    initial={{ scale: 0.72, opacity: 0 }}
+                    animate={
+                      shouldReduceMotion
+                        ? { opacity: 0.25 }
+                        : { scale: [0.78, 1.95], opacity: [0, 0.75, 0] }
+                    }
+                    transition={{
+                      duration: 1.05,
+                      delay: 2.12,
+                      ease: [0.16, 1, 0.3, 1],
+                    }}
+                    className="w-36 h-36 rounded-full border-2 border-[#34D399]/75 absolute -top-2"
+                  />
+                  <motion.div
+                    aria-hidden="true"
+                    initial={{ scale: 0.8, opacity: 0 }}
+                    animate={
+                      shouldReduceMotion
+                        ? { opacity: 0 }
+                        : { scale: [0.85, 2.35], opacity: [0, 0.5, 0] }
+                    }
+                    transition={{
+                      duration: 1.2,
+                      delay: 2.22,
+                      ease: [0.16, 1, 0.3, 1],
+                    }}
+                    className="w-36 h-36 rounded-full border border-[#FF6B4A]/60 absolute -top-2"
+                  />
+
+                  {/* Scattered Multi-Piece Crest Stage:
+                      0.2s–0.85s: All 7 pieces materialize visibly in a scattered constellation
+                      0.85s–2.12s: Magnetic glide from corners/edges into unified BTC crest */}
+                  <motion.div
+                    animate={
+                      shouldReduceMotion
+                        ? undefined
+                        : { scale: [1, 1.08, 1] }
+                    }
+                    transition={{ duration: 0.4, delay: 2.12, ease: [0.16, 1, 0.3, 1] }}
+                    className="relative w-32 h-32 sm:w-36 sm:h-36 flex items-center justify-center"
                   >
-                    {/* Periodic Cinema Glint Sweep across the 30s reveal */}
-                    {!shouldReduceMotion && (
-                      <motion.div
-                        initial={{ x: '-160%' }}
-                        animate={{ x: '180%' }}
-                        transition={{
-                          duration: 1.35,
-                          delay: 0.65,
-                          repeat: Infinity,
-                          repeatDelay: 5.8,
-                          ease: 'easeInOut',
-                        }}
-                        className="absolute inset-y-0 w-12 bg-gradient-to-r from-transparent via-[#FFFFFF]/25 to-transparent skew-x-[-20deg]"
-                      />
-                    )}
+                    {/* Piece 1 (FROM LEFT): Emerald Glass Crest Frame */}
+                    <motion.div
+                      initial={
+                        shouldReduceMotion
+                          ? { opacity: 1 }
+                          : { x: -118, y: 14, opacity: 0, rotate: -20, scale: 0.78 }
+                      }
+                      animate={
+                        shouldReduceMotion
+                          ? { x: 0, y: 0, opacity: 1, rotate: 0, scale: 1 }
+                          : {
+                              x: [-118, -108, 0],
+                              y: [14, 10, 0],
+                              opacity: [0, 1, 1],
+                              rotate: [-20, -14, 0],
+                              scale: [0.78, 0.9, 1],
+                            }
+                      }
+                      transition={{
+                        duration: 1.85,
+                        delay: 0.18,
+                        times: [0, 0.32, 1],
+                        ease: [0.42, 0, 0.2, 1],
+                      }}
+                      className="absolute inset-0 rounded-[28px] bg-[#0B3429] border border-[#34D399]/50 shadow-[0_28px_72px_rgba(0,0,0,0.55)] overflow-hidden"
+                    >
+                      {/* Inner architectural hairline ring */}
+                      <div className="absolute inset-2 rounded-[20px] border border-[#A7F3D0]/18 pointer-events-none" />
+                      {/* Cinema metallic glint sweep right after assembly locks */}
+                      {!shouldReduceMotion && (
+                        <motion.div
+                          initial={{ x: '-140%', opacity: 0 }}
+                          animate={{ x: '430%', opacity: [0, 0.95, 0.95, 0] }}
+                          transition={{
+                            duration: 0.9,
+                            delay: 2.18,
+                            ease: 'easeInOut',
+                          }}
+                          className="absolute inset-y-0 w-11 bg-gradient-to-r from-transparent via-[#FFFFFF]/35 to-transparent skew-x-[-20deg]"
+                        />
+                      )}
+                    </motion.div>
+
+                    {/* Pieces 2–7: Disconnected geometric logo pieces appearing visibly, then converging */}
                     <svg
                       viewBox="0 0 64 64"
                       fill="none"
                       xmlns="http://www.w3.org/2000/svg"
-                      className="w-18 h-18"
+                      className="relative z-10 w-22 h-22 sm:w-24 sm:h-24 overflow-visible"
                       role="img"
                       aria-label="BTC logo"
                     >
-                      <path
-                        d="M30 14L8 25L30 36L52 25L30 14Z"
-                        stroke="#ECFDF5"
+                      {/* Piece 2 (TOP-LEFT CONSTELLATION): Mortarboard Left Crown Facet */}
+                      <motion.path
+                        d="M30 14L8 25L30 36V14Z"
                         fill="#10B981"
-                        fillOpacity="0.28"
+                        fillOpacity="0.48"
+                        stroke="#ECFDF5"
                         strokeWidth="2.8"
                         strokeLinecap="round"
                         strokeLinejoin="round"
+                        initial={
+                          shouldReduceMotion
+                            ? { opacity: 1 }
+                            : { x: -108, y: -128, opacity: 0, rotate: -32, scale: 0.8 }
+                        }
+                        animate={
+                          shouldReduceMotion
+                            ? { x: 0, y: 0, opacity: 1, rotate: 0, scale: 1 }
+                            : {
+                                x: [-108, -96, 0],
+                                y: [-128, -114, 0],
+                                opacity: [0, 1, 1],
+                                rotate: [-32, -24, 0],
+                                scale: [0.8, 1.04, 1],
+                              }
+                        }
+                        transition={{
+                          duration: 1.75,
+                          delay: 0.28,
+                          times: [0, 0.3, 1],
+                          ease: [0.42, 0, 0.2, 1],
+                        }}
                       />
-                      <path
+
+                      {/* Piece 3 (TOP-RIGHT CONSTELLATION): Mortarboard Right Crown Facet */}
+                      <motion.path
+                        d="M30 14L52 25L30 36V14Z"
+                        fill="#34D399"
+                        fillOpacity="0.32"
+                        stroke="#ECFDF5"
+                        strokeWidth="2.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        initial={
+                          shouldReduceMotion
+                            ? { opacity: 1 }
+                            : { x: 108, y: -128, opacity: 0, rotate: 32, scale: 0.8 }
+                        }
+                        animate={
+                          shouldReduceMotion
+                            ? { x: 0, y: 0, opacity: 1, rotate: 0, scale: 1 }
+                            : {
+                                x: [108, 96, 0],
+                                y: [-128, -114, 0],
+                                opacity: [0, 1, 1],
+                                rotate: [32, 24, 0],
+                                scale: [0.8, 1.04, 1],
+                              }
+                        }
+                        transition={{
+                          duration: 1.75,
+                          delay: 0.34,
+                          times: [0, 0.3, 1],
+                          ease: [0.42, 0, 0.2, 1],
+                        }}
+                      />
+
+                      {/* Piece 4 (BOTTOM CONSTELLATION): Scholar Shield Base */}
+                      <motion.path
                         d="M17 30V41.5C17 45.2 22.8 48.5 30 48.5C37.2 48.5 43 45.2 43 41.5V30"
                         stroke="#ECFDF5"
-                        strokeWidth="2.8"
+                        strokeWidth="2.9"
                         strokeLinecap="round"
                         strokeLinejoin="round"
+                        initial={
+                          shouldReduceMotion
+                            ? { opacity: 1 }
+                            : { y: 148, opacity: 0, scale: 0.78 }
+                        }
+                        animate={
+                          shouldReduceMotion
+                            ? { y: 0, opacity: 1, scale: 1 }
+                            : {
+                                y: [148, 132, 0],
+                                opacity: [0, 1, 1],
+                                scale: [0.78, 1.02, 1],
+                              }
+                        }
+                        transition={{
+                          duration: 1.7,
+                          delay: 0.42,
+                          times: [0, 0.32, 1],
+                          ease: [0.42, 0, 0.2, 1],
+                        }}
                       />
-                      <path
+
+                      {/* Piece 5 (RIGHT CONSTELLATION): Tassel Cord */}
+                      <motion.path
                         d="M48 27.5V41"
                         stroke="#34D399"
-                        strokeWidth="2.6"
+                        strokeWidth="2.9"
                         strokeLinecap="round"
+                        initial={
+                          shouldReduceMotion
+                            ? { opacity: 1 }
+                            : { x: 132, y: 18, opacity: 0, rotate: 24 }
+                        }
+                        animate={
+                          shouldReduceMotion
+                            ? { x: 0, y: 0, opacity: 1, rotate: 0 }
+                            : {
+                                x: [132, 118, 0],
+                                y: [18, 12, 0],
+                                opacity: [0, 1, 1],
+                                rotate: [24, 18, 0],
+                              }
+                        }
+                        transition={{
+                          duration: 1.62,
+                          delay: 0.5,
+                          times: [0, 0.3, 1],
+                          ease: [0.42, 0, 0.2, 1],
+                        }}
                       />
-                      <circle cx="48" cy="43.5" r="2.3" fill="#FF6B4A" />
-                      <path
+
+                      {/* Piece 6 (BOTTOM-RIGHT CONSTELLATION): Coral Anchor Bead */}
+                      <motion.circle
+                        cx="48"
+                        cy="43.5"
+                        r="2.8"
+                        fill="#FF6B4A"
+                        initial={
+                          shouldReduceMotion
+                            ? { opacity: 1 }
+                            : { x: 112, y: 124, opacity: 0, scale: 0.5 }
+                        }
+                        animate={
+                          shouldReduceMotion
+                            ? { x: 0, y: 0, opacity: 1, scale: 1 }
+                            : {
+                                x: [112, 98, 0],
+                                y: [124, 110, 0],
+                                opacity: [0, 1, 1],
+                                scale: [0.5, 1.25, 1],
+                              }
+                        }
+                        transition={{
+                          duration: 1.56,
+                          delay: 0.58,
+                          times: [0, 0.32, 1],
+                          ease: [0.42, 0, 0.2, 1],
+                        }}
+                      />
+
+                      {/* Piece 7 (HIGH TOP-RIGHT STAR): North Star Coral Spark snapping the emblem shut at ~2.12s */}
+                      <motion.path
                         d="M50 7L51.8 11.7L56.5 13.5L51.8 15.3L50 20L48.2 15.3L43.5 13.5L48.2 11.7L50 7Z"
                         fill="#FF6B4A"
+                        initial={
+                          shouldReduceMotion
+                            ? { opacity: 1 }
+                            : { x: 128, y: -148, opacity: 0, rotate: 180, scale: 0.6 }
+                        }
+                        animate={
+                          shouldReduceMotion
+                            ? { x: 0, y: 0, opacity: 1, rotate: 0, scale: 1 }
+                            : {
+                                x: [128, 112, 0],
+                                y: [-148, -126, 0],
+                                opacity: [0, 1, 1],
+                                rotate: [180, 90, 0],
+                                scale: [0.6, 1.35, 1],
+                              }
+                        }
+                        transition={{
+                          duration: 1.54,
+                          delay: 0.62,
+                          times: [0, 0.34, 1],
+                          ease: [0.42, 0, 0.2, 1],
+                        }}
                       />
                     </svg>
                   </motion.div>
 
-                  {/* Sliding BTC Wordmark */}
-                  <motion.div
-                    initial={{ x: shouldReduceMotion ? 0 : 48, opacity: 0 }}
-                    animate={{ x: 0, opacity: 1 }}
-                    transition={{ duration: 1.2, delay: 0.35, ease: [0.16, 1, 0.3, 1] }}
-                    className="space-y-2"
-                  >
-                    <p className="font-display text-4xl sm:text-5xl font-bold tracking-[0.26em] text-[#ECFDF5] pl-[0.26em]">
-                      BTC
-                    </p>
-                    <div className="mx-auto w-14 h-px bg-[#34D399]/55" />
-                    <p className="text-xs sm:text-sm font-medium tracking-[0.18em] text-[#A7F3D0]/90">
-                      Beyond the Classroom
-                    </p>
-                  </motion.div>
+                  {/* Masked Studio Title Reveal right after logo snaps together (~2.24s -> 3.15s) */}
+                  <div className="space-y-3">
+                    <div className="overflow-hidden py-0.5">
+                      <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-[#ECFDF5] flex flex-wrap items-center justify-center gap-x-3">
+                        <motion.span
+                          initial={
+                            shouldReduceMotion
+                              ? false
+                              : { opacity: 0, y: 36, scale: 0.94 }
+                          }
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          transition={{ duration: 0.56, delay: 2.24, ease: [0.16, 1, 0.3, 1] }}
+                        >
+                          Beyond
+                        </motion.span>
+                        <motion.span
+                          initial={shouldReduceMotion ? false : { opacity: 0, y: 36 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ duration: 0.5, delay: 2.36, ease: [0.16, 1, 0.3, 1] }}
+                          className="text-[#34D399]"
+                        >
+                          the
+                        </motion.span>
+                        <motion.span
+                          initial={
+                            shouldReduceMotion
+                              ? false
+                              : { opacity: 0, y: 36, scale: 0.94 }
+                          }
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          transition={{ duration: 0.56, delay: 2.48, ease: [0.16, 1, 0.3, 1] }}
+                        >
+                          Classroom
+                        </motion.span>
+                      </h1>
+                    </div>
+
+                    <motion.div
+                      initial={shouldReduceMotion ? false : { scaleX: 0, opacity: 0 }}
+                      animate={{ scaleX: 1, opacity: 1 }}
+                      transition={{ duration: 0.5, delay: 2.68, ease: [0.16, 1, 0.3, 1] }}
+                      className="mx-auto w-28 h-[1.5px] bg-gradient-to-r from-[#34D399]/0 via-[#34D399] to-[#FF6B4A]/0 origin-center"
+                    />
+
+                    <div className="overflow-hidden">
+                      <motion.p
+                        initial={shouldReduceMotion ? false : { opacity: 0, y: 16 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.48, delay: 2.82, ease: [0.16, 1, 0.3, 1] }}
+                        className="text-xs sm:text-sm font-mono tracking-[0.22em] uppercase text-[#A7F3D0]/95"
+                      >
+                        BTC · Discover opportunities. Go further.
+                      </motion.p>
+                    </div>
+                  </div>
                 </div>
               </motion.div>
 
-              {/* Quiet Autoplay Sound Prompt ONLY if Chrome strictly suspended audio on cold iframe load */}
+              {/* Quiet Autoplay Sound Prompt ONLY if Chrome strictly suspended audio during Stage 0 */}
               <AnimatePresence>
-                {needsGestureUnlock && isPrologue && (soundEnabled || voiceEnabled) && (
+                {needsGestureUnlock && !curtainOpen && (soundEnabled || voiceEnabled) && (
                   <motion.div
                     initial={{ opacity: 0 }}
-                    animate={{ opacity: 0.72 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.6, delay: 0.8 }}
+                    animate={{ opacity: 0.85, transition: { duration: 0.45, delay: 0.5 } }}
+                    exit={{ opacity: 0, transition: { duration: 0.12, delay: 0 } }}
                     className="absolute inset-x-0 bottom-8 flex justify-center pointer-events-none px-4"
                   >
-                    <span className="text-xs tracking-wide text-[#A7F3D0]/80">
-                      Click anywhere for sound
+                    <span className="text-xs tracking-wide text-[#A7F3D0]/85">
+                      Tap anywhere for BTC sound &amp; narration
                     </span>
                   </motion.div>
                 )}

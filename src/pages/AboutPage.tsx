@@ -78,7 +78,7 @@ export const AboutPage: React.FC = () => {
           </div>
           <div className="space-y-3 text-sm text-[#52525B] dark:text-[#B9BFE3]">
             <p>
-              <strong>Do I need an account?</strong> No. Discovering opportunities, picking interests, bookmarking, and checking CV readiness work immediately in your browser.
+              <strong>Do I need an account?</strong> No. Discovering opportunities, exploring Knowledge Hub stories, browsing campus events, and bookmarking work immediately in your browser.
             </p>
             <p>
               <strong>How do I post an opportunity?</strong> Visit the{' '}

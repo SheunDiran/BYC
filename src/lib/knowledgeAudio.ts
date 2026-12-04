@@ -1,15 +1,23 @@
 export type StudioVoiceId = 'Zephyr' | 'Charon' | 'Kore' | 'Puck';
 
+export const AUTO_ENSEMBLE_VOICE_ID = 'auto:ensemble';
+
 export interface VoiceChoice {
   id: string;
   label: string;
   description: string;
-  engine: 'gemini' | 'browser';
+  engine: 'auto' | 'gemini' | 'browser';
   geminiVoice?: StudioVoiceId;
   browserVoiceUri?: string;
 }
 
 export const STUDIO_VOICE_CHOICES: VoiceChoice[] = [
+  {
+    id: AUTO_ENSEMBLE_VOICE_ID,
+    label: 'Chapter Ensemble · Multi-Voice (Recommended)',
+    description: 'Smoothly transitions between female & male voices across chapters',
+    engine: 'auto',
+  },
   {
     id: 'gemini:Zephyr',
     label: 'Studio Narrator · Zephyr',
@@ -40,6 +48,25 @@ export const STUDIO_VOICE_CHOICES: VoiceChoice[] = [
   },
 ];
 
+// Dramatic multi-voice chapter arc:
+// Intro + Ch 1 (The Signal & SDGs) -> Zephyr (warm female storyteller)
+// Ch 2 (Before You Lead Others, Lead Yourself) -> Charon (deep male narrator transition)
+// Ch 3 (Leadership Is Not a Solo Journey) -> Kore (crisp female ensemble host)
+// Ch 4 (From Good Intentions to Real Impact) -> Puck (energetic youth action voice, with Zephyr finale)
+export function resolveEnsembleVoice(sectionIndex: number, isClosingQuote = false): StudioVoiceId {
+  if (isClosingQuote) return 'Zephyr';
+  switch (sectionIndex) {
+    case 0:
+      return 'Zephyr';
+    case 1:
+      return 'Charon';
+    case 2:
+      return 'Kore';
+    default:
+      return 'Puck';
+  }
+}
+
 export function getBrowserVoiceChoices(): VoiceChoice[] {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
     return [];
@@ -64,15 +91,25 @@ export function isSpeechSynthesisAvailable(): boolean {
   );
 }
 
-// Gentle Web Audio ambient chord & scene chime for Cinematic Mode (user-gesture gated & muteable)
+// Minimal, energizing, scroll-reactive editorial soundscape for Knowledge Hub
+// Works gracefully across Read, Listen, and Cinematic modes, ducking underneath narration.
 class DocumentaryAtmosphere {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private padFilter: BiquadFilterNode | null = null;
   private droneOscs: OscillatorNode[] = [];
+  private grooveTimer: number | null = null;
   private muted = false;
   private active = false;
   private wantsAmbient = false;
   private unlocked = false;
+  private narrationSpeaking = false;
+  private lastScrollShimmerAt = 0;
+
+  private get targetGain(): number {
+    if (this.muted) return 0;
+    return this.narrationSpeaking ? 0.022 : 0.056;
+  }
 
   unlock() {
     this.unlocked = true;
@@ -91,7 +128,7 @@ class DocumentaryAtmosphere {
       if (!Ctx) return null;
       this.ctx = new Ctx();
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = this.muted ? 0 : 0.065;
+      this.masterGain.gain.value = this.targetGain;
       this.masterGain.connect(this.ctx.destination);
     }
     if (this.ctx.state === 'suspended') {
@@ -99,6 +136,47 @@ class DocumentaryAtmosphere {
     }
     return this.ctx;
   }
+
+  private scheduleKalimbaPulse = () => {
+    if (!this.active || !this.ctx || !this.masterGain || this.muted) return;
+    if (this.ctx.state !== 'running') return;
+
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    // Gentle, inspiring Dmaj9 Afro-editorial pluck groove (~94 BPM)
+    const motif = [
+      { freq: 293.66, offset: 0.0, gain: 0.14 }, // D4
+      { freq: 440.0, offset: 0.64, gain: 0.09 }, // A4
+      { freq: 369.99, offset: 1.28, gain: 0.11 }, // F#4
+      { freq: 554.37, offset: 1.92, gain: 0.08 }, // C#5
+      { freq: 440.0, offset: 2.56, gain: 0.1 }, // A4
+      { freq: 329.63, offset: 3.2, gain: 0.09 }, // E4
+    ];
+
+    motif.forEach((step) => {
+      if (!this.masterGain) return;
+      const start = now + step.offset;
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const env = ctx.createGain();
+
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(step.freq, start);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1150, start);
+      filter.frequency.exponentialRampToValueAtTime(420, start + 0.55);
+
+      env.gain.setValueAtTime(0.0001, start);
+      env.gain.exponentialRampToValueAtTime(step.gain, start + 0.014);
+      env.gain.exponentialRampToValueAtTime(0.0001, start + 0.58);
+
+      osc.connect(filter);
+      filter.connect(env);
+      env.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + 0.62);
+    });
+  };
 
   startAmbient() {
     this.wantsAmbient = true;
@@ -109,23 +187,66 @@ class DocumentaryAtmosphere {
 
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.value = 420;
+    filter.frequency.value = 390;
     filter.connect(this.masterGain);
+    this.padFilter = filter;
 
-    // Warm forest D-minor9 atmospheric drone
-    const freqs = [146.83, 220.0, 261.63, 329.63];
+    // Warm uplifting Dmaj9 velvet drone
+    const freqs = [146.83, 220.0, 293.66, 369.99];
     freqs.forEach((freq, idx) => {
       const osc = ctx.createOscillator();
       const oscGain = ctx.createGain();
       osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
       osc.frequency.value = freq;
       oscGain.gain.setValueAtTime(0.0001, ctx.currentTime);
-      oscGain.gain.exponentialRampToValueAtTime(idx === 0 ? 0.28 : 0.12, ctx.currentTime + 1.8);
+      oscGain.gain.exponentialRampToValueAtTime(idx === 0 ? 0.25 : 0.11, ctx.currentTime + 1.6);
       osc.connect(oscGain);
       oscGain.connect(filter);
       osc.start();
       this.droneOscs.push(osc);
     });
+
+    this.scheduleKalimbaPulse();
+    if (this.grooveTimer === null) {
+      this.grooveTimer = window.setInterval(this.scheduleKalimbaPulse, 3840);
+    }
+  }
+
+  setNarrationActive(speaking: boolean) {
+    this.narrationSpeaking = speaking;
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(this.targetGain, this.ctx.currentTime, 0.18);
+    }
+  }
+
+  notifyScrollActivity(progressRatio: number) {
+    if (this.muted || !this.unlocked || !this.ctx || !this.padFilter || !this.masterGain) return;
+    if (this.ctx.state !== 'running') return;
+
+    const nowMs = Date.now();
+    // Gently brighten pad warmth as reader scrolls through the story
+    const targetHz = 360 + Math.min(1, Math.max(0, progressRatio)) * 340;
+    this.padFilter.frequency.setTargetAtTime(targetHz, this.ctx.currentTime, 0.35);
+
+    if (nowMs - this.lastScrollShimmerAt < 1800) return;
+    this.lastScrollShimmerAt = nowMs;
+
+    const shimmerNotes = [440.0, 554.37, 587.33, 659.25, 739.99];
+    const idx = Math.floor(progressRatio * (shimmerNotes.length - 1));
+    const freq = shimmerNotes[Math.max(0, Math.min(shimmerNotes.length - 1, idx))];
+
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const env = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, t);
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.exponentialRampToValueAtTime(0.08, t + 0.05);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + 0.85);
+    osc.connect(env);
+    env.connect(this.masterGain);
+    osc.start(t);
+    osc.stop(t + 0.9);
   }
 
   playChapterPulse(sceneIndex: number) {
@@ -133,7 +254,7 @@ class DocumentaryAtmosphere {
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain) return;
     const now = ctx.currentTime;
-    const pentatonic = [293.66, 329.63, 392.0, 440.0, 523.25, 587.33];
+    const pentatonic = [293.66, 369.99, 440.0, 554.37, 587.33, 739.99];
     const baseFreq = pentatonic[sceneIndex % pentatonic.length];
 
     const osc = ctx.createOscillator();
@@ -141,24 +262,32 @@ class DocumentaryAtmosphere {
     osc.type = 'sine';
     osc.frequency.setValueAtTime(baseFreq, now);
     env.gain.setValueAtTime(0.0001, now);
-    env.gain.exponentialRampToValueAtTime(0.18, now + 0.08);
-    env.gain.exponentialRampToValueAtTime(0.0001, now + 1.4);
+    env.gain.exponentialRampToValueAtTime(0.16, now + 0.07);
+    env.gain.exponentialRampToValueAtTime(0.0001, now + 1.35);
     osc.connect(env);
     env.connect(this.masterGain);
     osc.start(now);
-    osc.stop(now + 1.45);
+    osc.stop(now + 1.4);
+  }
+
+  isMuted(): boolean {
+    return this.muted;
   }
 
   setMuted(muted: boolean) {
     this.muted = muted;
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.065, this.ctx.currentTime, 0.12);
+      this.masterGain.gain.setTargetAtTime(this.targetGain, this.ctx.currentTime, 0.14);
     }
   }
 
   stopAmbient() {
     this.wantsAmbient = false;
     this.active = false;
+    if (this.grooveTimer !== null) {
+      window.clearInterval(this.grooveTimer);
+      this.grooveTimer = null;
+    }
     for (const osc of this.droneOscs) {
       try {
         osc.stop();
@@ -168,6 +297,7 @@ class DocumentaryAtmosphere {
       }
     }
     this.droneOscs = [];
+    this.padFilter = null;
   }
 }
 

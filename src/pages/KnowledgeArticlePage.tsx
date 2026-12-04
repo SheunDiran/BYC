@@ -11,9 +11,12 @@ import {
 } from '../data/knowledgeArticles.ts';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
 import {
+  AUTO_ENSEMBLE_VOICE_ID,
+  documentaryAtmosphere,
   fetchSegmentAudioUrl,
   getBrowserVoiceChoices,
   isSpeechSynthesisAvailable,
+  resolveEnsembleVoice,
   STUDIO_VOICE_CHOICES,
   type StudioVoiceId,
   type VoiceChoice,
@@ -43,8 +46,10 @@ export const KnowledgeArticlePage: React.FC = () => {
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1);
   const [volume, setVolume] = useState<number>(0.95);
   const [muted, setMuted] = useState<boolean>(false);
+  const [ambientMuted, setAmbientMuted] = useState<boolean>(() => documentaryAtmosphere.isMuted());
   const [voiceChoices, setVoiceChoices] = useState<VoiceChoice[]>(STUDIO_VOICE_CHOICES);
-  const [selectedVoiceId, setSelectedVoiceId] = useState<string>(STUDIO_VOICE_CHOICES[0].id);
+  const [selectedVoiceId, setSelectedVoiceId] = useState<string>(AUTO_ENSEMBLE_VOICE_ID);
+  const [activeVoiceName, setActiveVoiceName] = useState<string>('Zephyr');
   const [autoFollowScroll, setAutoFollowScroll] = useState<boolean>(true);
   const [pausedByManualScroll, setPausedByManualScroll] = useState<boolean>(false);
   const [audioError, setAudioError] = useState<string | null>(null);
@@ -52,8 +57,19 @@ export const KnowledgeArticlePage: React.FC = () => {
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const playTokenRef = useRef<number>(0);
   const programmaticScrollRef = useRef<boolean>(false);
+  const lastSpokenVoiceRef = useRef<string | null>(null);
   const isPlayingRef = useRef<boolean>(false);
   isPlayingRef.current = isPlaying;
+
+  // Sync mode when navigating directly to ?mode=cinematic or ?mode=listen via nav links
+  useEffect(() => {
+    const param = searchParams.get('mode');
+    if (param === 'cinematic' || param === 'listen') {
+      setMode(param);
+    } else if (param === null) {
+      setMode('read');
+    }
+  }, [searchParams]);
 
   const activeSegment = flatSegments[activeSegmentIdx] || flatSegments[0];
 
@@ -73,7 +89,38 @@ export const KnowledgeArticlePage: React.FC = () => {
     return undefined;
   }, []);
 
-  // Scroll tracking (reading progress + Return-to-Top visibility + manual scroll detection)
+  // Manage Knowledge Hub minimal background soundscape across all modes (unlocks safely on first interaction)
+  useEffect(() => {
+    documentaryAtmosphere.setMuted(ambientMuted);
+    documentaryAtmosphere.startAmbient();
+
+    const unlockAmbient = () => {
+      documentaryAtmosphere.unlock();
+    };
+    window.addEventListener('pointerdown', unlockAmbient, { once: true, passive: true });
+    window.addEventListener('touchstart', unlockAmbient, { once: true, passive: true });
+    window.addEventListener('click', unlockAmbient, { once: true, passive: true });
+    window.addEventListener('keydown', unlockAmbient, { once: true, passive: true });
+
+    return () => {
+      window.removeEventListener('pointerdown', unlockAmbient);
+      window.removeEventListener('touchstart', unlockAmbient);
+      window.removeEventListener('click', unlockAmbient);
+      window.removeEventListener('keydown', unlockAmbient);
+      documentaryAtmosphere.stopAmbient();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    documentaryAtmosphere.setMuted(ambientMuted);
+  }, [ambientMuted]);
+
+  useEffect(() => {
+    documentaryAtmosphere.setNarrationActive(isPlaying);
+  }, [isPlaying]);
+
+  // Scroll tracking (reading progress + scroll-reactive musical shimmer + Return-to-Top)
   useEffect(() => {
     const onScroll = () => {
       if (mode === 'cinematic') return;
@@ -82,6 +129,10 @@ export const KnowledgeArticlePage: React.FC = () => {
       const pct = docHeight > 0 ? Math.min(100, Math.max(0, (scrollTop / docHeight) * 100)) : 0;
       setReadProgressPct(pct);
       setShowReturnTop(scrollTop > 480);
+
+      if (scrollTop > 12) {
+        documentaryAtmosphere.notifyScrollActivity(pct / 100);
+      }
 
       if (isPlayingRef.current && !programmaticScrollRef.current && autoFollowScroll) {
         setPausedByManualScroll(true);
@@ -198,6 +249,8 @@ export const KnowledgeArticlePage: React.FC = () => {
         window.speechSynthesis.cancel();
       }
 
+      documentaryAtmosphere.unlock();
+
       const playViaSpeechSynthesis = () => {
         if (!isSpeechSynthesisAvailable()) {
           setAudioError('Voice playback is not supported in this browser without network audio.');
@@ -205,6 +258,11 @@ export const KnowledgeArticlePage: React.FC = () => {
           setIsLoadingAudio(false);
           return;
         }
+        setActiveVoiceName(
+          voiceSpec.engine === 'browser'
+            ? voiceSpec.label.replace('Device Voice · ', '')
+            : resolveEnsembleVoice(seg.sectionIndex, seg.segmentId === 's4-p24')
+        );
         const utter = new SpeechSynthesisUtterance(seg.text);
         utter.rate = activeSpeed;
         utter.volume = muted ? 0 : volume;
@@ -231,19 +289,34 @@ export const KnowledgeArticlePage: React.FC = () => {
         window.speechSynthesis.speak(utter);
       };
 
-      if (voiceSpec.engine === 'gemini' && voiceSpec.geminiVoice) {
-        const geminiVoice: StudioVoiceId = voiceSpec.geminiVoice;
+      const resolvedStudioVoice: StudioVoiceId | null =
+        voiceSpec.engine === 'auto'
+          ? resolveEnsembleVoice(seg.sectionIndex, seg.segmentId === 's4-p24')
+          : voiceSpec.engine === 'gemini' && voiceSpec.geminiVoice
+            ? voiceSpec.geminiVoice
+            : null;
+
+      if (resolvedStudioVoice) {
+        if (lastSpokenVoiceRef.current && lastSpokenVoiceRef.current !== resolvedStudioVoice) {
+          documentaryAtmosphere.playChapterPulse(seg.sectionIndex);
+        }
+        lastSpokenVoiceRef.current = resolvedStudioVoice;
+        setActiveVoiceName(resolvedStudioVoice);
         setIsLoadingAudio(true);
 
-        // Preload upcoming paragraph silently so transitions stay crisp
+        // Preload upcoming paragraph cleanly with the next paragraph's resolved voice
         const nextSeg = flatSegments[idx + 1];
         if (nextSeg) {
-          void fetchSegmentAudioUrl(article.slug, geminiVoice, nextSeg.segmentId);
+          const nextVoice =
+            voiceSpec.engine === 'auto'
+              ? resolveEnsembleVoice(nextSeg.sectionIndex, nextSeg.segmentId === 's4-p24')
+              : resolvedStudioVoice;
+          void fetchSegmentAudioUrl(article.slug, nextVoice, nextSeg.segmentId);
         }
 
         const audioUrl = await fetchSegmentAudioUrl(
           article.slug,
-          geminiVoice,
+          resolvedStudioVoice,
           seg.segmentId
         );
         if (playTokenRef.current !== token) return;
@@ -468,6 +541,15 @@ export const KnowledgeArticlePage: React.FC = () => {
     });
   };
 
+  const handleToggleAmbientMute = useCallback(() => {
+    documentaryAtmosphere.unlock();
+    setAmbientMuted((prev) => {
+      const next = !prev;
+      documentaryAtmosphere.setMuted(next);
+      return next;
+    });
+  }, []);
+
   return (
     <AppShell pageTitle="Knowledge Hub" savedCount={savedIds.length}>
       {mode === 'cinematic' ? (
@@ -475,6 +557,9 @@ export const KnowledgeArticlePage: React.FC = () => {
           article={article}
           initialSectionIndex={activeSectionIndex}
           isPlayingNarration={isPlaying}
+          ambientMuted={ambientMuted}
+          onToggleAmbientMute={handleToggleAmbientMute}
+          activeVoiceName={activeVoiceName}
           onToggleNarrationForScene={(segId) => {
             if (isPlaying) {
               stopAllAudio();
@@ -501,6 +586,8 @@ export const KnowledgeArticlePage: React.FC = () => {
             activeSegmentId={activeSegment.segmentId}
             isPlayingAudio={isPlaying}
             readProgressPct={readProgressPct}
+            ambientMuted={ambientMuted}
+            onToggleAmbientMute={handleToggleAmbientMute}
             onStartReading={handleStartReading}
             onJumpToSection={handleJumpToSection}
             onListenFromSegment={handleListenFromSegment}
@@ -517,6 +604,7 @@ export const KnowledgeArticlePage: React.FC = () => {
               totalSections={article.sections.length}
               currentSegmentIndex={activeSegmentIdx}
               totalSegments={flatSegments.length}
+              activeVoiceName={activeVoiceName}
               playbackSpeed={playbackSpeed}
               onChangeSpeed={handleChangeSpeed}
               volume={volume}
