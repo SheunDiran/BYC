@@ -57,6 +57,7 @@ import {
   reportSchema,
   submissionSchema,
 } from './src/shared/validation.ts';
+import { getKnowledgeSegmentText } from './src/data/knowledgeArticles.ts';
 
 dotenv.config();
 
@@ -419,6 +420,126 @@ app.get('/api/intro-voice/:act', async (req: Request, res: Response) => {
     console.error(`Intro voice act ${act} TTS error:`, detail);
     return res.status(502).json({
       error: 'Unable to synthesize intro narration right now.',
+    });
+  }
+});
+
+// Knowledge Hub documentary & article-segment narration via Gemini TTS
+const KNOWLEDGE_ALLOWED_VOICES = new Set(['Zephyr', 'Charon', 'Kore', 'Puck']);
+const knowledgeTtsMemoryCache = new Map<string, Buffer>();
+const knowledgeTtsInflight = new Map<string, Promise<Buffer>>();
+
+app.get('/api/knowledge/tts/:slug/:voice/:segmentId', async (req: Request, res: Response) => {
+  const slug = String(req.params.slug || '').trim();
+  const voice = String(req.params.voice || 'Zephyr').trim();
+  const segmentId = String(req.params.segmentId || '').trim();
+
+  if (
+    !/^[a-z0-9-]+$/i.test(slug) ||
+    !/^[a-z0-9-]+$/i.test(segmentId) ||
+    !KNOWLEDGE_ALLOWED_VOICES.has(voice)
+  ) {
+    return res.status(400).json({ error: 'Invalid article, voice, or segment identifier.' });
+  }
+
+  const segmentText = getKnowledgeSegmentText(slug, segmentId);
+  if (!segmentText) {
+    return res.status(404).json({ error: 'Knowledge Hub article segment not found.' });
+  }
+
+  const cacheKey = `${slug}--${voice}--${segmentId}`;
+  try {
+    const memCached = knowledgeTtsMemoryCache.get(cacheKey);
+    if (memCached) {
+      res.setHeader('Content-Type', 'audio/wav');
+      res.setHeader('Cache-Control', 'public, max-age=604800');
+      return res.send(memCached);
+    }
+
+    const ttsDir = path.resolve(process.cwd(), 'data', 'knowledge-tts');
+    const diskPath = path.resolve(ttsDir, `${cacheKey}.wav`);
+    if (fs.existsSync(diskPath)) {
+      const diskBuf = fs.readFileSync(diskPath);
+      if (diskBuf.length > 44) {
+        knowledgeTtsMemoryCache.set(cacheKey, diskBuf);
+        res.setHeader('Content-Type', 'audio/wav');
+        res.setHeader('Cache-Control', 'public, max-age=604800');
+        return res.send(diskBuf);
+      }
+    }
+
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+      return res.status(503).json({
+        error: 'Studio voice narration requires GEMINI_API_KEY on the server.',
+      });
+    }
+
+    let pending = knowledgeTtsInflight.get(cacheKey);
+    if (!pending) {
+      pending = (async () => {
+        const ttsAi = getTtsClient(apiKey);
+        const ttsResponse = await ttsAi.models.generateContent({
+          model: 'gemini-3.8-flash-lite-tts',
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                {
+                  text: segmentText,
+                  speechMetadata: {
+                    style:
+                      'Warm, articulate educational documentary narrator; calm, natural conversational cadence with thoughtful emphasis and zero robotic stiffness',
+                  },
+                },
+              ],
+            },
+          ],
+          config: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName: voice },
+              },
+            },
+          },
+        });
+
+        const parts = ttsResponse.candidates?.[0]?.content?.parts || [];
+        const audioPart = parts.find((p) => p.inlineData?.data);
+        const base64Audio = audioPart?.inlineData?.data;
+        const mimeType = audioPart?.inlineData?.mimeType;
+        if (!base64Audio) {
+          throw new Error('Empty audio stream returned by Gemini TTS.');
+        }
+
+        const rawBuffer = Buffer.from(base64Audio, 'base64');
+        const wavBuffer = wrapPcmAsWavIfNeeded(rawBuffer, mimeType);
+        if (!fs.existsSync(ttsDir)) {
+          fs.mkdirSync(ttsDir, { recursive: true });
+        }
+        fs.writeFileSync(diskPath, wavBuffer);
+        if (knowledgeTtsMemoryCache.size > 120) {
+          const oldest = knowledgeTtsMemoryCache.keys().next().value;
+          if (oldest) knowledgeTtsMemoryCache.delete(oldest);
+        }
+        knowledgeTtsMemoryCache.set(cacheKey, wavBuffer);
+        return wavBuffer;
+      })().finally(() => {
+        knowledgeTtsInflight.delete(cacheKey);
+      });
+      knowledgeTtsInflight.set(cacheKey, pending);
+    }
+
+    const wavBuffer = await pending;
+    res.setHeader('Content-Type', 'audio/wav');
+    res.setHeader('Cache-Control', 'public, max-age=604800');
+    return res.send(wavBuffer);
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : 'Unknown TTS error';
+    console.error(`Knowledge TTS error (${cacheKey}):`, detail);
+    return res.status(502).json({
+      error: 'Unable to synthesize segment narration right now.',
     });
   }
 });

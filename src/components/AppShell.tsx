@@ -103,10 +103,11 @@ export const AppShell: React.FC<AppShellProps> = ({
             <BrandMark variant="lockup" tone="auto" size="sm" />
           </Link>
 
-          <nav aria-label="Primary navigation" className="flex items-center gap-6 lg:gap-8">
+          <nav aria-label="Primary navigation" className="flex items-center gap-5 lg:gap-7">
             {[
               { to: '/home', label: 'Discover' },
               { to: '/opportunities', label: 'Opportunities' },
+              { to: '/knowledge', label: 'Knowledge' },
               { to: '/career', label: 'Career Hub' },
               { to: '/calendar', label: 'Events' },
               { to: '/about', label: 'About' },
@@ -232,6 +233,11 @@ export const AppShell: React.FC<AppShellProps> = ({
                 <li>
                   <Link to="/calendar" className="hover:text-[#0F766E] dark:hover:text-[#FFFFFF]">
                     Events Calendar
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/knowledge" className="hover:text-[#0F766E] dark:hover:text-[#FFFFFF]">
+                    Knowledge Hub
                   </Link>
                 </li>
                 <li>
@@ -467,6 +473,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                 </p>
                 <div className="grid grid-cols-2 gap-x-4 gap-y-1 pt-3 text-sm">
                   {[
+                    { to: '/knowledge', label: 'Knowledge Hub' },
                     { to: '/career#cv-readiness-checklist', label: 'CV Readiness' },
                     { to: '/saved', label: `Saved (${savedCount})` },
                     { to: '/tracker', label: 'Deadline Tracker' },

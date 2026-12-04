@@ -12,6 +12,8 @@ import { ExplorerPage } from './pages/ExplorerPage.tsx';
 import { FuturePage } from './pages/FuturePage.tsx';
 import { HomePage } from './pages/HomePage.tsx';
 import { InterestsPage } from './pages/InterestsPage.tsx';
+import { KnowledgeArticlePage } from './pages/KnowledgeArticlePage.tsx';
+import { KnowledgeHubPage } from './pages/KnowledgeHubPage.tsx';
 import { LegalPage } from './pages/LegalPage.tsx';
 import { NotificationsPage } from './pages/NotificationsPage.tsx';
 import { ProfilePage } from './pages/ProfilePage.tsx';
@@ -38,6 +40,8 @@ export default function App() {
           <Route path="/career" element={<CareerPage />} />
           <Route path="/career-experience" element={<Navigate to="/career" replace />} />
           <Route path="/cv-readiness" element={<Navigate to="/career" replace />} />
+          <Route path="/knowledge" element={<KnowledgeHubPage />} />
+          <Route path="/knowledge/:slug" element={<KnowledgeArticlePage />} />
           <Route path="/resources" element={<ResourcesPage />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/settings" element={<ProfilePage />} />

@@ -7,8 +7,14 @@ const HIDDEN_PREFIXES = ['/assistant', '/admin', '/contribute', '/post', '/submi
 export const BeyondAIFloatingTrigger: React.FC = () => {
   const location = useLocation();
   const path = location.pathname;
+  const search = location.search;
 
-  if (path === '/' || HIDDEN_PREFIXES.some((prefix) => path.startsWith(prefix))) {
+  if (
+    path === '/' ||
+    HIDDEN_PREFIXES.some((prefix) => path.startsWith(prefix)) ||
+    (path.startsWith('/knowledge/') &&
+      (search.includes('mode=listen') || search.includes('mode=cinematic')))
+  ) {
     return null;
   }
 

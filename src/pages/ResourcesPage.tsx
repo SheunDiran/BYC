@@ -188,6 +188,36 @@ export const ResourcesPage: React.FC = () => {
           </Link>
         </div>
 
+        {/* Featured Knowledge Hub Interactive Documentary Callout */}
+        <section className="rounded-3xl border border-[#0D3B2E] bg-[#06231B] text-[#FFFFFF] p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="space-y-2 max-w-2xl">
+            <p className="text-xs font-semibold tracking-wide text-[#5EEAD4]">
+              Featured in Knowledge Hub · Read · Listen · Cinematic Experience
+            </p>
+            <h2 className="font-display text-xl sm:text-2xl font-bold leading-tight">
+              Leadership in Motion: Turning the Sustainable Development Goals into Reality
+            </h2>
+            <p className="text-xs sm:text-sm text-[#CBD5E1] leading-relaxed">
+              Explore the 17 SDGs, the Seven Gemstone Teams, and Purpose to Impact through long-form reading, voice narration, or an interactive documentary.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <Link
+              to="/knowledge/leadership-in-motion-sdgs"
+              className="min-h-[44px] px-5 rounded-xl bg-[#FF6B4A] hover:bg-[#E85738] text-[#FFFFFF] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+            >
+              <span>Experience Article</span>
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </Link>
+            <Link
+              to="/knowledge"
+              className="min-h-[44px] px-4 rounded-xl border border-[#FFFFFF]/20 bg-[#0A2E24] hover:border-[#5EEAD4] text-[#FFFFFF] text-xs sm:text-sm font-semibold inline-flex items-center transition-colors whitespace-nowrap"
+            >
+              Knowledge Hub
+            </Link>
+          </div>
+        </section>
+
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2.5">
             {PREP_GUIDES.map((guide) => {
