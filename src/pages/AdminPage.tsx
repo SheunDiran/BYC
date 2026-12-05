@@ -1,24 +1,34 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  BarChart3,
   CheckCircle2,
   ClipboardList,
+  Cloud,
+  Download,
   Edit3,
   ExternalLink,
   Flag,
   FolderPlus,
+  GraduationCap,
+  Heart,
   Inbox,
   Loader2,
   Lock,
   LogOut,
+  Mail,
+  MapPin,
   Megaphone,
   MessageSquareWarning,
+  RefreshCw,
   Search,
   ShieldCheck,
   Sparkles,
+  TrendingUp,
   Users,
   XCircle,
 } from 'lucide-react';
+import type { User as FirebaseUser } from 'firebase/auth';
 import { AppShell } from '../components/AppShell.tsx';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
 import { useAuthSession } from '../hooks/useAuthContext.tsx';
@@ -34,25 +44,42 @@ import {
   adminUpdateCategory,
   adminUpdateContributor,
   adminUpdateReport,
+  adminUpdateWaitlistStatus,
   claimAdminPasscode,
+  downloadAdminSubscribersCsv,
+  fetchAdminAnalytics,
   fetchAdminOverview,
+  fetchAdminSubscribers,
   getAdminAuthStatus,
   loginAdmin,
+  type AdminAnalyticsData,
   type AdminOverviewData,
+  type AdminSubscribersResponse,
   type IngestionPreviewResult,
 } from '../lib/api.ts';
+import {
+  fetchAdminFirestoreAnalyticsData,
+  signInWithGooglePopup,
+  signOutFirebase,
+  subscribeFirebaseAuth,
+  type CloudStudentProfileDoc,
+  type CloudWaitlistDoc,
+} from '../lib/firebase.ts';
 import { formatWatDate, formatWatDateTime } from '../lib/dates.ts';
 import {
   PARTICIPATION_MODES,
   type ParticipationMode,
   type SubmissionProposedFields,
   type SubmissionRecord,
+  type WaitlistStatus,
 } from '../shared/types.ts';
 
 type AdminTab =
+  | 'analytics'
   | 'queue'
   | 'ingestion'
   | 'listings'
+  | 'subscribers'
   | 'categories'
   | 'contributors'
   | 'announcements'
@@ -79,9 +106,20 @@ export const AdminPage: React.FC = () => {
   const [authBusy, setAuthBusy] = useState(false);
 
   const [overview, setOverview] = useState<AdminOverviewData | null>(null);
-  const [tab, setTab] = useState<AdminTab>('queue');
+  const [analytics, setAnalytics] = useState<AdminAnalyticsData | null>(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
+  const [tab, setTab] = useState<AdminTab>('analytics');
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [rejectNotes, setRejectNotes] = useState<Record<string, string>>({});
+
+  // Cloud Firestore Admin Auth & Live Snapshot State
+  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
+  const [cloudLoading, setCloudLoading] = useState(false);
+  const [cloudError, setCloudError] = useState<string | null>(null);
+  const [cloudData, setCloudData] = useState<{
+    waitlist: CloudWaitlistDoc[];
+    profiles: CloudStudentProfileDoc[];
+  } | null>(null);
 
   // Queue & Listing Filters + Inline Moderation Edits
   const [queueFilter, setQueueFilter] = useState<string>('all');
@@ -90,6 +128,14 @@ export const AdminPage: React.FC = () => {
   const [editedFields, setEditedFields] = useState<Partial<SubmissionProposedFields>>({});
   const [listingFilter, setListingFilter] = useState<string>('all');
   const [listingQuery, setListingQuery] = useState<string>('');
+
+  // Admin Subscribers & Waitlist state
+  const [subscribersData, setSubscribersData] = useState<AdminSubscribersResponse | null>(null);
+  const [subscribersLoading, setSubscribersLoading] = useState(false);
+  const [subQuery, setSubQuery] = useState('');
+  const [subStatus, setSubStatus] = useState<'all' | WaitlistStatus>('all');
+  const [subFromDate, setSubFromDate] = useState('');
+  const [subToDate, setSubToDate] = useState('');
 
   // New Category
   const [catName, setCatName] = useState('');
@@ -134,11 +180,63 @@ export const AdminPage: React.FC = () => {
     getAdminAuthStatus().then(setAuthStatus).catch(() => {});
   }, []);
 
+  useEffect(() => {
+    const unsub = subscribeFirebaseAuth((user) => {
+      setFirebaseUser(user);
+      if (!user) {
+        setCloudData(null);
+        setCloudError(null);
+      }
+    });
+    return unsub;
+  }, []);
+
+  const loadAnalytics = useCallback(async () => {
+    if (!adminToken) return;
+    setAnalyticsLoading(true);
+    try {
+      const data = await fetchAdminAnalytics(adminToken);
+      setAnalytics(data);
+    } catch (err) {
+      if (err instanceof Error && err.message === 'UNAUTHORIZED') {
+        setAdminToken(null);
+      }
+    } finally {
+      setAnalyticsLoading(false);
+    }
+  }, [adminToken, setAdminToken]);
+
+  const loadCloudAnalytics = useCallback(async () => {
+    if (!firebaseUser) return;
+    setCloudLoading(true);
+    setCloudError(null);
+    try {
+      const snapshot = await fetchAdminFirestoreAnalyticsData();
+      setCloudData(snapshot);
+    } catch (err) {
+      setCloudData(null);
+      const rawMsg = err instanceof Error ? err.message : 'Unable to query Firestore.';
+      if (rawMsg.includes('Missing or insufficient permissions') || rawMsg.includes('PERMISSION_DENIED')) {
+        setCloudError(
+          `Signed in as ${firebaseUser.email || 'unknown user'}, which is not in the Firestore admin allowlist. Sign in with the authorized admin Google account.`
+        );
+      } else {
+        setCloudError('Could not load Cloud Firestore analytics right now.');
+      }
+    } finally {
+      setCloudLoading(false);
+    }
+  }, [firebaseUser]);
+
   const loadOverview = useCallback(async () => {
     if (!adminToken) return;
     try {
-      const data = await fetchAdminOverview(adminToken);
-      setOverview(data);
+      const [overviewRes, analyticsRes] = await Promise.all([
+        fetchAdminOverview(adminToken),
+        fetchAdminAnalytics(adminToken),
+      ]);
+      setOverview(overviewRes);
+      setAnalytics(analyticsRes);
     } catch (err) {
       if (err instanceof Error && err.message === 'UNAUTHORIZED') {
         setAdminToken(null);
@@ -146,9 +244,98 @@ export const AdminPage: React.FC = () => {
     }
   }, [adminToken, setAdminToken]);
 
+  const loadSubscribers = useCallback(async () => {
+    if (!adminToken) return;
+    setSubscribersLoading(true);
+    try {
+      const data = await fetchAdminSubscribers(adminToken, {
+        q: subQuery.trim() || undefined,
+        status: subStatus,
+        fromDate: subFromDate || undefined,
+        toDate: subToDate || undefined,
+      });
+      setSubscribersData(data);
+    } catch (err) {
+      if (err instanceof Error && err.message === 'UNAUTHORIZED') {
+        setAdminToken(null);
+      }
+    } finally {
+      setSubscribersLoading(false);
+    }
+  }, [adminToken, setAdminToken, subQuery, subStatus, subFromDate, subToDate]);
+
   useEffect(() => {
     void loadOverview();
   }, [loadOverview]);
+
+  useEffect(() => {
+    if (adminToken && tab === 'subscribers') {
+      void loadSubscribers();
+    }
+  }, [adminToken, tab, loadSubscribers]);
+
+  useEffect(() => {
+    if (adminToken && tab === 'analytics' && firebaseUser?.emailVerified) {
+      void loadCloudAnalytics();
+    }
+  }, [adminToken, tab, firebaseUser, loadCloudAnalytics]);
+
+  const cloudSummary = useMemo(() => {
+    if (!cloudData) return null;
+    const waitlistEmails = new Set(
+      cloudData.waitlist.map((w) => w.email.trim().toLowerCase()).filter(Boolean)
+    );
+    const instCounts = new Map<string, number>();
+    const interestCounts = new Map<string, number>();
+    const locationCounts = new Map<string, number>();
+
+    for (const w of cloudData.waitlist) {
+      if (w.institution.trim()) {
+        instCounts.set(w.institution.trim(), (instCounts.get(w.institution.trim()) || 0) + 1);
+      }
+      const loc = [w.state.trim(), w.country.trim()].filter(Boolean).join(', ') || w.city.trim();
+      if (loc) {
+        locationCounts.set(loc, (locationCounts.get(loc) || 0) + 1);
+      }
+    }
+    for (const p of cloudData.profiles) {
+      if (p.institution.trim()) {
+        instCounts.set(p.institution.trim(), (instCounts.get(p.institution.trim()) || 0) + 1);
+      }
+      const loc =
+        [p.location_state.trim(), p.location_country.trim()].filter(Boolean).join(', ') ||
+        p.location_city.trim();
+      if (loc) {
+        locationCounts.set(loc, (locationCounts.get(loc) || 0) + 1);
+      }
+      for (const item of [...p.interests, ...p.custom_interests]) {
+        const clean = item.trim();
+        if (clean) {
+          interestCounts.set(clean, (interestCounts.get(clean) || 0) + 1);
+        }
+      }
+    }
+
+    return {
+      waitlistTotal: cloudData.waitlist.length,
+      uniqueWaitlistEmails: waitlistEmails.size,
+      marketingOptIn: cloudData.waitlist.filter((w) => w.marketing_consent).length,
+      profilesTotal: cloudData.profiles.length,
+      onboardingCompleted: cloudData.profiles.filter((p) => p.onboarding_completed).length,
+      topInstitutions: Array.from(instCounts.entries())
+        .map(([label, count]) => ({ label, count }))
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 6),
+      topInterests: Array.from(interestCounts.entries())
+        .map(([label, count]) => ({ label, count }))
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 8),
+      topLocations: Array.from(locationCounts.entries())
+        .map(([label, count]) => ({ label, count }))
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 6),
+    };
+  }, [cloudData]);
 
   const filteredSubmissions = useMemo(() => {
     if (!overview) return [];
@@ -439,7 +626,7 @@ export const AdminPage: React.FC = () => {
         ) : overview ? (
           <div className="space-y-6">
             {/* Summary Metrics */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
               {[
                 { label: 'Pending Queue', val: overview.counts.pendingSubmissions },
                 { label: 'Updates Req.', val: overview.counts.updatesRequestedSubmissions || 0 },
@@ -447,7 +634,8 @@ export const AdminPage: React.FC = () => {
                 { label: 'Expired', val: overview.counts.expired },
                 { label: 'Open Reports', val: overview.counts.openReports },
                 { label: 'Contributors', val: overview.counts.contributors },
-                { label: 'Subscribers', val: overview.counts.newsletterCount },
+                { label: 'Waitlist', val: overview.counts.waitlistCount || 0 },
+                { label: 'Newsletter', val: overview.counts.newsletterCount },
               ].map((m) => (
                 <div
                   key={m.label}
@@ -470,9 +658,14 @@ export const AdminPage: React.FC = () => {
             {/* Tabs */}
             <div className="flex flex-wrap gap-2">
               {[
+                { id: 'analytics', label: 'Analytics' },
                 { id: 'queue', label: `Review Queue (${overview.counts.pendingSubmissions})` },
                 { id: 'ingestion', label: 'Ingestion Inbox' },
                 { id: 'listings', label: `Listings (${overview.opportunities.length})` },
+                {
+                  id: 'subscribers',
+                  label: `Subscribers (${overview.counts.waitlistCount || 0})`,
+                },
                 { id: 'categories', label: `Categories (${overview.categories.length})` },
                 { id: 'contributors', label: `Contributors (${overview.contributors.length})` },
                 { id: 'announcements', label: 'Announcements' },
@@ -493,6 +686,539 @@ export const AdminPage: React.FC = () => {
                 </button>
               ))}
             </div>
+
+            {/* Tab 0: Backend & Cloud Firestore Analytics */}
+            {tab === 'analytics' && (
+              <div className="space-y-6">
+                {/* Header Controls + Cloud Firestore Admin Sync */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+                  <div className="lg:col-span-5 rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 flex flex-col justify-between gap-4">
+                    <div className="space-y-1">
+                      <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#173D32] dark:text-[#D8C39E]">
+                        <BarChart3 className="w-4 h-4" />
+                        <span>Backend Platform Analytics</span>
+                      </div>
+                      <h2 className="font-display text-lg font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                        Live Growth, Interest &amp; Listing Health
+                      </h2>
+                      <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">
+                        Aggregated directly from the BTC backend store
+                        {analytics ? ` · Updated ${formatWatDateTime(analytics.generatedAt)}` : ''}.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void loadAnalytics()}
+                        disabled={analyticsLoading}
+                        className="min-h-[38px] px-4 rounded-xl bg-[#173D32] dark:bg-[#D8C39E] text-[#F7EFE6] dark:text-[#102C25] text-xs font-semibold inline-flex items-center gap-2"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${analyticsLoading ? 'animate-spin' : ''}`} />
+                        <span>{analyticsLoading ? 'Refreshing...' : 'Refresh Backend Metrics'}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="lg:col-span-7 rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 flex flex-col justify-between gap-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="space-y-1">
+                        <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#173D32] dark:text-[#D8C39E]">
+                          <Cloud className="w-4 h-4" />
+                          <span>Cloud Firestore Live Database</span>
+                        </div>
+                        <h3 className="font-display text-base font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                          {firebaseUser
+                            ? `Connected as ${firebaseUser.email || 'Admin User'}`
+                            : 'Connect Admin Google Account for Cloud Snapshot'}
+                        </h3>
+                        <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">
+                          {firebaseUser
+                            ? cloudSummary
+                              ? `${cloudSummary.waitlistTotal} cloud waitlist records · ${cloudSummary.profilesTotal} cloud student profiles synced from Firestore.`
+                              : 'Authenticated with Firebase. Querying Cloud Firestore collections...'
+                            : 'Waitlist signups and student profiles also mirror to Cloud Firestore. Sign in with the authorized admin Google account to view cloud records.'}
+                        </p>
+                      </div>
+
+                      {firebaseUser && (
+                        <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#DCE6DA] dark:bg-[#173128] px-2.5 py-1 text-[11px] font-semibold text-[#173D32] dark:text-[#7FD1A7]">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Google Verified</span>
+                        </span>
+                      )}
+                    </div>
+
+                    {cloudError && (
+                      <div className="rounded-xl border border-[#B44842]/30 bg-[#B44842]/10 px-3.5 py-2.5 text-xs text-[#B44842] dark:text-[#E57D76]">
+                        {cloudError}
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {!firebaseUser ? (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            setCloudError(null);
+                            try {
+                              await signInWithGooglePopup();
+                            } catch (err) {
+                              setCloudError(
+                                err instanceof Error ? err.message : 'Google sign-in was cancelled.'
+                              );
+                            }
+                          }}
+                          className="min-h-[38px] px-4 rounded-xl border border-[#173D32] dark:border-[#D8C39E] bg-[#DCE6DA]/50 dark:bg-[#173128] text-[#173D32] dark:text-[#D8C39E] text-xs font-semibold inline-flex items-center gap-2"
+                        >
+                          <Cloud className="w-3.5 h-3.5" />
+                          <span>Connect Admin Google Account</span>
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => void loadCloudAnalytics()}
+                            disabled={cloudLoading}
+                            className="min-h-[38px] px-3.5 rounded-xl border border-[#DFD7C8] dark:border-[#214036] text-xs font-semibold inline-flex items-center gap-1.5"
+                          >
+                            <RefreshCw className={`w-3.5 h-3.5 ${cloudLoading ? 'animate-spin' : ''}`} />
+                            <span>{cloudLoading ? 'Syncing Cloud...' : 'Refresh Cloud Firestore'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await signOutFirebase();
+                            }}
+                            className="min-h-[38px] px-3.5 rounded-xl border border-[#DFD7C8] dark:border-[#214036] text-xs font-semibold text-[#747C75] hover:text-[#B44842]"
+                          >
+                            Disconnect Google
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {analytics ? (
+                  <>
+                    {/* Core KPI Strip */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                      <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-1.5">
+                        <p className="text-xs font-semibold text-[#747C75] dark:text-[#A6B5AC]">
+                          Waitlist Signups
+                        </p>
+                        <p className="font-display text-3xl font-bold font-mono text-[#173D32] dark:text-[#D8C39E]">
+                          {analytics.summary.waitlistTotal}
+                        </p>
+                        <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">
+                          {analytics.summary.activeWaitlist} active · {analytics.summary.convertedWaitlist} converted
+                          {cloudSummary ? ` · ${cloudSummary.waitlistTotal} in Cloud` : ''}
+                        </p>
+                      </div>
+
+                      <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-1.5">
+                        <p className="text-xs font-semibold text-[#747C75] dark:text-[#A6B5AC]">
+                          Marketing Consent Rate
+                        </p>
+                        <p className="font-display text-3xl font-bold font-mono text-[#173D32] dark:text-[#D8C39E]">
+                          {analytics.summary.marketingOptInRate}%
+                        </p>
+                        <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">
+                          {analytics.summary.marketingOptInCount} opted in · {analytics.summary.newsletterTotal} newsletter digests
+                        </p>
+                      </div>
+
+                      <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-1.5">
+                        <p className="text-xs font-semibold text-[#747C75] dark:text-[#A6B5AC]">
+                          Student Accounts &amp; Onboarding
+                        </p>
+                        <p className="font-display text-3xl font-bold font-mono text-[#173D32] dark:text-[#D8C39E]">
+                          {analytics.summary.studentAccountsTotal}
+                        </p>
+                        <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">
+                          {analytics.summary.onboardingCompletedCount} onboarded ·{' '}
+                          {analytics.summary.approvedContributors}/{analytics.summary.contributorsTotal} contributors approved
+                        </p>
+                      </div>
+
+                      <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-1.5">
+                        <p className="text-xs font-semibold text-[#747C75] dark:text-[#A6B5AC]">
+                          Published Listings
+                        </p>
+                        <p className="font-display text-3xl font-bold font-mono text-[#173D32] dark:text-[#D8C39E]">
+                          {analytics.summary.publishedOpportunities}
+                        </p>
+                        <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">
+                          {analytics.summary.verifiedOpportunities} verified · {analytics.summary.sampleOpportunities} sample · {analytics.summary.expiredOpportunities} expired
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* 14-Day Trend + Sources & Status */}
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                      <div className="lg:col-span-7 rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-4">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <TrendingUp className="w-4 h-4 text-[#173D32] dark:text-[#D8C39E]" />
+                            <h3 className="font-display text-base font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                              14-Day Waitlist Signups (WAT)
+                            </h3>
+                          </div>
+                          <span className="text-[11px] font-mono text-[#747C75] dark:text-[#A6B5AC]">
+                            Total in window:{' '}
+                            {analytics.waitlistTrendLast14Days.reduce((sum, pt) => sum + pt.count, 0)}
+                          </span>
+                        </div>
+
+                        {(() => {
+                          const maxDaily = Math.max(
+                            1,
+                            ...analytics.waitlistTrendLast14Days.map((d) => d.count)
+                          );
+                          return (
+                            <div className="space-y-2">
+                              <div className="h-36 flex items-end gap-1.5 pt-4">
+                                {analytics.waitlistTrendLast14Days.map((pt) => {
+                                  const heightPct = Math.round((pt.count / maxDaily) * 100);
+                                  return (
+                                    <div
+                                      key={pt.date}
+                                      className="flex-1 h-full flex flex-col justify-end items-center gap-1 group"
+                                      title={`${pt.date}: ${pt.count} signup${pt.count === 1 ? '' : 's'}`}
+                                    >
+                                      <span className="text-[10px] font-mono text-[#747C75] dark:text-[#A6B5AC] opacity-80">
+                                        {pt.count > 0 ? pt.count : ''}
+                                      </span>
+                                      <div
+                                        className={`w-full rounded-t-md transition-all ${
+                                          pt.count > 0
+                                            ? 'bg-[#173D32] dark:bg-[#D8C39E]'
+                                            : 'bg-[#DFD7C8]/60 dark:bg-[#214036]'
+                                        }`}
+                                        style={{ height: `${Math.max(6, heightPct)}%` }}
+                                      />
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                              <div className="flex items-center justify-between text-[10px] font-mono text-[#747C75] dark:text-[#A6B5AC] border-t border-[#DFD7C8]/70 dark:border-[#214036] pt-2">
+                                <span>{analytics.waitlistTrendLast14Days[0]?.date}</span>
+                                <span>{analytics.waitlistTrendLast14Days[6]?.date}</span>
+                                <span>{analytics.waitlistTrendLast14Days[13]?.date}</span>
+                              </div>
+                            </div>
+                          );
+                        })()}
+                      </div>
+
+                      <div className="lg:col-span-5 rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-4">
+                        <h3 className="font-display text-base font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                          Waitlist Status &amp; Signup Sources
+                        </h3>
+                        <div className="grid grid-cols-2 gap-2.5 text-xs">
+                          {[
+                            { label: 'Active', val: analytics.summary.activeWaitlist },
+                            { label: 'Invited', val: analytics.summary.invitedWaitlist },
+                            { label: 'Converted', val: analytics.summary.convertedWaitlist },
+                            { label: 'Unsubscribed', val: analytics.summary.unsubscribedWaitlist },
+                          ].map((s) => (
+                            <div
+                              key={s.label}
+                              className="rounded-xl border border-[#DFD7C8]/80 dark:border-[#214036] bg-[#F7EFE6]/45 dark:bg-[#0B1A15] px-3 py-2 flex items-center justify-between"
+                            >
+                              <span className="text-[#747C75] dark:text-[#A6B5AC]">{s.label}</span>
+                              <span className="font-mono font-semibold text-[#173D32] dark:text-[#D8C39E]">
+                                {s.val}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="space-y-2 pt-1">
+                          <p className="text-xs font-semibold text-[#747C75] dark:text-[#A6B5AC]">
+                            By Acquisition Source
+                          </p>
+                          {analytics.waitlistBySource.length === 0 ? (
+                            <p className="text-xs text-[#747C75]">No waitlist signups recorded yet.</p>
+                          ) : (
+                            analytics.waitlistBySource.map((src) => {
+                              const pct = Math.max(
+                                4,
+                                Math.round((src.count / Math.max(1, analytics.summary.waitlistTotal)) * 100)
+                              );
+                              return (
+                                <div key={src.label} className="space-y-1">
+                                  <div className="flex justify-between text-xs">
+                                    <span className="font-mono">{src.label}</span>
+                                    <span className="font-mono font-semibold">{src.count}</span>
+                                  </div>
+                                  <div className="h-2 rounded-full bg-[#DFD7C8]/60 dark:bg-[#214036] overflow-hidden">
+                                    <div
+                                      className="h-full bg-[#173D32] dark:bg-[#D8C39E] rounded-full"
+                                      style={{ width: `${pct}%` }}
+                                    />
+                                  </div>
+                                </div>
+                              );
+                            })
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Institutions, Student Interests, Locations */}
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                      <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-3">
+                        <div className="flex items-center gap-2">
+                          <GraduationCap className="w-4 h-4 text-[#173D32] dark:text-[#D8C39E]" />
+                          <h3 className="font-display text-base font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                            Top Institutions
+                          </h3>
+                        </div>
+                        {analytics.topInstitutions.length === 0 ? (
+                          <p className="text-xs text-[#747C75]">
+                            No institution data recorded from waitlist or accounts yet.
+                          </p>
+                        ) : (
+                          <div className="space-y-2.5">
+                            {analytics.topInstitutions.map((inst) => {
+                              const maxInst = analytics.topInstitutions[0]?.total || 1;
+                              const pct = Math.max(6, Math.round((inst.total / maxInst) * 100));
+                              return (
+                                <div key={inst.label} className="space-y-1">
+                                  <div className="flex items-center justify-between gap-2 text-xs">
+                                    <span className="truncate font-medium">{inst.label}</span>
+                                    <span className="font-mono text-[#747C75] shrink-0">
+                                      {inst.total} ({inst.waitlistCount}W / {inst.studentCount}A)
+                                    </span>
+                                  </div>
+                                  <div className="h-1.5 rounded-full bg-[#DFD7C8]/60 dark:bg-[#214036] overflow-hidden">
+                                    <div
+                                      className="h-full bg-[#173D32] dark:bg-[#D8C39E] rounded-full"
+                                      style={{ width: `${pct}%` }}
+                                    />
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-3">
+                        <div className="flex items-center gap-2">
+                          <Heart className="w-4 h-4 text-[#173D32] dark:text-[#D8C39E]" />
+                          <h3 className="font-display text-base font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                            Top Student Interests
+                          </h3>
+                        </div>
+                        {analytics.topInterests.length === 0 ? (
+                          <p className="text-xs text-[#747C75]">
+                            Interests populate as students complete onboarding or save accounts.
+                          </p>
+                        ) : (
+                          <div className="space-y-2">
+                            {analytics.topInterests.map((item) => {
+                              const maxInt = analytics.topInterests[0]?.count || 1;
+                              const pct = Math.max(6, Math.round((item.count / maxInt) * 100));
+                              return (
+                                <div key={item.label} className="space-y-1">
+                                  <div className="flex items-center justify-between gap-2 text-xs">
+                                    <span className="truncate font-medium">{item.label}</span>
+                                    <span className="font-mono font-semibold">{item.count}</span>
+                                  </div>
+                                  <div className="h-1.5 rounded-full bg-[#DFD7C8]/60 dark:bg-[#214036] overflow-hidden">
+                                    <div
+                                      className="h-full bg-[#256D4E] dark:bg-[#7FD1A7] rounded-full"
+                                      style={{ width: `${pct}%` }}
+                                    />
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-3">
+                        <div className="flex items-center gap-2">
+                          <MapPin className="w-4 h-4 text-[#173D32] dark:text-[#D8C39E]" />
+                          <h3 className="font-display text-base font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                            Top Student Locations
+                          </h3>
+                        </div>
+                        {analytics.topLocations.length === 0 ? (
+                          <p className="text-xs text-[#747C75]">
+                            No state or country locations recorded yet.
+                          </p>
+                        ) : (
+                          <div className="space-y-2.5">
+                            {analytics.topLocations.map((loc) => {
+                              const maxLoc = analytics.topLocations[0]?.count || 1;
+                              const pct = Math.max(6, Math.round((loc.count / maxLoc) * 100));
+                              return (
+                                <div key={loc.label} className="space-y-1">
+                                  <div className="flex items-center justify-between gap-2 text-xs">
+                                    <span className="truncate font-medium">{loc.label}</span>
+                                    <span className="font-mono font-semibold">{loc.count}</span>
+                                  </div>
+                                  <div className="h-1.5 rounded-full bg-[#DFD7C8]/60 dark:bg-[#214036] overflow-hidden">
+                                    <div
+                                      className="h-full bg-[#173D32] dark:bg-[#D8C39E] rounded-full"
+                                      style={{ width: `${pct}%` }}
+                                    />
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Opportunities Inventory & Submission Funnel */}
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                      <div className="lg:col-span-7 rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-3">
+                        <h3 className="font-display text-base font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                          Opportunities by Category
+                        </h3>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          {analytics.opportunitiesByCategory.map((cat) => {
+                            const maxCat = analytics.opportunitiesByCategory[0]?.count || 1;
+                            const pct = Math.max(6, Math.round((cat.count / maxCat) * 100));
+                            return (
+                              <div key={cat.label} className="space-y-1">
+                                <div className="flex justify-between text-xs">
+                                  <span className="truncate">{cat.label}</span>
+                                  <span className="font-mono font-semibold">{cat.count}</span>
+                                </div>
+                                <div className="h-1.5 rounded-full bg-[#DFD7C8]/60 dark:bg-[#214036] overflow-hidden">
+                                  <div
+                                    className="h-full bg-[#173D32] dark:bg-[#D8C39E] rounded-full"
+                                    style={{ width: `${pct}%` }}
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="lg:col-span-5 rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-4">
+                        <div className="space-y-2">
+                          <h3 className="font-display text-base font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                            Delivery Mode Mix
+                          </h3>
+                          <div className="grid grid-cols-3 gap-2">
+                            {analytics.opportunitiesByMode.map((mode) => (
+                              <div
+                                key={mode.label}
+                                className="rounded-xl border border-[#DFD7C8]/80 dark:border-[#214036] bg-[#F7EFE6]/45 dark:bg-[#0B1A15] p-3 text-center"
+                              >
+                                <p className="text-[11px] text-[#747C75] dark:text-[#A6B5AC]">
+                                  {mode.label}
+                                </p>
+                                <p className="font-display text-xl font-bold font-mono text-[#173D32] dark:text-[#D8C39E] mt-0.5">
+                                  {mode.count}
+                                </p>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="space-y-2">
+                          <h3 className="font-display text-sm font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                            Contributor Submission Pipeline
+                          </h3>
+                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+                            {analytics.submissionFunnel.map((stage) => (
+                              <div
+                                key={stage.status}
+                                className="rounded-xl border border-[#DFD7C8]/70 dark:border-[#214036] px-2.5 py-2 flex items-center justify-between"
+                              >
+                                <span className="capitalize text-[#747C75] dark:text-[#A6B5AC]">
+                                  {stage.status.replace('_', ' ')}
+                                </span>
+                                <span className="font-mono font-semibold">{stage.count}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Cloud Firestore Live Snapshot Panel (when Google Admin authenticated) */}
+                    {cloudSummary && (
+                      <div className="rounded-2xl border border-[#256D4E]/30 bg-[#DCE6DA]/35 dark:bg-[#173128]/55 p-5 space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <Cloud className="w-4 h-4 text-[#173D32] dark:text-[#7FD1A7]" />
+                            <h3 className="font-display text-base font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                              Cloud Firestore Live Breakdown
+                            </h3>
+                          </div>
+                          <span className="text-xs font-mono text-[#173D32] dark:text-[#7FD1A7]">
+                            {cloudSummary.waitlistTotal} Waitlist · {cloudSummary.marketingOptIn} Marketing Opt-In · {cloudSummary.profilesTotal} Student Profiles ({cloudSummary.onboardingCompleted} Onboarded)
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                          <div className="rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-4 space-y-2">
+                            <p className="font-semibold text-[#173D32] dark:text-[#D8C39E]">
+                              Cloud Institutions
+                            </p>
+                            {cloudSummary.topInstitutions.length === 0 ? (
+                              <p className="text-[#747C75]">No cloud institution tags yet.</p>
+                            ) : (
+                              cloudSummary.topInstitutions.map((item) => (
+                                <div key={item.label} className="flex justify-between gap-2">
+                                  <span className="truncate">{item.label}</span>
+                                  <span className="font-mono font-semibold">{item.count}</span>
+                                </div>
+                              ))
+                            )}
+                          </div>
+
+                          <div className="rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-4 space-y-2">
+                            <p className="font-semibold text-[#173D32] dark:text-[#D8C39E]">
+                              Cloud Student Interests
+                            </p>
+                            {cloudSummary.topInterests.length === 0 ? (
+                              <p className="text-[#747C75]">No cloud interest profiles yet.</p>
+                            ) : (
+                              cloudSummary.topInterests.map((item) => (
+                                <div key={item.label} className="flex justify-between gap-2">
+                                  <span className="truncate">{item.label}</span>
+                                  <span className="font-mono font-semibold">{item.count}</span>
+                                </div>
+                              ))
+                            )}
+                          </div>
+
+                          <div className="rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-4 space-y-2">
+                            <p className="font-semibold text-[#173D32] dark:text-[#D8C39E]">
+                              Cloud Locations
+                            </p>
+                            {cloudSummary.topLocations.length === 0 ? (
+                              <p className="text-[#747C75]">No cloud location data yet.</p>
+                            ) : (
+                              cloudSummary.topLocations.map((item) => (
+                                <div key={item.label} className="flex justify-between gap-2">
+                                  <span className="truncate">{item.label}</span>
+                                  <span className="font-mono font-semibold">{item.count}</span>
+                                </div>
+                              ))
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="h-44 rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] animate-pulse" />
+                )}
+              </div>
+            )}
 
             {/* Tab 1: Review Queue with filters, duplicate warnings, inline editing & request_updates */}
             {tab === 'queue' && (
@@ -1236,6 +1962,244 @@ export const AdminPage: React.FC = () => {
                     Add Category
                   </button>
                 </form>
+              </div>
+            )}
+
+            {/* Tab 2B: Waitlist & Newsletter Subscribers */}
+            {tab === 'subscribers' && (
+              <div className="space-y-5">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-4">
+                    <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">Total Waitlist</p>
+                    <p className="mt-1 font-display text-2xl font-bold font-mono text-[#173D32] dark:text-[#D8C39E]">
+                      {subscribersData?.counts.waitlistTotal ?? 0}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-4">
+                    <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">Active Waitlist</p>
+                    <p className="mt-1 font-display text-2xl font-bold font-mono text-[#173D32] dark:text-[#D8C39E]">
+                      {subscribersData?.counts.activeWaitlist ?? 0}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-4">
+                    <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">Marketing Opt-In</p>
+                    <p className="mt-1 font-display text-2xl font-bold font-mono text-[#173D32] dark:text-[#D8C39E]">
+                      {subscribersData?.counts.marketingOptInWaitlist ?? 0}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-4">
+                    <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">Newsletter Digests</p>
+                    <p className="mt-1 font-display text-2xl font-bold font-mono text-[#173D32] dark:text-[#D8C39E]">
+                      {subscribersData?.counts.newsletterTotal ?? 0}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Filters + CSV Exports */}
+                <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-4 space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#747C75]" />
+                      <input
+                        type="search"
+                        value={subQuery}
+                        onChange={(e) => setSubQuery(e.target.value)}
+                        placeholder="Search name, email, school..."
+                        className="w-full min-h-[38px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] pl-8 pr-3 text-xs"
+                      />
+                    </div>
+                    <select
+                      value={subStatus}
+                      onChange={(e) => setSubStatus(e.target.value as 'all' | WaitlistStatus)}
+                      className="min-h-[38px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3 text-xs"
+                    >
+                      <option value="all">All statuses</option>
+                      <option value="active">Active</option>
+                      <option value="invited">Invited</option>
+                      <option value="converted">Converted</option>
+                      <option value="unsubscribed">Unsubscribed</option>
+                    </select>
+                    <input
+                      type="date"
+                      value={subFromDate}
+                      onChange={(e) => setSubFromDate(e.target.value)}
+                      aria-label="Filter subscribers from date"
+                      className="min-h-[38px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3 text-xs"
+                    />
+                    <input
+                      type="date"
+                      value={subToDate}
+                      onChange={(e) => setSubToDate(e.target.value)}
+                      aria-label="Filter subscribers to date"
+                      className="min-h-[38px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3 text-xs"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!adminToken) return;
+                          const csv = await downloadAdminSubscribersCsv(adminToken, 'waitlist');
+                          const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement('a');
+                          a.href = url;
+                          a.download = 'btc-waitlist-subscribers.csv';
+                          a.click();
+                          URL.revokeObjectURL(url);
+                        }}
+                        className="min-h-[38px] px-3.5 rounded-xl bg-[#173D32] dark:bg-[#D8C39E] text-[#F7EFE6] dark:text-[#102C25] text-xs font-semibold inline-flex items-center gap-1.5"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Export Waitlist CSV</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!adminToken) return;
+                          const csv = await downloadAdminSubscribersCsv(adminToken, 'newsletter');
+                          const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement('a');
+                          a.href = url;
+                          a.download = 'btc-newsletter-subscribers.csv';
+                          a.click();
+                          URL.revokeObjectURL(url);
+                        }}
+                        className="min-h-[38px] px-3.5 rounded-xl border border-[#DFD7C8] dark:border-[#214036] text-xs font-semibold inline-flex items-center gap-1.5"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Export Newsletter CSV</span>
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSubQuery('');
+                        setSubStatus('all');
+                        setSubFromDate('');
+                        setSubToDate('');
+                      }}
+                      className="text-xs font-semibold text-[#747C75] hover:text-[#173D32]"
+                    >
+                      Reset filters
+                    </button>
+                  </div>
+                </div>
+
+                {subscribersData &&
+                  (subscribersData.duplicateEmails.length > 0 ||
+                    subscribersData.invalidIds.length > 0) && (
+                    <div className="rounded-xl border border-[#B44842]/30 bg-[#B44842]/10 p-3 text-xs text-[#B44842] dark:text-[#E57D76] space-y-1">
+                      {subscribersData.duplicateEmails.length > 0 && (
+                        <p>
+                          Duplicate emails flagged: {subscribersData.duplicateEmails.join(', ')}
+                        </p>
+                      )}
+                      {subscribersData.invalidIds.length > 0 && (
+                        <p>Invalid record IDs flagged: {subscribersData.invalidIds.join(', ')}</p>
+                      )}
+                    </div>
+                  )}
+
+                {subscribersLoading ? (
+                  <div className="h-32 rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] animate-pulse" />
+                ) : !subscribersData || subscribersData.waitlist.length === 0 ? (
+                  <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-8 text-center text-sm text-[#747C75]">
+                    No waitlist subscribers match this filter yet.
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {subscribersData.waitlist.map((sub) => (
+                      <div
+                        key={sub.id}
+                        className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div className="space-y-0.5 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="font-display text-sm font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                              {sub.full_name}
+                            </p>
+                            <span
+                              className={`text-[10px] font-semibold px-2 py-0.5 rounded-md ${
+                                sub.marketing_consent
+                                  ? 'bg-[#DCE6DA] text-[#173D32] dark:bg-[#173128] dark:text-[#7FD1A7]'
+                                  : 'bg-[#E2E8F0]/70 text-[#52525B] dark:bg-[#2E325C]/60 dark:text-[#B9BFE3]'
+                              }`}
+                            >
+                              {sub.marketing_consent ? 'Newsletter Opt-In' : 'Waitlist Only'}
+                            </span>
+                            <span className="text-[10px] font-mono px-2 py-0.5 rounded-md border border-[#DFD7C8] dark:border-[#214036]">
+                              {sub.status}
+                            </span>
+                          </div>
+                          <p className="text-xs text-[#747C75] dark:text-[#A6B5AC] truncate">
+                            {sub.email}
+                            {sub.institution ? ` · ${sub.institution}` : ''}
+                            {sub.city || sub.country
+                              ? ` · ${[sub.city, sub.state, sub.country].filter(Boolean).join(', ')}`
+                              : ''}
+                          </p>
+                          <p className="text-[11px] font-mono text-[#747C75]">
+                            Source: {sub.source} · Signed up {formatWatDateTime(sub.created_at)}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <select
+                            aria-label={`Status for ${sub.email}`}
+                            value={sub.status}
+                            onChange={async (e) => {
+                              if (!adminToken) return;
+                              await adminUpdateWaitlistStatus(
+                                adminToken,
+                                sub.id,
+                                e.target.value as WaitlistStatus
+                              );
+                              await Promise.all([loadSubscribers(), loadOverview()]);
+                            }}
+                            className="min-h-[36px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/60 dark:bg-[#0B1A15] px-2.5 text-xs font-semibold"
+                          >
+                            <option value="active">active</option>
+                            <option value="invited">invited</option>
+                            <option value="converted">converted</option>
+                            <option value="unsubscribed">unsubscribed</option>
+                          </select>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {subscribersData && subscribersData.newsletter.length > 0 && (
+                  <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-3">
+                    <div className="flex items-center gap-2">
+                      <Mail className="w-4 h-4 text-[#173D32] dark:text-[#D8C39E]" />
+                      <h3 className="font-display text-sm font-semibold">
+                        Separate Newsletter Digest Opt-Ins ({subscribersData.newsletter.length})
+                      </h3>
+                    </div>
+                    <div className="divide-y divide-[#DFD7C8]/60 dark:divide-[#214036]/60">
+                      {subscribersData.newsletter.map((nl) => (
+                        <div
+                          key={nl.id}
+                          className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                        >
+                          <div>
+                            <span className="font-semibold">{nl.first_name}</span> · {nl.email}
+                          </div>
+                          <span className="font-mono text-[11px] text-[#747C75]">
+                            {nl.frequency} · {formatWatDate(nl.subscribed_at)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 

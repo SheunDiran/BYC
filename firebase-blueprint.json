@@ -1,0 +1,335 @@
+{
+  "entities": {
+    "WaitlistSubscriber": {
+      "title": "WaitlistSubscriber",
+      "description": "Student or visitor who joined the Beyond the Classroom early-access waitlist.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique waitlist record identifier.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "full_name": {
+          "type": "string",
+          "description": "Subscriber full name.",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Lowercase normalized email address.",
+          "minLength": 5,
+          "maxLength": 180
+        },
+        "institution": {
+          "type": "string",
+          "description": "Optional university or school name.",
+          "maxLength": 180
+        },
+        "country": {
+          "type": "string",
+          "description": "Optional country name.",
+          "maxLength": 100
+        },
+        "state": {
+          "type": "string",
+          "description": "Optional state or region.",
+          "maxLength": 100
+        },
+        "city": {
+          "type": "string",
+          "description": "Optional city name.",
+          "maxLength": 100
+        },
+        "marketing_consent": {
+          "type": "boolean",
+          "description": "Separate optional newsletter/marketing consent flag."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "invited", "converted", "unsubscribed"],
+          "description": "Lifecycle state of the waitlist record."
+        },
+        "source": {
+          "type": "string",
+          "description": "Signup surface identifier.",
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "full_name",
+        "email",
+        "institution",
+        "country",
+        "state",
+        "city",
+        "marketing_consent",
+        "status",
+        "source",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StudentProfileCloud": {
+      "title": "StudentProfileCloud",
+      "description": "Authenticated student personalisation profile isolated to its owner or verified admins.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the student owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "full_name": {
+          "type": "string",
+          "description": "Display name.",
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified account email address.",
+          "maxLength": 180
+        },
+        "interests": {
+          "type": "array",
+          "description": "Selected standard interest tags (max 25)."
+        },
+        "custom_interests": {
+          "type": "array",
+          "description": "Student custom interest labels (max 15)."
+        },
+        "institution": {
+          "type": "string",
+          "description": "Selected or manually entered school.",
+          "maxLength": 180
+        },
+        "institution_id": {
+          "type": "string",
+          "description": "Catalog institution identifier if matched.",
+          "maxLength": 80
+        },
+        "institution_country": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "institution_state": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "institution_city": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "location_country": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "location_state": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "location_city": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "saved_ids": {
+          "type": "array",
+          "description": "Saved opportunity IDs (max 150)."
+        },
+        "onboarding_completed": {
+          "type": "boolean"
+        },
+        "onboarding_step": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "full_name",
+        "email",
+        "interests",
+        "custom_interests",
+        "institution",
+        "institution_id",
+        "institution_country",
+        "institution_state",
+        "institution_city",
+        "location_country",
+        "location_state",
+        "location_city",
+        "saved_ids",
+        "onboarding_completed",
+        "onboarding_step",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OpportunityRecord": {
+      "title": "OpportunityRecord",
+      "description": "Verified or curated student opportunity stored in Firestore.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "slug": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "title": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 200
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "organiser": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "institution": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["Physical", "Online", "Hybrid"]
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "status": {
+          "type": "string",
+          "enum": ["published", "expired", "cancelled", "archived"]
+        },
+        "featured": {
+          "type": "boolean"
+        },
+        "is_sample": {
+          "type": "boolean"
+        },
+        "deadline_at": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "source_url": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "registration_url": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "slug",
+        "title",
+        "category",
+        "organiser",
+        "institution",
+        "summary",
+        "mode",
+        "location",
+        "status",
+        "featured",
+        "is_sample",
+        "deadline_at",
+        "source_url",
+        "registration_url",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Explicit admin allowlist record keyed by verified UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 180
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/waitlist_subscribers/{subscriberId}": {
+      "schema": { "$ref": "#/entities/WaitlistSubscriber" },
+      "description": "Public waitlist submissions (create-only by visitors with status locked to 'active'); readable and manageable exclusively by verified admins."
+    },
+    "/student_profiles/{uid}": {
+      "schema": { "$ref": "#/entities/StudentProfileCloud" },
+      "description": "Private student personalisation profile readable/writable only by the matching authenticated user or verified admins."
+    },
+    "/opportunities/{opportunityId}": {
+      "schema": { "$ref": "#/entities/OpportunityRecord" },
+      "description": "Published student opportunities readable publicly; non-published statuses and all writes restricted to verified admins."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Trusted administrator membership documents; non-writable by non-admins."
+    }
+  }
+}

@@ -3,6 +3,7 @@ import { sanitizeChecklistIds, toggleChecklistId } from '../lib/cvReadiness.ts';
 import type {
   InterestTag,
   OpportunityCategory,
+  PublicStudentUser,
   ReminderWindowDays,
   StudentProfile,
   TrackerStatus,
@@ -32,7 +33,10 @@ export interface OpportunityPrepState {
 const DEFAULT_PREFERENCES: UserPreferences = {
   categories: [],
   tags: [],
+  interests: [],
+  customInterests: [],
   onboardingComplete: false,
+  onboardingStep: 1,
   emailDigestEnabled: false,
   pushRemindersEnabled: false,
   reminderIntervals: [7, 3, 1],
@@ -43,6 +47,13 @@ const DEFAULT_PROFILE: StudentProfile = {
   name: '',
   email: '',
   institution: '',
+  institutionId: '',
+  institutionCountry: '',
+  institutionState: '',
+  institutionCity: '',
+  country: '',
+  state: '',
+  city: '',
   course: '',
   academicLevel: '',
   location: '',
@@ -105,7 +116,19 @@ export function getStoredPreferences(): UserPreferences {
       ? (parsed.categories as OpportunityCategory[])
       : [],
     tags: Array.isArray(parsed.tags) ? (parsed.tags as InterestTag[]) : [],
+    interests: Array.isArray(parsed.interests)
+      ? parsed.interests.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+      : [],
+    customInterests: Array.isArray(parsed.customInterests)
+      ? parsed.customInterests.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+      : [],
     onboardingComplete: Boolean(parsed.onboardingComplete),
+    onboardingStep:
+      typeof parsed.onboardingStep === 'number' &&
+      parsed.onboardingStep >= 1 &&
+      parsed.onboardingStep <= 5
+        ? parsed.onboardingStep
+        : 1,
     emailDigestEnabled: Boolean(parsed.emailDigestEnabled),
     pushRemindersEnabled: Boolean(parsed.pushRemindersEnabled),
     reminderIntervals,
@@ -119,6 +142,16 @@ export function getStoredProfile(): StudentProfile {
     name: typeof parsed.name === 'string' ? parsed.name : '',
     email: typeof parsed.email === 'string' ? parsed.email : '',
     institution: typeof parsed.institution === 'string' ? parsed.institution : '',
+    institutionId: typeof parsed.institutionId === 'string' ? parsed.institutionId : '',
+    institutionCountry:
+      typeof parsed.institutionCountry === 'string' ? parsed.institutionCountry : '',
+    institutionState:
+      typeof parsed.institutionState === 'string' ? parsed.institutionState : '',
+    institutionCity:
+      typeof parsed.institutionCity === 'string' ? parsed.institutionCity : '',
+    country: typeof parsed.country === 'string' ? parsed.country : '',
+    state: typeof parsed.state === 'string' ? parsed.state : '',
+    city: typeof parsed.city === 'string' ? parsed.city : '',
     course: typeof parsed.course === 'string' ? parsed.course : '',
     academicLevel: typeof parsed.academicLevel === 'string' ? parsed.academicLevel : '',
     location: typeof parsed.location === 'string' ? parsed.location : '',
@@ -266,6 +299,8 @@ export function useAppStorage() {
       ...current,
       categories: [],
       tags: [],
+      interests: [],
+      customInterests: [],
       onboardingComplete: true,
       updatedAt: new Date().toISOString(),
     };
@@ -276,6 +311,48 @@ export function useAppStorage() {
   const resetOnboarding = useCallback(() => {
     safeWriteJson(PREFS_KEY, DEFAULT_PREFERENCES);
     setPreferencesState(DEFAULT_PREFERENCES);
+  }, []);
+
+  const applyServerStudentProfile = useCallback((user: PublicStudentUser) => {
+    const currentPrefs = getStoredPreferences();
+    const nextPrefs: UserPreferences = {
+      ...currentPrefs,
+      interests: user.profile.interests || [],
+      customInterests: user.profile.custom_interests || [],
+      onboardingComplete: Boolean(user.profile.onboarding_completed),
+      onboardingStep: user.profile.onboarding_step || 1,
+      updatedAt: new Date().toISOString(),
+    };
+    safeWriteJson(PREFS_KEY, nextPrefs);
+    setPreferencesState(nextPrefs);
+
+    const currentProf = getStoredProfile();
+    const locationParts = [
+      user.profile.location_city,
+      user.profile.location_state,
+      user.profile.location_country,
+    ].filter(Boolean);
+    const nextProf: StudentProfile = {
+      ...currentProf,
+      name: user.full_name || currentProf.name,
+      email: user.email || currentProf.email,
+      institution: user.profile.institution || '',
+      institutionId: user.profile.institution_id || '',
+      institutionCountry: user.profile.institution_country || '',
+      institutionState: user.profile.institution_state || '',
+      institutionCity: user.profile.institution_city || '',
+      country: user.profile.location_country || '',
+      state: user.profile.location_state || '',
+      city: user.profile.location_city || '',
+      location: locationParts.join(', ') || currentProf.location,
+      course: user.profile.course || currentProf.course,
+      academicLevel: user.profile.academic_level || currentProf.academicLevel,
+      skills: user.profile.skills?.length ? user.profile.skills : currentProf.skills,
+      careerInterests: user.profile.career_interests || currentProf.careerInterests,
+      updatedAt: new Date().toISOString(),
+    };
+    safeWriteJson(PROFILE_KEY, nextProf);
+    setProfileState(nextProf);
   }, []);
 
   const toggleSavedId = useCallback((id: string) => {
@@ -457,6 +534,7 @@ export function useAppStorage() {
     toggleReminderInterval,
     clearPreferences,
     resetOnboarding,
+    applyServerStudentProfile,
     profile,
     saveProfile,
     clearProfile,

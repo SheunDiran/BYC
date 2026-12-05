@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, Menu, WifiOff, X } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion, useScroll, useSpring } from 'motion/react';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
+import { useAuthSession } from '../hooks/useAuthContext.tsx';
 import { useOnlineStatus } from '../hooks/useOnlineStatus.ts';
 import { BeyondAIFloatingTrigger } from './BeyondAIFloatingTrigger.tsx';
 import { BrandMark } from './BrandMark.tsx';
@@ -34,6 +35,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   const location = useLocation();
   const navigate = useNavigate();
   const { resetIntroSeen } = useAppStorage();
+  const { studentUser } = useAuthSession();
   const shouldReduceMotion = useReducedMotion();
   const { scrollYProgress } = useScroll();
   const scaleX = useSpring(scrollYProgress, {
@@ -66,8 +68,6 @@ export const AppShell: React.FC<AppShellProps> = ({
   }, [drawerOpen]);
 
   const isOverlayHero = transparentHero && !scrolled;
-  const isVolunteeringView =
-    location.pathname === '/opportunities' && location.search.includes('Volunteering');
   const isKnowledgeView = location.pathname.startsWith('/knowledge');
 
   const desktopHeaderSurface = isOverlayHero
@@ -93,15 +93,10 @@ export const AppShell: React.FC<AppShellProps> = ({
     {
       to: '/opportunities',
       label: 'Opportunities',
-      active: location.pathname.startsWith('/opportunities') && !isVolunteeringView,
+      active: location.pathname.startsWith('/opportunities'),
     },
     { to: CINEMATIC_KNOWLEDGE_ENTRY, label: 'Knowledge Hub', active: isKnowledgeView },
-    { to: '/calendar', label: 'Events', active: location.pathname === '/calendar' },
-    {
-      to: '/opportunities?category=Volunteering',
-      label: 'Volunteering',
-      active: isVolunteeringView,
-    },
+    { to: '/about', label: 'About', active: location.pathname === '/about' },
     { to: '/contribute', label: 'Post', active: location.pathname === '/contribute' },
   ];
 
@@ -142,17 +137,17 @@ export const AppShell: React.FC<AppShellProps> = ({
 
           <div className="flex items-center gap-3 shrink-0">
             <Link
-              to="/contribute?mode=login"
+              to={studentUser ? '/profile' : '/profile?mode=login'}
               className="text-sm font-medium whitespace-nowrap shrink-0 px-2.5 py-2 text-[#18181B] dark:text-[#FFFFFF] hover:text-[#0F766E] dark:hover:text-[#5EEAD4] transition-colors"
             >
-              Sign in
+              {studentUser ? studentUser.full_name.split(' ')[0] : 'Sign in'}
             </Link>
 
             <Link
               to="/interests"
               className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold whitespace-nowrap shrink-0 min-h-[40px] bg-[#18181B] text-[#FFFFFF] hover:bg-[#0F766E] dark:bg-[#0F766E] dark:hover:bg-[#14B8A6] transition-colors"
             >
-              <span>Get started</span>
+              <span>{studentUser ? 'Personalise' : 'Get started'}</span>
               <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </Link>
 
@@ -344,13 +339,13 @@ export const AppShell: React.FC<AppShellProps> = ({
 
       <BeyondAIFloatingTrigger />
 
-      {/* Mobile Fixed 5-Tab Thumb Bar with prominent Know.Hub direct cinematic entry */}
+      {/* Mobile Fixed 4-Tab Thumb Bar with prominent Know.Hub direct cinematic entry */}
       {!hideBottomNav && (
         <nav
           aria-label="Mobile navigation"
           className="md:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF]/95 dark:bg-[#111424]/95 backdrop-blur-md pb-safe"
         >
-          <div className="grid grid-cols-5 h-16 items-center">
+          <div className="grid grid-cols-4 h-16 items-center">
             <NavLink to="/home" className={({ isActive }) => getMobileTabClass(isActive)}>
               {({ isActive }) => (
                 <>
@@ -376,16 +371,6 @@ export const AppShell: React.FC<AppShellProps> = ({
                 <span className="mt-1 w-5 h-[2px] rounded-full bg-[#0F766E] dark:bg-[#5EEAD4]" />
               )}
             </Link>
-            <NavLink to="/calendar" className={({ isActive }) => getMobileTabClass(isActive)}>
-              {({ isActive }) => (
-                <>
-                  <span>Events</span>
-                  {isActive && (
-                    <span className="mt-1 w-5 h-[2px] rounded-full bg-[#0F766E] dark:bg-[#5EEAD4]" />
-                  )}
-                </>
-              )}
-            </NavLink>
             <NavLink to="/saved" className={({ isActive }) => getMobileTabClass(isActive)}>
               {({ isActive }) => (
                 <>
@@ -431,7 +416,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                       num: '02',
                       to: '/opportunities',
                       label: 'Opportunities',
-                      active: location.pathname.startsWith('/opportunities') && !isVolunteeringView,
+                      active: location.pathname.startsWith('/opportunities'),
                     },
                     {
                       num: '03',
@@ -439,12 +424,11 @@ export const AppShell: React.FC<AppShellProps> = ({
                       label: 'Knowledge Hub',
                       active: isKnowledgeView,
                     },
-                    { num: '04', to: '/calendar', label: 'Events', active: location.pathname === '/calendar' },
                     {
-                      num: '05',
-                      to: '/opportunities?category=Volunteering',
-                      label: 'Volunteering',
-                      active: isVolunteeringView,
+                      num: '04',
+                      to: '/about',
+                      label: 'About',
+                      active: location.pathname === '/about',
                     },
                   ].map((item) => (
                     <li key={item.to}>
@@ -479,18 +463,18 @@ export const AppShell: React.FC<AppShellProps> = ({
 
               <div className="px-5 pt-6 grid grid-cols-2 gap-3">
                 <Link
-                  to="/contribute?mode=login"
+                  to={studentUser ? '/profile' : '/profile?mode=login'}
                   onClick={() => setDrawerOpen(false)}
                   className="min-h-[48px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] text-sm font-semibold flex items-center justify-center"
                 >
-                  Sign in
+                  {studentUser ? studentUser.full_name.split(' ')[0] : 'Sign in'}
                 </Link>
                 <Link
-                  to="/contribute"
+                  to="/interests"
                   onClick={() => setDrawerOpen(false)}
                   className="min-h-[48px] rounded-xl bg-[#0F766E] text-[#FFFFFF] text-sm font-semibold flex items-center justify-center gap-1.5"
                 >
-                  <span>Post Opportunity</span>
+                  <span>{studentUser ? 'Personalise' : 'Get started'}</span>
                   <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </Link>
               </div>

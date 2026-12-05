@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { CheckCircle2, HelpCircle, Mail, ShieldCheck } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { AppShell } from '../components/AppShell.tsx';
+import { WaitlistSection } from '../components/WaitlistSection.tsx';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
 
 export const AboutPage: React.FC = () => {
@@ -114,6 +115,7 @@ export const AboutPage: React.FC = () => {
           </Link>
         </motion.section>
       </div>
+      <WaitlistSection source="about_waitlist" />
     </AppShell>
   );
 };

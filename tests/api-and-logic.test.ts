@@ -16,6 +16,13 @@ import {
   getOpportunityStatusInfo,
   sortOpportunitiesList,
 } from '../src/lib/opportunityIntelligence.ts';
+import {
+  buildPersonalizedDashboard,
+  deduplicateInterests,
+  searchInstitutions,
+  validateCustomInterest,
+} from '../src/lib/personalisation.ts';
+import { computeAdminAnalytics } from '../src/lib/adminAnalytics.ts';
 import { deriveInAppUpdates } from '../src/lib/updates.ts';
 import { INITIAL_CATEGORIES, INITIAL_SAMPLE_OPPORTUNITIES } from '../src/server/seedData.ts';
 import {
@@ -31,7 +38,10 @@ import {
   newsletterSchema,
   newsletterUpdateSchema,
   reportSchema,
+  studentProfileUpdateSchema,
+  studentRegisterSchema,
   submissionSchema,
+  waitlistSignupSchema,
 } from '../src/shared/validation.ts';
 
 test('URL sanitizer permits http/https and rejects javascript/data schemes', () => {
@@ -435,3 +445,256 @@ test('A-G faceted filtering, 6-mode sorting, and strict related opportunities be
     );
   }
 });
+
+test('Phase 1 waitlist and student schemas enforce validation rules and separate marketing consent', () => {
+  // Waitlist succeeds even with marketing_consent: false and empty institution
+  assert.equal(
+    waitlistSignupSchema.safeParse({
+      full_name: '  Amina Bello  ',
+      email: 'AMINA@UNILAG.EDU.NG',
+      institution: '',
+      marketing_consent: false,
+    }).success,
+    true
+  );
+
+  // Rejects invalid email or missing name
+  assert.equal(
+    waitlistSignupSchema.safeParse({
+      full_name: 'A',
+      email: 'invalid-email',
+      marketing_consent: false,
+    }).success,
+    false
+  );
+
+  // Student registration & profile update validation
+  assert.equal(
+    studentRegisterSchema.safeParse({
+      full_name: 'Tunde Adeyemi',
+      email: 'tunde@oauife.edu.ng',
+      password: 'password123',
+      institution: 'Obafemi Awolowo University',
+      location_country: 'Nigeria',
+      location_state: 'Osun',
+      location_city: 'Ile-Ife',
+      interests: ['Software development', 'Hackathons'],
+      custom_interests: ['Agritech'],
+    }).success,
+    true
+  );
+
+  assert.equal(
+    studentProfileUpdateSchema.safeParse({
+      institution: 'University of Lagos',
+      location_country: 'Nigeria',
+      location_state: 'Lagos',
+      location_city: 'Akoka',
+      custom_interests: ['Climate Policy'],
+      onboarding_completed: true,
+      onboarding_step: 5,
+    }).success,
+    true
+  );
+});
+
+test('Phase 1 custom interests validator prevents duplicates, blank values, and normalizes spacing', () => {
+  assert.deepEqual(
+    validateCustomInterest('  Climate   Tech  ', ['Software development'], []),
+    { ok: true, value: 'Climate Tech' }
+  );
+
+  // Duplicate of standard interest
+  assert.equal(
+    validateCustomInterest('artificial intelligence', ['Artificial intelligence'], []).ok,
+    false
+  );
+
+  // Duplicate of existing custom interest
+  assert.equal(
+    validateCustomInterest('EdTech', [], ['edtech']).ok,
+    false
+  );
+
+  assert.deepEqual(
+    deduplicateInterests(['  AI ', 'ai', 'Leadership programmes']),
+    ['AI', 'Leadership programmes']
+  );
+});
+
+test('Phase 1 institution search covers Nigerian and international schools cleanly', () => {
+  const unilag = searchInstitutions('UNILAG');
+  assert.ok(unilag.some((i) => i.name === 'University of Lagos'));
+
+  const oxford = searchInstitutions('Oxford', 'United Kingdom');
+  assert.ok(oxford.some((i) => i.name.includes('Oxford')));
+
+  assert.equal(searchInstitutions('Unlisted Private College Xyz').length, 0);
+});
+
+test('Phase 1 personalization separates physical nearby venues from remote-accessible opportunities and never invents distances', () => {
+  const publishedSamples = INITIAL_SAMPLE_OPPORTUNITIES.filter(
+    (o) => o.status === 'published'
+  );
+
+  // Student in an unmapped town in FCT Abuja interested in AI & Data Science
+  const abujaStudentFeed = buildPersonalizedDashboard(publishedSamples, {
+    interests: ['Artificial intelligence', 'Data science', 'Volunteering'],
+    customInterests: ['Civic Innovation'],
+    institution: 'Custom Unmapped College Abuja',
+    country: 'Nigeria',
+    state: 'FCT Abuja',
+    city: 'Bwari Rural Ward',
+    userLat: null,
+    userLng: null,
+  });
+
+  // Remote AI bootcamp coordinated from Lagos must still appear as recommended + remote for Abuja student
+  assert.ok(
+    abujaStudentFeed.remote.some(
+      (item) => item.opportunity.id === 'sample-ai-data-remote-bootcamp'
+    )
+  );
+  assert.ok(
+    abujaStudentFeed.byInterests.some(
+      (item) => item.opportunity.id === 'sample-ai-data-remote-bootcamp'
+    )
+  );
+
+  // Abuja physical summit should match Abuja student's nearby list via state match, with null distanceKm when no GPS/city coords exist
+  const abujaNearby = abujaStudentFeed.nearby.find(
+    (item) => item.opportunity.id === 'sample-abuja-civic-youth-summit'
+  );
+  assert.ok(abujaNearby);
+  assert.equal(abujaNearby.distanceKm, null);
+
+  // Lagos physical events should NOT appear in Abuja student's physical nearby list
+  assert.equal(
+    abujaStudentFeed.nearby.some(
+      (item) => item.opportunity.opportunity_location?.state === 'Lagos'
+    ),
+    false
+  );
+
+  // When explicit coordinates near Yaba Lagos are passed, distanceKm is computed cleanly
+  const lagosGeoFeed = buildPersonalizedDashboard(publishedSamples, {
+    interests: ['Software development'],
+    institution: 'University of Lagos',
+    country: 'Nigeria',
+    state: 'Lagos',
+    city: 'Akoka / Yaba',
+    userLat: 6.5158,
+    userLng: 3.3898,
+    radiusKm: 50,
+  });
+  const lagosPhysical = lagosGeoFeed.nearby.find(
+    (item) => item.opportunity.mode !== 'Online'
+  );
+  assert.ok(lagosPhysical);
+  assert.equal(typeof lagosPhysical.distanceKm, 'number');
+  assert.ok((lagosPhysical.distanceKm ?? 999) < 50);
+});
+
+test('computeAdminAnalytics aggregates waitlist, consent rate, top institutions, interests, and 14-day trend', () => {
+  const fixedNow = new Date('2026-06-15T12:00:00.000Z');
+  const result = computeAdminAnalytics(
+    {
+      waitlist_subscribers: [
+        {
+          id: 'wl-1',
+          full_name: 'Tunde Ade',
+          email: 'tunde@unilag.edu.ng',
+          institution: 'University of Lagos',
+          country: 'Nigeria',
+          state: 'Lagos',
+          city: 'Akoka',
+          marketing_consent: true,
+          status: 'active',
+          source: 'landing_waitlist',
+          created_at: '2026-06-15T09:00:00.000Z',
+          updated_at: '2026-06-15T09:00:00.000Z',
+        },
+        {
+          id: 'wl-2',
+          full_name: 'Chidi Obi',
+          email: 'chidi@unn.edu.ng',
+          institution: 'University of Nigeria, Nsukka',
+          country: 'Nigeria',
+          state: 'Enugu',
+          city: 'Nsukka',
+          marketing_consent: false,
+          status: 'converted',
+          source: 'interests_onboarding',
+          created_at: '2026-06-14T10:00:00.000Z',
+          updated_at: '2026-06-14T10:00:00.000Z',
+        },
+      ],
+      newsletter: [
+        {
+          id: 'nl-1',
+          first_name: 'Tunde',
+          email: 'tunde@unilag.edu.ng',
+          consent: true,
+          categories: ['Internships'],
+          frequency: 'weekly',
+          verified: true,
+          subscribed_at: '2026-06-15T09:00:00.000Z',
+        },
+      ],
+      users: [
+        {
+          id: 'usr-1',
+          full_name: 'Adaeze Eze',
+          email: 'ada@unilag.edu.ng',
+          password_hash: 'hash',
+          role: 'student',
+          created_at: '2026-06-10T10:00:00.000Z',
+          updated_at: '2026-06-10T10:00:00.000Z',
+          profile: {
+            interests: ['Internships', 'Artificial intelligence'],
+            custom_interests: ['Climate Tech'],
+            institution: 'University of Lagos',
+            institution_id: 'unilag',
+            institution_country: 'Nigeria',
+            institution_state: 'Lagos',
+            institution_city: 'Akoka',
+            location_country: 'Nigeria',
+            location_state: 'Lagos',
+            location_city: 'Yaba',
+            course: 'Computer Science',
+            academic_level: '300 Level',
+            skills: ['TypeScript'],
+            career_interests: 'Product Engineering',
+            marketing_consent: true,
+            onboarding_completed: true,
+            onboarding_step: 4,
+            updated_at: '2026-06-10T10:00:00.000Z',
+          },
+        },
+      ],
+      contributors: [],
+      opportunities: INITIAL_SAMPLE_OPPORTUNITIES,
+      submissions: [],
+      reports: [],
+    },
+    fixedNow
+  );
+
+  assert.equal(result.summary.waitlistTotal, 2);
+  assert.equal(result.summary.activeWaitlist, 1);
+  assert.equal(result.summary.convertedWaitlist, 1);
+  assert.equal(result.summary.marketingOptInCount, 1);
+  assert.equal(result.summary.marketingOptInRate, 50);
+  assert.equal(result.summary.studentAccountsTotal, 1);
+  assert.equal(result.summary.onboardingCompletedCount, 1);
+  assert.equal(result.waitlistTrendLast14Days.length, 14);
+  assert.equal(result.waitlistTrendLast14Days[13]?.date, '2026-06-15');
+  assert.equal(result.waitlistTrendLast14Days[13]?.count, 1);
+  assert.equal(result.waitlistTrendLast14Days[12]?.date, '2026-06-14');
+  assert.equal(result.waitlistTrendLast14Days[12]?.count, 1);
+  assert.equal(result.topInstitutions[0]?.label, 'University of Lagos');
+  assert.equal(result.topInstitutions[0]?.total, 2);
+  assert.ok(result.topInterests.some((i) => i.label === 'Climate Tech'));
+  assert.equal(result.topLocations[0]?.label, 'Lagos, Nigeria');
+});
+

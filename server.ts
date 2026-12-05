@@ -7,18 +7,22 @@ import fs from 'fs';
 import path from 'path';
 import {
   claimInitialAdminPasscode,
+  createEmptyStudentAccountProfile,
   getAdminAuthStatus,
   getStore,
   hashPassword,
   issueAdminToken,
   issueContributorToken,
+  issueStudentToken,
   makeUniqueSlug,
   sanitizePublicContributor,
+  sanitizePublicStudentUser,
   saveStore,
   verifyAdminPasscode,
   verifyAdminToken,
   verifyContributorToken,
   verifyPasswordHash,
+  verifyStudentToken,
 } from './src/server/store.ts';
 import {
   DEFAULT_OPPORTUNITY_CATEGORIES,
@@ -37,8 +41,10 @@ import {
   type PlatformAnnouncement,
   type PublicConfigResponse,
   type ReportRecord,
+  type StoredStudentUser,
   type SubmissionProposedFields,
   type SubmissionRecord,
+  type WaitlistSubscriber,
 } from './src/shared/types.ts';
 import {
   deriveOpportunityFacets,
@@ -46,7 +52,18 @@ import {
   sortOpportunitiesList,
 } from './src/lib/opportunityIntelligence.ts';
 import {
+  ALL_STANDARD_INTERESTS,
+  INSTITUTIONS_CATALOG,
+  buildPersonalizedDashboard,
+  deduplicateInterests,
+  findInstitutionByNameOrId,
+  resolveLocationFromCoords,
+  searchInstitutions,
+} from './src/lib/personalisation.ts';
+import { computeAdminAnalytics } from './src/lib/adminAnalytics.ts';
+import {
   adminOpportunityPatchSchema,
+  adminSubscriberPatchSchema,
   aiExplainSchema,
   contributorLoginSchema,
   contributorRegisterSchema,
@@ -55,7 +72,11 @@ import {
   newsletterSchema,
   newsletterUpdateSchema,
   reportSchema,
+  studentLoginSchema,
+  studentProfileUpdateSchema,
+  studentRegisterSchema,
   submissionSchema,
+  waitlistSignupSchema,
 } from './src/shared/validation.ts';
 import { getKnowledgeSegmentText } from './src/data/knowledgeArticles.ts';
 
@@ -91,6 +112,7 @@ function rateLimit(maxRequests: number, windowMs: number) {
 
 interface AuthedRequest extends Request {
   contributor?: ContributorAccount;
+  studentUser?: StoredStudentUser;
 }
 
 function requireAdmin(req: Request, res: Response, next: NextFunction) {
@@ -127,6 +149,34 @@ function requireContributor(req: AuthedRequest, res: Response, next: NextFunctio
   }
   req.contributor = contributor;
   return next();
+}
+
+function requireStudentUser(req: AuthedRequest, res: Response, next: NextFunction) {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return res.status(401).json({ error: 'Student sign-in required.' });
+  }
+  const token = authHeader.slice('Bearer '.length).trim();
+  const userId = verifyStudentToken(token);
+  if (!userId) {
+    return res.status(401).json({ error: 'Invalid or expired student session.' });
+  }
+  const store = getStore();
+  const user = store.users.find((u) => u.id === userId);
+  if (!user) {
+    return res.status(401).json({ error: 'Student account not found.' });
+  }
+  req.studentUser = user;
+  return next();
+}
+
+function escapeCsvCell(value: unknown): string {
+  const raw = String(value ?? '').replace(/\r?\n/g, ' ');
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  if (safe.includes(',') || safe.includes('"') || safe.includes('\n')) {
+    return `"${safe.replace(/"/g, '""')}"`;
+  }
+  return safe;
 }
 
 function sanitizePublicOpportunity(opp: Opportunity): Omit<Opportunity, 'rejection_reason'> {
@@ -667,6 +717,110 @@ app.get('/api/opportunities', (req: Request, res: Response) => {
   });
 });
 
+// Personalized Opportunity Discovery Endpoint (must sit BEFORE /api/opportunities/:slug)
+app.get('/api/opportunities/personalized', (req: Request, res: Response) => {
+  const store = getStore();
+  const authHeader = req.headers.authorization;
+  let authedUser: StoredStudentUser | undefined;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const uid = verifyStudentToken(authHeader.slice('Bearer '.length).trim());
+    if (uid) authedUser = store.users.find((u) => u.id === uid);
+  }
+
+  const splitParam = (val: unknown): string[] =>
+    typeof val === 'string' && val.trim()
+      ? val
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : [];
+
+  const qInterests = splitParam(req.query.interests);
+  const qCustom = splitParam(req.query.customInterests);
+  const latNum = typeof req.query.lat === 'string' ? Number(req.query.lat) : Number.NaN;
+  const lngNum = typeof req.query.lng === 'string' ? Number(req.query.lng) : Number.NaN;
+  const radiusNum = typeof req.query.radiusKm === 'string' ? Number(req.query.radiusKm) : 80;
+
+  const hasValidCoords =
+    !Number.isNaN(latNum) &&
+    !Number.isNaN(lngNum) &&
+    latNum >= -90 &&
+    latNum <= 90 &&
+    lngNum >= -180 &&
+    lngNum <= 180;
+
+  const nearestCityFromCoords = hasValidCoords
+    ? resolveLocationFromCoords(latNum, lngNum)
+    : null;
+
+  const p = authedUser?.profile;
+  const input = {
+    interests: qInterests.length > 0 ? qInterests : p?.interests || [],
+    customInterests: qCustom.length > 0 ? qCustom : p?.custom_interests || [],
+    institution:
+      (typeof req.query.institution === 'string' && req.query.institution.trim()) ||
+      p?.institution ||
+      '',
+    institutionCountry: p?.institution_country || '',
+    institutionState: p?.institution_state || '',
+    institutionCity: p?.institution_city || '',
+    country:
+      (typeof req.query.country === 'string' && req.query.country.trim()) ||
+      p?.location_country ||
+      nearestCityFromCoords?.country ||
+      '',
+    state:
+      (typeof req.query.state === 'string' && req.query.state.trim()) ||
+      p?.location_state ||
+      nearestCityFromCoords?.state ||
+      '',
+    city:
+      (typeof req.query.city === 'string' && req.query.city.trim()) ||
+      p?.location_city ||
+      nearestCityFromCoords?.city ||
+      '',
+    userLat: hasValidCoords ? latNum : null,
+    userLng: hasValidCoords ? lngNum : null,
+    radiusKm: !Number.isNaN(radiusNum) && radiusNum > 0 ? Math.min(radiusNum, 500) : 80,
+  };
+
+  const openList = filterOpportunitiesList(store.opportunities, { includeClosed: false });
+  const buckets = buildPersonalizedDashboard(openList, input);
+
+  res.json({
+    buckets: {
+      recommendedForYou: buckets.recommendedForYou.map((item) => ({
+        ...item,
+        opportunity: sanitizePublicOpportunity(item.opportunity),
+      })),
+      byInterests: buckets.byInterests.map((item) => ({
+        ...item,
+        opportunity: sanitizePublicOpportunity(item.opportunity),
+      })),
+      nearby: buckets.nearby.map((item) => ({
+        ...item,
+        opportunity: sanitizePublicOpportunity(item.opportunity),
+      })),
+      forInstitution: buckets.forInstitution.map((item) => ({
+        ...item,
+        opportunity: sanitizePublicOpportunity(item.opportunity),
+      })),
+      remote: buckets.remote.map((item) => ({
+        ...item,
+        opportunity: sanitizePublicOpportunity(item.opportunity),
+      })),
+    },
+    activeContext: {
+      interestsCount: deduplicateInterests([...input.interests, ...input.customInterests]).length,
+      institution: input.institution,
+      country: input.country,
+      state: input.state,
+      city: input.city,
+      usedDeviceLocation: hasValidCoords,
+    },
+  });
+});
+
 // Public GET single opportunity by slug
 app.get('/api/opportunities/:slug', (req: Request, res: Response) => {
   const store = getStore();
@@ -989,6 +1143,207 @@ app.post('/api/ai/parse-cv', rateLimit(10, 10 * 60 * 1000), async (req: Request,
     });
   }
 });
+
+function escapeHtml(raw: string): string {
+  return String(raw || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function buildWaitlistWelcomeEmailHtml(params: {
+  firstName: string;
+  fullName: string;
+  institution?: string;
+  marketingConsent: boolean;
+  appUrl: string;
+}): string {
+  const safeFirst = escapeHtml(params.firstName);
+  const safeFull = escapeHtml(params.fullName);
+  const safeInstitution = params.institution ? escapeHtml(params.institution) : '';
+  const interestsUrl = `${params.appUrl}/interests`;
+  const exploreUrl = `${params.appUrl}/home`;
+  const knowledgeUrl = `${params.appUrl}/knowledge/leadership-in-motion-sdgs?mode=cinematic`;
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>You're on the list — Beyond the Classroom</title>
+</head>
+<body style="margin:0;padding:0;background-color:#F8FAFC;color:#18181B;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#F8FAFC;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;background-color:#FFFFFF;border-radius:24px;overflow:hidden;border:1px solid #E2E8F0;box-shadow:0 16px 40px -24px rgba(15,23,42,0.18);">
+          <!-- Top Accent Bar -->
+          <tr>
+            <td style="height:5px;background:linear-gradient(90deg,#0F766E 0%,#34D399 55%,#FF6B4A 100%);font-size:0;line-height:0;">&nbsp;</td>
+          </tr>
+          <!-- Deep Forest Emerald Hero Header -->
+          <tr>
+            <td style="background-color:#06231B;padding:34px 32px 30px 32px;text-align:left;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td>
+                    <span style="display:inline-block;padding:5px 12px;border-radius:999px;background-color:#0D3D30;border:1px solid rgba(52,211,153,0.35);color:#5EEAD4;font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;">
+                      Beyond the Classroom · Early Access
+                    </span>
+                  </td>
+                  <td align="right">
+                    <span style="display:inline-block;padding:5px 11px;border-radius:999px;background-color:#FF6B4A;color:#FFFFFF;font-size:11px;font-weight:700;letter-spacing:0.03em;">
+                      Waitlist Confirmed
+                    </span>
+                  </td>
+                </tr>
+              </table>
+              <h1 style="margin:20px 0 8px 0;font-size:28px;line-height:1.18;font-weight:800;color:#FFFFFF;letter-spacing:-0.02em;">
+                You're on the list, ${safeFirst}.
+              </h1>
+              <p style="margin:0;font-size:15px;line-height:1.6;color:#D1FAE5;">
+                Your next opportunity starts here. We'll keep you updated as Beyond the Classroom grows and new verified opportunities open up.
+              </p>
+            </td>
+          </tr>
+          <!-- Main Body -->
+          <tr>
+            <td style="padding:30px 32px 26px 32px;background-color:#FFFFFF;">
+              <p style="margin:0 0 18px 0;font-size:15px;line-height:1.65;color:#3F3F46;">
+                Hi <strong style="color:#18181B;">${safeFull}</strong>, welcome to the student community going beyond lectures, noticeboards, and forwarded group-chat links.
+              </p>
+              ${
+                safeInstitution
+                  ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 20px 0;background-color:#F0FDFA;border:1px solid #99F6E4;border-radius:14px;">
+                      <tr>
+                        <td style="padding:12px 16px;font-size:13px;color:#0F766E;">
+                          <strong>Campus Track Saved:</strong> ${safeInstitution} — we'll prioritise openings and events relevant to your school.
+                        </td>
+                      </tr>
+                    </table>`
+                  : ''
+              }
+              <!-- 3 Highlights -->
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 24px 0;">
+                <tr>
+                  <td style="padding:12px 14px;background-color:#F8FAFC;border:1px solid #E2E8F0;border-radius:14px;">
+                    <p style="margin:0 0 8px 0;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#0F766E;">
+                      What You Can Do Right Now
+                    </p>
+                    <p style="margin:0 0 6px 0;font-size:13.5px;line-height:1.55;color:#18181B;">
+                      <strong style="color:#0F766E;">01 ·</strong> Personalise your interests, school &amp; location in 60 seconds.
+                    </p>
+                    <p style="margin:0 0 6px 0;font-size:13.5px;line-height:1.55;color:#18181B;">
+                      <strong style="color:#0F766E;">02 ·</strong> Browse verified scholarships, internships, volunteering &amp; hackathons.
+                    </p>
+                    <p style="margin:0;font-size:13.5px;line-height:1.55;color:#18181B;">
+                      <strong style="color:#0F766E;">03 ·</strong> Experience our interactive <a href="${knowledgeUrl}" style="color:#0F766E;font-weight:600;text-decoration:underline;">Knowledge Hub</a> stories with voice narration.
+                    </p>
+                  </td>
+                </tr>
+              </table>
+              <!-- Primary CTA -->
+              <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 20px 0;">
+                <tr>
+                  <td style="border-radius:12px;background-color:#0F766E;">
+                    <a href="${interestsUrl}" style="display:inline-block;padding:13px 22px;font-size:14px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:12px;">
+                      Personalise Your Interests &rarr;
+                    </a>
+                  </td>
+                  <td style="width:12px;">&nbsp;</td>
+                  <td style="border-radius:12px;border:1px solid #E2E8F0;background-color:#FFFFFF;">
+                    <a href="${exploreUrl}" style="display:inline-block;padding:13px 18px;font-size:13px;font-weight:600;color:#18181B;text-decoration:none;border-radius:12px;">
+                      Explore Opportunities
+                    </a>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:0;font-size:12px;line-height:1.6;color:#71717A;">
+                <strong>Preference note:</strong> ${
+                  params.marketingConsent
+                    ? 'You opted in to occasional BTC newsletters and curated opportunity digests.'
+                    : 'Waitlist-only membership saved — we will not send promotional newsletters unless you opt in.'
+                }
+              </p>
+            </td>
+          </tr>
+          <!-- Footer -->
+          <tr>
+            <td style="background-color:#F8FAFC;border-top:1px solid #E2E8F0;padding:18px 32px;text-align:center;">
+              <p style="margin:0 0 4px 0;font-size:12px;font-weight:700;color:#0F766E;">
+                Beyond the Classroom
+              </p>
+              <p style="margin:0;font-size:11.5px;color:#71717A;">
+                Discover opportunities. Go further.
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
+async function dispatchWaitlistWelcomeEmail(
+  subscriber: WaitlistSubscriber,
+  req: Request
+): Promise<boolean> {
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  if (!resendKey) return false;
+  const fromEmail =
+    process.env.RESEND_FROM_EMAIL?.trim() ||
+    'Beyond the Classroom <onboarding@resend.dev>';
+  const appUrl =
+    process.env.APP_URL?.trim()?.replace(/\/+$/, '') ||
+    `${req.protocol}://${req.get('host') || 'localhost:3000'}`;
+  const firstName = subscriber.full_name.split(/\s+/)[0] || subscriber.full_name;
+  const html = buildWaitlistWelcomeEmailHtml({
+    firstName,
+    fullName: subscriber.full_name,
+    institution: subscriber.institution,
+    marketingConsent: subscriber.marketing_consent,
+    appUrl,
+  });
+
+  try {
+    const resp = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${resendKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: fromEmail,
+        to: [subscriber.email],
+        subject: `You're on the Beyond the Classroom waitlist, ${firstName}!`,
+        html,
+        text: [
+          `You're on the list, ${firstName}!`,
+          '',
+          `Hi ${subscriber.full_name},`,
+          "We'll keep you updated as Beyond the Classroom grows and new verified opportunities become available.",
+          subscriber.institution ? `Institution saved: ${subscriber.institution}` : '',
+          '',
+          `Personalise your interests: ${appUrl}/interests`,
+          `Explore opportunities: ${appUrl}/home`,
+          '',
+          subscriber.marketing_consent
+            ? 'Newsletter preference: Opted in to occasional updates.'
+            : 'Newsletter preference: Waitlist-only (no promotional emails).',
+        ]
+          .filter(Boolean)
+          .join('\n'),
+      }),
+    });
+    return resp.ok;
+  } catch {
+    return false;
+  }
+}
 
 async function dispatchNewsletterEmail(
   sub: NewsletterSubscription,
@@ -1593,6 +1948,7 @@ app.get('/api/admin/overview', requireAdmin, (_req: Request, res: Response) => {
     openReports: store.reports.filter((r) => r.status === 'open').length,
     contributors: store.contributors.length,
     newsletterCount: store.newsletter.length,
+    waitlistCount: store.waitlist_subscribers.length,
   };
 
   const duplicateFlags: Record<string, string[]> = {};
@@ -2297,6 +2653,465 @@ app.post('/api/admin/ingestion-queue', requireAdmin, (req: Request, res: Respons
   });
   saveStore(store);
   return res.status(201).json({ submission });
+});
+
+// ============================================================
+// PHASE 1: WAITLIST, SUBSCRIBERS, STUDENT AUTH & PERSONALISATION
+// ============================================================
+
+// Public waitlist signup (keeps waitlist membership separate from marketing consent)
+app.post('/api/waitlist', rateLimit(15, 10 * 60 * 1000), async (req: Request, res: Response) => {
+  const parsed = waitlistSignupSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: parsed.error.issues[0]?.message || 'Please check your waitlist details.',
+      fieldErrors: parsed.error.flatten().fieldErrors,
+    });
+  }
+
+  const data = parsed.data;
+  const normalizedEmail = data.email.trim().toLowerCase();
+  const store = getStore();
+
+  const existing = store.waitlist_subscribers.find(
+    (s) => s.email.toLowerCase() === normalizedEmail
+  );
+  if (existing) {
+    return res.status(409).json({
+      error: 'This email address is already on the Beyond the Classroom waitlist.',
+      duplicate: true,
+    });
+  }
+
+  const nowIso = new Date().toISOString();
+  const subscriber: WaitlistSubscriber = {
+    id: `wl-${crypto.randomUUID()}`,
+    full_name: data.full_name.trim(),
+    email: normalizedEmail,
+    institution: data.institution.trim(),
+    country: data.country.trim(),
+    state: data.state.trim(),
+    city: data.city.trim(),
+    marketing_consent: Boolean(data.marketing_consent),
+    status: 'active',
+    source: data.source.trim() || 'landing_waitlist',
+    created_at: nowIso,
+    updated_at: nowIso,
+  };
+
+  store.waitlist_subscribers.unshift(subscriber);
+
+  // Only add a separate newsletter consent record when the user explicitly opted in
+  if (subscriber.marketing_consent) {
+    const existingNl = store.newsletter.find(
+      (n) => n.email.toLowerCase() === normalizedEmail
+    );
+    if (!existingNl) {
+      store.newsletter.unshift({
+        id: `nl-${crypto.randomUUID()}`,
+        first_name: subscriber.full_name.split(/\s+/)[0] || subscriber.full_name,
+        email: normalizedEmail,
+        consent: true,
+        categories: [],
+        frequency: 'weekly',
+        verified: false,
+        source: 'waitlist_opt_in',
+        subscribed_at: nowIso,
+        updated_at: nowIso,
+      });
+    } else {
+      existingNl.consent = true;
+      existingNl.updated_at = nowIso;
+    }
+  }
+
+  saveStore(store);
+
+  const emailServiceConfigured = Boolean(process.env.RESEND_API_KEY?.trim());
+  const emailDispatched = await dispatchWaitlistWelcomeEmail(subscriber, req);
+
+  return res.status(201).json({
+    ok: true,
+    subscriber: {
+      id: subscriber.id,
+      full_name: subscriber.full_name,
+      email: subscriber.email,
+      institution: subscriber.institution,
+      marketing_consent: subscriber.marketing_consent,
+      status: subscriber.status,
+      created_at: subscriber.created_at,
+    },
+    emailServiceConfigured,
+    emailDispatched,
+    message:
+      "You're on the list! We'll keep you updated as BTC grows and new opportunities become available.",
+  });
+});
+
+// Admin-protected Subscriber Management (students can never view subscriber records)
+app.get('/api/admin/subscribers', requireAdmin, (req: Request, res: Response) => {
+  const store = getStore();
+  const q = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
+  const statusFilter = typeof req.query.status === 'string' ? req.query.status.trim().toLowerCase() : 'all';
+  const fromDate = typeof req.query.fromDate === 'string' ? req.query.fromDate.trim() : '';
+  const toDate = typeof req.query.toDate === 'string' ? req.query.toDate.trim() : '';
+
+  const fromMs = fromDate ? Date.parse(fromDate) : Number.NaN;
+  const toMs = toDate ? Date.parse(`${toDate}T23:59:59.999Z`) : Number.NaN;
+
+  // Detect duplicate or malformed emails across waitlist records for moderation review
+  const emailCounts = new Map<string, number>();
+  const invalidIds = new Set<string>();
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  for (const sub of store.waitlist_subscribers) {
+    const em = sub.email.toLowerCase();
+    emailCounts.set(em, (emailCounts.get(em) || 0) + 1);
+    if (!emailRegex.test(em) || !sub.full_name.trim()) {
+      invalidIds.add(sub.id);
+    }
+  }
+  const duplicateEmails = Array.from(emailCounts.entries())
+    .filter(([, count]) => count > 1)
+    .map(([email]) => email);
+
+  const filteredWaitlist = store.waitlist_subscribers.filter((sub) => {
+    if (statusFilter !== 'all' && sub.status !== statusFilter) return false;
+    const createdMs = Date.parse(sub.created_at);
+    if (!Number.isNaN(fromMs) && !Number.isNaN(createdMs) && createdMs < fromMs) return false;
+    if (!Number.isNaN(toMs) && !Number.isNaN(createdMs) && createdMs > toMs) return false;
+    if (!q) return true;
+    return (
+      sub.full_name.toLowerCase().includes(q) ||
+      sub.email.toLowerCase().includes(q) ||
+      (sub.institution || '').toLowerCase().includes(q) ||
+      (sub.source || '').toLowerCase().includes(q)
+    );
+  });
+
+  const filteredNewsletter = store.newsletter
+    .filter((nl) => {
+      if (!q) return true;
+      return (
+        nl.first_name.toLowerCase().includes(q) ||
+        nl.email.toLowerCase().includes(q) ||
+        (nl.source || '').toLowerCase().includes(q)
+      );
+    })
+    .map((nl) => ({
+      id: nl.id,
+      first_name: nl.first_name,
+      email: nl.email,
+      consent: nl.consent,
+      categories: nl.categories,
+      frequency: nl.frequency,
+      verified: nl.verified,
+      source: nl.source || 'newsletter_card',
+      subscribed_at: nl.subscribed_at,
+    }));
+
+  res.json({
+    counts: {
+      waitlistTotal: store.waitlist_subscribers.length,
+      activeWaitlist: store.waitlist_subscribers.filter((w) => w.status === 'active').length,
+      marketingOptInWaitlist: store.waitlist_subscribers.filter((w) => w.marketing_consent).length,
+      newsletterTotal: store.newsletter.length,
+    },
+    waitlist: filteredWaitlist,
+    newsletter: filteredNewsletter,
+    duplicateEmails,
+    invalidIds: Array.from(invalidIds),
+  });
+});
+
+app.patch('/api/admin/subscribers/:id', requireAdmin, (req: Request, res: Response) => {
+  const parsed = adminSubscriberPatchSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'Invalid subscriber status.' });
+  }
+  const store = getStore();
+  const sub = store.waitlist_subscribers.find((s) => s.id === req.params.id);
+  if (!sub) {
+    return res.status(404).json({ error: 'Subscriber not found.' });
+  }
+  sub.status = parsed.data.status;
+  sub.updated_at = new Date().toISOString();
+  appendAuditLog(store, {
+    action: 'waitlist_status_updated',
+    target_type: 'subscriber',
+    target_id: sub.id,
+    target_label: sub.email,
+    note: `Status set to ${sub.status}`,
+    actor: 'Moderator',
+  });
+  saveStore(store);
+  return res.json({ subscriber: sub });
+});
+
+app.get('/api/admin/subscribers/export', requireAdmin, (req: Request, res: Response) => {
+  const store = getStore();
+  const exportType = req.query.type === 'newsletter' ? 'newsletter' : 'waitlist';
+
+  if (exportType === 'newsletter') {
+    const headers = ['ID', 'First Name', 'Email', 'Consent', 'Frequency', 'Categories', 'Verified', 'Source', 'Subscribed At'];
+    const rows = store.newsletter.map((n) => [
+      escapeCsvCell(n.id),
+      escapeCsvCell(n.first_name),
+      escapeCsvCell(n.email),
+      escapeCsvCell(n.consent ? 'yes' : 'no'),
+      escapeCsvCell(n.frequency),
+      escapeCsvCell((n.categories || []).join('; ')),
+      escapeCsvCell(n.verified ? 'yes' : 'no'),
+      escapeCsvCell(n.source || 'newsletter_card'),
+      escapeCsvCell(n.subscribed_at),
+    ]);
+    const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="btc-newsletter-subscribers.csv"');
+    return res.send(csv);
+  }
+
+  const headers = [
+    'ID',
+    'Full Name',
+    'Email',
+    'Institution',
+    'Country',
+    'State',
+    'City',
+    'Marketing Consent',
+    'Status',
+    'Source',
+    'Signup Date',
+  ];
+  const rows = store.waitlist_subscribers.map((s) => [
+    escapeCsvCell(s.id),
+    escapeCsvCell(s.full_name),
+    escapeCsvCell(s.email),
+    escapeCsvCell(s.institution),
+    escapeCsvCell(s.country || ''),
+    escapeCsvCell(s.state || ''),
+    escapeCsvCell(s.city || ''),
+    escapeCsvCell(s.marketing_consent ? 'yes' : 'no'),
+    escapeCsvCell(s.status),
+    escapeCsvCell(s.source),
+    escapeCsvCell(s.created_at),
+  ]);
+  const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="btc-waitlist-subscribers.csv"');
+  return res.send(csv);
+});
+
+app.get('/api/admin/analytics', requireAdmin, (_req: Request, res: Response) => {
+  const store = getStore();
+  return res.json(computeAdminAnalytics(store));
+});
+
+// Student Account Registration & Login + Backend Personalisation Persistence
+app.post('/api/auth/register', rateLimit(12, 10 * 60 * 1000), (req: Request, res: Response) => {
+  const parsed = studentRegisterSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: parsed.error.issues[0]?.message || 'Invalid registration details.',
+      fieldErrors: parsed.error.flatten().fieldErrors,
+    });
+  }
+  const data = parsed.data;
+  const email = data.email.trim().toLowerCase();
+  const store = getStore();
+  if (store.users.some((u) => u.email.toLowerCase() === email)) {
+    return res.status(409).json({
+      error: 'An account with this email already exists. Please sign in instead.',
+    });
+  }
+
+  const nowIso = new Date().toISOString();
+  const instMatch = data.institution ? findInstitutionByNameOrId(data.institution) : null;
+  const cleanStandard = deduplicateInterests(data.interests || []);
+  const cleanCustom = deduplicateInterests(data.custom_interests || []).filter(
+    (item) =>
+      !ALL_STANDARD_INTERESTS.some((std) => std.toLowerCase() === item.toLowerCase()) &&
+      !cleanStandard.some((std) => std.toLowerCase() === item.toLowerCase())
+  );
+
+  const account: StoredStudentUser = {
+    id: `usr-${crypto.randomUUID()}`,
+    full_name: data.full_name.trim(),
+    email,
+    password_hash: hashPassword(data.password),
+    role: 'student',
+    profile: createEmptyStudentAccountProfile({
+      interests: cleanStandard,
+      custom_interests: cleanCustom,
+      institution: instMatch?.name || data.institution.trim(),
+      institution_id: data.institution_id || instMatch?.id || '',
+      institution_country: data.institution_country || instMatch?.country || '',
+      institution_state: data.institution_state || instMatch?.state || '',
+      institution_city: data.institution_city || instMatch?.city || '',
+      location_country: data.location_country || data.institution_country || instMatch?.country || '',
+      location_state: data.location_state || data.institution_state || instMatch?.state || '',
+      location_city: data.location_city || data.institution_city || instMatch?.city || '',
+      marketing_consent: Boolean(data.marketing_consent),
+      onboarding_completed: Boolean(data.onboarding_completed),
+      onboarding_step: data.onboarding_step || 1,
+      updated_at: nowIso,
+    }),
+    created_at: nowIso,
+    updated_at: nowIso,
+  };
+
+  store.users.push(account);
+  saveStore(store);
+
+  const token = issueStudentToken(account.id);
+  return res.status(201).json({
+    token,
+    user: sanitizePublicStudentUser(account),
+  });
+});
+
+app.post('/api/auth/login', rateLimit(20, 10 * 60 * 1000), (req: Request, res: Response) => {
+  const parsed = studentLoginSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'Enter your email and password.' });
+  }
+  const email = parsed.data.email.trim().toLowerCase();
+  const store = getStore();
+  const account = store.users.find((u) => u.email.toLowerCase() === email);
+  if (!account || !verifyPasswordHash(parsed.data.password, account.password_hash)) {
+    return res.status(401).json({ error: 'Invalid email or password.' });
+  }
+  const token = issueStudentToken(account.id);
+  return res.json({
+    token,
+    user: sanitizePublicStudentUser(account),
+  });
+});
+
+app.get('/api/auth/me', requireStudentUser, (req: AuthedRequest, res: Response) => {
+  return res.json({ user: sanitizePublicStudentUser(req.studentUser!) });
+});
+
+function handleStudentProfileUpdate(req: AuthedRequest, res: Response) {
+  const parsed = studentProfileUpdateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: parsed.error.issues[0]?.message || 'Check your profile fields.',
+      fieldErrors: parsed.error.flatten().fieldErrors,
+    });
+  }
+  const store = getStore();
+  const user = store.users.find((u) => u.id === req.studentUser!.id);
+  if (!user) {
+    return res.status(404).json({ error: 'Student account not found.' });
+  }
+
+  const patch = parsed.data;
+  const nowIso = new Date().toISOString();
+
+  if (patch.full_name !== undefined) {
+    user.full_name = patch.full_name.trim();
+  }
+  if (patch.interests !== undefined) {
+    user.profile.interests = deduplicateInterests(patch.interests);
+  }
+  if (patch.custom_interests !== undefined) {
+    const standardSet = new Set(
+      [...ALL_STANDARD_INTERESTS, ...user.profile.interests].map((s) => s.toLowerCase())
+    );
+    user.profile.custom_interests = deduplicateInterests(patch.custom_interests).filter(
+      (item) => !standardSet.has(item.toLowerCase())
+    );
+  }
+  if (patch.institution !== undefined) {
+    const matched = patch.institution ? findInstitutionByNameOrId(patch.institution) : null;
+    user.profile.institution = matched?.name || patch.institution.trim();
+    user.profile.institution_id = patch.institution_id ?? matched?.id ?? '';
+    user.profile.institution_country =
+      patch.institution_country ?? matched?.country ?? user.profile.institution_country;
+    user.profile.institution_state =
+      patch.institution_state ?? matched?.state ?? user.profile.institution_state;
+    user.profile.institution_city =
+      patch.institution_city ?? matched?.city ?? user.profile.institution_city;
+  } else {
+    if (patch.institution_id !== undefined) user.profile.institution_id = patch.institution_id;
+    if (patch.institution_country !== undefined) {
+      user.profile.institution_country = patch.institution_country;
+    }
+    if (patch.institution_state !== undefined) {
+      user.profile.institution_state = patch.institution_state;
+    }
+    if (patch.institution_city !== undefined) {
+      user.profile.institution_city = patch.institution_city;
+    }
+  }
+
+  if (patch.location_country !== undefined) user.profile.location_country = patch.location_country;
+  if (patch.location_state !== undefined) user.profile.location_state = patch.location_state;
+  if (patch.location_city !== undefined) user.profile.location_city = patch.location_city;
+  if (patch.course !== undefined) user.profile.course = patch.course;
+  if (patch.academic_level !== undefined) user.profile.academic_level = patch.academic_level;
+  if (patch.skills !== undefined) user.profile.skills = deduplicateInterests(patch.skills);
+  if (patch.career_interests !== undefined) user.profile.career_interests = patch.career_interests;
+  if (patch.marketing_consent !== undefined) {
+    user.profile.marketing_consent = patch.marketing_consent;
+  }
+  if (patch.onboarding_completed !== undefined) {
+    user.profile.onboarding_completed = patch.onboarding_completed;
+  }
+  if (patch.onboarding_step !== undefined) {
+    user.profile.onboarding_step = patch.onboarding_step;
+  }
+
+  user.profile.updated_at = nowIso;
+  user.updated_at = nowIso;
+  saveStore(store);
+
+  return res.json({
+    ok: true,
+    user: sanitizePublicStudentUser(user),
+  });
+}
+
+app.patch('/api/users/me/profile', requireStudentUser, handleStudentProfileUpdate);
+app.put('/api/users/me/onboarding', requireStudentUser, handleStudentProfileUpdate);
+
+// Searchable Institution Catalog (International + Nigeria + live approved community institutions)
+app.get('/api/institutions', (req: Request, res: Response) => {
+  const q = typeof req.query.q === 'string' ? req.query.q : '';
+  const country = typeof req.query.country === 'string' ? req.query.country : '';
+  const catalogMatches = searchInstitutions(q, country);
+
+  const store = getStore();
+  const seen = new Set(INSTITUTIONS_CATALOG.map((i) => i.name.toLowerCase()));
+  const extras = store.opportunities
+    .filter((o) => o.status === 'published' && o.institution)
+    .map((o) => o.institution.trim())
+    .filter((name) => {
+      const lower = name.toLowerCase();
+      if (
+        seen.has(lower) ||
+        lower.includes('multi-institution') ||
+        lower.includes('all accredited') ||
+        lower.includes('open') ||
+        lower.includes('& partner')
+      ) {
+        return false;
+      }
+      if (q && !lower.includes(q.trim().toLowerCase())) return false;
+      seen.add(lower);
+      return true;
+    })
+    .map((name, idx) => ({
+      id: `community-inst-${idx}`,
+      name,
+      country: '',
+      state: '',
+      city: '',
+      kind: 'university' as const,
+    }));
+
+  res.json({ institutions: [...catalogMatches, ...extras].slice(0, 45) });
 });
 
 async function startServer() {

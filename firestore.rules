@@ -1,0 +1,316 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Identity & Validation Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isEmailVerified() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isEmailVerified() && (
+        request.auth.token.email == 'oluwaseunoyediran641@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // Validation Blueprint: WaitlistSubscriber
+    function isValidWaitlistSubscriber(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'full_name',
+          'email',
+          'institution',
+          'country',
+          'state',
+          'city',
+          'marketing_consent',
+          'status',
+          'source',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'full_name',
+          'email',
+          'institution',
+          'country',
+          'state',
+          'city',
+          'marketing_consent',
+          'status',
+          'source',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string && data.id == docId
+        && data.full_name is string && data.full_name.size() >= 2 && data.full_name.size() <= 120
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 180
+          && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
+        && data.institution is string && data.institution.size() <= 180
+        && data.country is string && data.country.size() <= 100
+        && data.state is string && data.state.size() <= 100
+        && data.city is string && data.city.size() <= 100
+        && data.marketing_consent is bool
+        && data.status is string && data.status in ['active', 'invited', 'converted', 'unsubscribed']
+        && data.source is string && data.source.size() >= 1 && data.source.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: StudentProfileCloud
+    function isValidStudentProfile(data, uid) {
+      return data.keys().hasAll([
+          'uid',
+          'full_name',
+          'email',
+          'interests',
+          'custom_interests',
+          'institution',
+          'institution_id',
+          'institution_country',
+          'institution_state',
+          'institution_city',
+          'location_country',
+          'location_state',
+          'location_city',
+          'saved_ids',
+          'onboarding_completed',
+          'onboarding_step',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'full_name',
+          'email',
+          'interests',
+          'custom_interests',
+          'institution',
+          'institution_id',
+          'institution_country',
+          'institution_state',
+          'institution_city',
+          'location_country',
+          'location_state',
+          'location_city',
+          'saved_ids',
+          'onboarding_completed',
+          'onboarding_step',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string && data.uid == uid
+        && data.full_name is string && data.full_name.size() <= 120
+        && data.email is string && data.email.size() <= 180
+        && data.interests is list && data.interests.size() <= 25
+          && (data.interests.size() == 0 || data.interests[0] is string)
+        && data.custom_interests is list && data.custom_interests.size() <= 15
+          && (data.custom_interests.size() == 0 || data.custom_interests[0] is string)
+        && data.institution is string && data.institution.size() <= 180
+        && data.institution_id is string && data.institution_id.size() <= 80
+        && data.institution_country is string && data.institution_country.size() <= 100
+        && data.institution_state is string && data.institution_state.size() <= 100
+        && data.institution_city is string && data.institution_city.size() <= 100
+        && data.location_country is string && data.location_country.size() <= 100
+        && data.location_state is string && data.location_state.size() <= 100
+        && data.location_city is string && data.location_city.size() <= 100
+        && data.saved_ids is list && data.saved_ids.size() <= 150
+          && (data.saved_ids.size() == 0 || data.saved_ids[0] is string)
+        && data.onboarding_completed is bool
+        && data.onboarding_step is number && data.onboarding_step >= 1 && data.onboarding_step <= 5
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: OpportunityRecord
+    function isValidOpportunity(data, oppId) {
+      return data.keys().hasAll([
+          'id',
+          'slug',
+          'title',
+          'category',
+          'organiser',
+          'institution',
+          'summary',
+          'mode',
+          'location',
+          'status',
+          'featured',
+          'is_sample',
+          'deadline_at',
+          'source_url',
+          'registration_url',
+          'updatedBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'slug',
+          'title',
+          'category',
+          'organiser',
+          'institution',
+          'summary',
+          'mode',
+          'location',
+          'status',
+          'featured',
+          'is_sample',
+          'deadline_at',
+          'source_url',
+          'registration_url',
+          'updatedBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string && data.id == oppId
+        && data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 160
+        && data.title is string && data.title.size() >= 4 && data.title.size() <= 200
+        && data.category is string && data.category.size() >= 2 && data.category.size() <= 80
+        && data.organiser is string && data.organiser.size() >= 2 && data.organiser.size() <= 140
+        && data.institution is string && data.institution.size() <= 180
+        && data.summary is string && data.summary.size() <= 500
+        && data.mode is string && data.mode in ['Physical', 'Online', 'Hybrid']
+        && data.location is string && data.location.size() <= 140
+        && data.status is string && data.status in ['published', 'expired', 'cancelled', 'archived']
+        && data.featured is bool
+        && data.is_sample is bool
+        && data.deadline_at is string && data.deadline_at.size() <= 64
+        && data.source_url is string && data.source_url.size() <= 500
+        && data.registration_url is string && data.registration_url.size() <= 500
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Connection Probe Doc (used strictly for startup getDocFromServer connectivity check)
+    match /test/connection {
+      allow get: if true;
+      allow list, create, update, delete: if false;
+    }
+
+    // Admin Allowlist Docs (read self/admin only; writes locked to admins)
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid)
+        && isAdmin()
+        && incoming().keys().hasAll(['uid', 'email', 'role', 'createdAt'])
+        && incoming().keys().hasOnly(['uid', 'email', 'role', 'createdAt'])
+        && incoming().uid is string && incoming().uid == uid
+        && incoming().email is string && incoming().email.size() <= 180
+        && incoming().role == 'admin'
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // Waitlist Subscribers (visitor create-only with status='active'; PII readable/editable only by admins)
+    match /waitlist_subscribers/{subscriberId} {
+      allow get: if isValidId(subscriberId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(subscriberId)
+        && isValidWaitlistSubscriber(incoming(), subscriberId)
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(subscriberId)
+        && isAdmin()
+        && isValidWaitlistSubscriber(incoming(), subscriberId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'marketing_consent', 'updatedAt']);
+      allow delete: if isValidId(subscriberId) && isAdmin();
+    }
+
+    // Student Cloud Profiles (strict owner or admin isolation)
+    match /student_profiles/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid)
+        && isOwner(uid)
+        && isValidStudentProfile(incoming(), uid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(uid)
+        && (isOwner(uid) || isAdmin())
+        && isValidStudentProfile(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'full_name',
+            'interests',
+            'custom_interests',
+            'institution',
+            'institution_id',
+            'institution_country',
+            'institution_state',
+            'institution_city',
+            'location_country',
+            'location_state',
+            'location_city',
+            'saved_ids',
+            'onboarding_completed',
+            'onboarding_step',
+            'updatedAt'
+          ])
+        );
+      allow delete: if isValidId(uid) && (isOwner(uid) || isAdmin());
+    }
+
+    // Curated Opportunities (publicly readable ONLY when published; admin-managed)
+    match /opportunities/{opportunityId} {
+      allow get: if isValidId(opportunityId) && (existing().status == 'published' || isAdmin());
+      allow list: if existing().status == 'published' || isAdmin();
+      allow create: if isValidId(opportunityId)
+        && isAdmin()
+        && isValidOpportunity(incoming(), opportunityId)
+        && incoming().updatedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(opportunityId)
+        && isAdmin()
+        && isValidOpportunity(incoming(), opportunityId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && (
+          existing().status != 'archived' ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedBy', 'updatedAt'])
+        );
+      allow delete: if isValidId(opportunityId) && isAdmin();
+    }
+  }
+}

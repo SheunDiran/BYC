@@ -5,15 +5,21 @@ import {
   type BeyondAIAssessment,
   type CategoryEntry,
   type EmailFrequency,
+  type InstitutionEntry,
   type Opportunity,
+  type PersonalizedDiscoveryBuckets,
   type PlatformAnnouncement,
   type PublicConfigResponse,
   type PublicContributor,
+  type PublicStudentUser,
   type ReportRecord,
   type SourceRegistryEntry,
+  type StudentAccountProfile,
   type StudentProfile,
   type SubmissionProposedFields,
   type SubmissionRecord,
+  type WaitlistStatus,
+  type WaitlistSubscriber,
 } from '../shared/types.ts';
 import {
   INITIAL_ANNOUNCEMENTS,
@@ -25,6 +31,10 @@ import {
   filterOpportunitiesList,
   sortOpportunitiesList,
 } from './opportunityIntelligence.ts';
+import {
+  buildPersonalizedDashboard,
+  searchInstitutions as searchLocalInstitutions,
+} from './personalisation.ts';
 
 export interface OpportunityQuery {
   q?: string;
@@ -628,6 +638,7 @@ export interface AdminOverviewData {
     openReports: number;
     contributors: number;
     newsletterCount: number;
+    waitlistCount?: number;
   };
   opportunities: Opportunity[];
   submissions: SubmissionRecord[];
@@ -863,3 +874,294 @@ export async function adminQueueIngestionDraft(
   const data = await parseJsonOrThrow(res, 'Failed to queue extracted draft for review.');
   return data.submission as SubmissionRecord;
 }
+
+// ============================================================
+// PHASE 1: WAITLIST, ADMIN SUBSCRIBERS, STUDENT AUTH & PERSONALISATION
+// ============================================================
+
+export interface WaitlistSignupResponse {
+  ok: true;
+  subscriber: {
+    id: string;
+    full_name: string;
+    email: string;
+    institution: string;
+    marketing_consent: boolean;
+    status: WaitlistStatus;
+    created_at: string;
+  };
+  emailServiceConfigured?: boolean;
+  emailDispatched?: boolean;
+  message: string;
+}
+
+export async function submitWaitlistSignup(payload: {
+  full_name: string;
+  email: string;
+  institution?: string;
+  country?: string;
+  state?: string;
+  city?: string;
+  marketing_consent?: boolean;
+  source?: string;
+}): Promise<WaitlistSignupResponse> {
+  const res = await fetch('/api/waitlist', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow(res, 'Unable to join the waitlist right now. Please try again.');
+}
+
+export interface AdminSubscribersResponse {
+  counts: {
+    waitlistTotal: number;
+    activeWaitlist: number;
+    marketingOptInWaitlist: number;
+    newsletterTotal: number;
+  };
+  waitlist: WaitlistSubscriber[];
+  newsletter: {
+    id: string;
+    first_name: string;
+    email: string;
+    consent: boolean;
+    categories: string[];
+    frequency: EmailFrequency;
+    verified: boolean;
+    source: string;
+    subscribed_at: string;
+  }[];
+  duplicateEmails: string[];
+  invalidIds: string[];
+}
+
+export async function fetchAdminSubscribers(
+  token: string,
+  params?: { q?: string; status?: string; fromDate?: string; toDate?: string }
+): Promise<AdminSubscribersResponse> {
+  const qs = new URLSearchParams();
+  if (params?.q) qs.set('q', params.q);
+  if (params?.status && params.status !== 'all') qs.set('status', params.status);
+  if (params?.fromDate) qs.set('fromDate', params.fromDate);
+  if (params?.toDate) qs.set('toDate', params.toDate);
+  const res = await fetch(`/api/admin/subscribers${qs.toString() ? `?${qs.toString()}` : ''}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (res.status === 401) throw new Error('UNAUTHORIZED');
+  return parseJsonOrThrow(res, 'Failed to load subscribers.');
+}
+
+export async function adminUpdateWaitlistStatus(
+  token: string,
+  id: string,
+  status: WaitlistStatus
+): Promise<WaitlistSubscriber> {
+  const res = await fetch(`/api/admin/subscribers/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ status }),
+  });
+  const data = await parseJsonOrThrow(res, 'Failed to update subscriber status.');
+  return data.subscriber as WaitlistSubscriber;
+}
+
+export async function downloadAdminSubscribersCsv(
+  token: string,
+  type: 'waitlist' | 'newsletter' = 'waitlist'
+): Promise<string> {
+  const res = await fetch(`/api/admin/subscribers/export?type=${encodeURIComponent(type)}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (res.status === 401) throw new Error('UNAUTHORIZED');
+  if (!res.ok) throw new Error('Failed to export subscribers CSV.');
+  return res.text();
+}
+
+export type { AdminAnalyticsData } from './adminAnalytics.ts';
+import type { AdminAnalyticsData } from './adminAnalytics.ts';
+
+export async function fetchAdminAnalytics(token: string): Promise<AdminAnalyticsData> {
+  const res = await fetch('/api/admin/analytics', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (res.status === 401) throw new Error('UNAUTHORIZED');
+  return parseJsonOrThrow(res, 'Failed to load backend analytics.');
+}
+
+export async function registerStudentAccount(payload: {
+  full_name: string;
+  email: string;
+  password: string;
+  institution?: string;
+  institution_id?: string;
+  institution_country?: string;
+  institution_state?: string;
+  institution_city?: string;
+  location_country?: string;
+  location_state?: string;
+  location_city?: string;
+  interests?: string[];
+  custom_interests?: string[];
+  marketing_consent?: boolean;
+  onboarding_completed?: boolean;
+  onboarding_step?: number;
+}): Promise<{ token: string; user: PublicStudentUser }> {
+  const res = await fetch('/api/auth/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow(res, 'Could not create your BTC student account.');
+}
+
+export async function loginStudentAccount(payload: {
+  email: string;
+  password: string;
+}): Promise<{ token: string; user: PublicStudentUser }> {
+  const res = await fetch('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow(res, 'Sign-in failed.');
+}
+
+export async function fetchCurrentStudentAccount(
+  token: string
+): Promise<PublicStudentUser> {
+  const res = await fetch('/api/auth/me', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (res.status === 401) throw new Error('UNAUTHORIZED');
+  const data = await parseJsonOrThrow(res, 'Could not verify student session.');
+  return data.user as PublicStudentUser;
+}
+
+export async function saveStudentOnboardingOrProfile(
+  token: string,
+  payload: Partial<StudentAccountProfile> & { full_name?: string }
+): Promise<PublicStudentUser> {
+  const res = await fetch('/api/users/me/onboarding', {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  if (res.status === 401) throw new Error('UNAUTHORIZED');
+  const data = await parseJsonOrThrow(res, 'Could not save your profile preferences.');
+  return data.user as PublicStudentUser;
+}
+
+export async function fetchInstitutionsCatalog(
+  q = '',
+  country = ''
+): Promise<InstitutionEntry[]> {
+  try {
+    const qs = new URLSearchParams();
+    if (q.trim()) qs.set('q', q.trim());
+    if (country.trim()) qs.set('country', country.trim());
+    const res = await fetch(`/api/institutions${qs.toString() ? `?${qs.toString()}` : ''}`);
+    const ct = res.headers.get('content-type') || '';
+    if (!res.ok || !ct.includes('application/json')) {
+      return searchLocalInstitutions(q, country);
+    }
+    const data = (await res.json()) as { institutions?: InstitutionEntry[] };
+    return Array.isArray(data.institutions)
+      ? data.institutions
+      : searchLocalInstitutions(q, country);
+  } catch {
+    return searchLocalInstitutions(q, country);
+  }
+}
+
+export interface PersonalizedFeedResponse {
+  buckets: PersonalizedDiscoveryBuckets;
+  activeContext: {
+    interestsCount: number;
+    institution: string;
+    country: string;
+    state: string;
+    city: string;
+    usedDeviceLocation: boolean;
+  };
+}
+
+export async function fetchPersonalizedDiscovery(params: {
+  token?: string | null;
+  interests?: string[];
+  customInterests?: string[];
+  institution?: string;
+  country?: string;
+  state?: string;
+  city?: string;
+  lat?: number | null;
+  lng?: number | null;
+  radiusKm?: number;
+}): Promise<PersonalizedFeedResponse> {
+  const qs = new URLSearchParams();
+  if (params.interests?.length) qs.set('interests', params.interests.join(','));
+  if (params.customInterests?.length) {
+    qs.set('customInterests', params.customInterests.join(','));
+  }
+  if (params.institution) qs.set('institution', params.institution);
+  if (params.country) qs.set('country', params.country);
+  if (params.state) qs.set('state', params.state);
+  if (params.city) qs.set('city', params.city);
+  if (typeof params.lat === 'number' && typeof params.lng === 'number') {
+    qs.set('lat', String(params.lat));
+    qs.set('lng', String(params.lng));
+  }
+  if (params.radiusKm) qs.set('radiusKm', String(params.radiusKm));
+
+  const fallbackResult = (): PersonalizedFeedResponse => ({
+    buckets: buildPersonalizedDashboard(
+      INITIAL_SAMPLE_OPPORTUNITIES.filter((o) => o.status === 'published'),
+      {
+        interests: params.interests || [],
+        customInterests: params.customInterests || [],
+        institution: params.institution || '',
+        country: params.country || '',
+        state: params.state || '',
+        city: params.city || '',
+        userLat: params.lat ?? null,
+        userLng: params.lng ?? null,
+        radiusKm: params.radiusKm,
+      }
+    ),
+    activeContext: {
+      interestsCount:
+        (params.interests?.length || 0) + (params.customInterests?.length || 0),
+      institution: params.institution || '',
+      country: params.country || '',
+      state: params.state || '',
+      city: params.city || '',
+      usedDeviceLocation:
+        typeof params.lat === 'number' && typeof params.lng === 'number',
+    },
+  });
+
+  try {
+    const res = await fetch(
+      `/api/opportunities/personalized${qs.toString() ? `?${qs.toString()}` : ''}`,
+      {
+        headers: params.token
+          ? { Authorization: `Bearer ${params.token}` }
+          : undefined,
+      }
+    );
+    const ct = res.headers.get('content-type') || '';
+    if (!res.ok || !ct.includes('application/json')) {
+      return fallbackResult();
+    }
+    return (await res.json()) as PersonalizedFeedResponse;
+  } catch {
+    return fallbackResult();
+  }
+}
+

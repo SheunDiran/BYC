@@ -10,9 +10,13 @@ import {
   type Opportunity,
   type PlatformAnnouncement,
   type PublicContributor,
+  type PublicStudentUser,
   type ReportRecord,
   type SourceRegistryEntry,
+  type StoredStudentUser,
+  type StudentAccountProfile,
   type SubmissionRecord,
+  type WaitlistSubscriber,
 } from '../shared/types.ts';
 import {
   INITIAL_ANNOUNCEMENTS,
@@ -29,6 +33,8 @@ export interface StoreData {
   categories: CategoryEntry[];
   contributors: ContributorAccount[];
   newsletter: NewsletterSubscription[];
+  waitlist_subscribers: WaitlistSubscriber[];
+  users: StoredStudentUser[];
   announcements: PlatformAnnouncement[];
   audit_logs: AdminAuditEntry[];
   admin_credential_hash: string | null;
@@ -47,6 +53,9 @@ function normalizeCategoryName(cat: unknown): string {
 
 function normalizeOpportunity(raw: Partial<Opportunity>): Opportunity {
   const nowIso = new Date().toISOString();
+  const seedMatch = raw.id
+    ? INITIAL_SAMPLE_OPPORTUNITIES.find((s) => s.id === raw.id)
+    : undefined;
   return {
     id: raw.id || `opp-${crypto.randomUUID()}`,
     slug: raw.slug || `opportunity-${crypto.randomUUID().slice(0, 8)}`,
@@ -77,6 +86,23 @@ function normalizeOpportunity(raw: Partial<Opportunity>): Opportunity {
     mode: raw.mode || 'Hybrid',
     fee: raw.fee || 'Free',
     interest_tags: Array.isArray(raw.interest_tags) ? raw.interest_tags : [],
+    opportunity_location:
+      raw.opportunity_location !== undefined
+        ? raw.opportunity_location
+        : seedMatch?.opportunity_location ?? null,
+    eligibility_scope: raw.eligibility_scope || seedMatch?.eligibility_scope,
+    eligible_institutions:
+      Array.isArray(raw.eligible_institutions) && raw.eligible_institutions.length > 0
+        ? raw.eligible_institutions
+        : seedMatch?.eligible_institutions,
+    eligible_locations:
+      Array.isArray(raw.eligible_locations) && raw.eligible_locations.length > 0
+        ? raw.eligible_locations
+        : seedMatch?.eligible_locations,
+    interest_keywords:
+      Array.isArray(raw.interest_keywords) && raw.interest_keywords.length > 0
+        ? raw.interest_keywords
+        : seedMatch?.interest_keywords,
     status: raw.status || 'published',
     is_sample: Boolean(raw.is_sample),
     featured: Boolean(raw.featured),
@@ -122,6 +148,14 @@ function normalizeSubmission(raw: Partial<SubmissionRecord>): SubmissionRecord {
       registration_url: pf.registration_url || '',
       banner_url: pf.banner_url || '',
       interest_tags: Array.isArray(pf.interest_tags) ? pf.interest_tags : [],
+      eligibility_scope: pf.eligibility_scope,
+      eligible_institutions: Array.isArray(pf.eligible_institutions)
+        ? pf.eligible_institutions
+        : undefined,
+      eligible_locations: Array.isArray(pf.eligible_locations)
+        ? pf.eligible_locations
+        : undefined,
+      opportunity_location: pf.opportunity_location ?? undefined,
     },
     status: raw.status || 'pending',
     review_note: raw.review_note ?? null,
@@ -143,8 +177,71 @@ function normalizeNewsletter(raw: Partial<NewsletterSubscription>): NewsletterSu
     frequency: raw.frequency === 'instant' || raw.frequency === 'deadlines' ? raw.frequency : 'weekly',
     verified: Boolean(raw.verified),
     verification_token: raw.verification_token,
+    source: typeof raw.source === 'string' ? raw.source : 'newsletter_card',
     subscribed_at: raw.subscribed_at || new Date().toISOString(),
     updated_at: raw.updated_at,
+  };
+}
+
+function normalizeWaitlistSubscriber(raw: Partial<WaitlistSubscriber>): WaitlistSubscriber {
+  const nowIso = new Date().toISOString();
+  const status =
+    raw.status === 'invited' || raw.status === 'converted' || raw.status === 'unsubscribed'
+      ? raw.status
+      : 'active';
+  return {
+    id: raw.id || `wl-${crypto.randomUUID()}`,
+    full_name: (raw.full_name || '').trim() || 'Student',
+    email: (raw.email || '').trim().toLowerCase(),
+    institution: (raw.institution || '').trim(),
+    country: (raw.country || '').trim(),
+    state: (raw.state || '').trim(),
+    city: (raw.city || '').trim(),
+    marketing_consent: Boolean(raw.marketing_consent),
+    status,
+    source: (raw.source || 'landing_waitlist').trim(),
+    created_at: raw.created_at || nowIso,
+    updated_at: raw.updated_at || raw.created_at || nowIso,
+  };
+}
+
+export function createEmptyStudentAccountProfile(
+  overrides?: Partial<StudentAccountProfile>
+): StudentAccountProfile {
+  return {
+    interests: Array.isArray(overrides?.interests) ? overrides.interests : [],
+    custom_interests: Array.isArray(overrides?.custom_interests) ? overrides.custom_interests : [],
+    institution: overrides?.institution || '',
+    institution_id: overrides?.institution_id || '',
+    institution_country: overrides?.institution_country || '',
+    institution_state: overrides?.institution_state || '',
+    institution_city: overrides?.institution_city || '',
+    location_country: overrides?.location_country || '',
+    location_state: overrides?.location_state || '',
+    location_city: overrides?.location_city || '',
+    course: overrides?.course || '',
+    academic_level: overrides?.academic_level || '',
+    skills: Array.isArray(overrides?.skills) ? overrides.skills : [],
+    career_interests: overrides?.career_interests || '',
+    marketing_consent: Boolean(overrides?.marketing_consent),
+    onboarding_completed: Boolean(overrides?.onboarding_completed),
+    onboarding_step:
+      typeof overrides?.onboarding_step === 'number' ? overrides.onboarding_step : 1,
+    updated_at: overrides?.updated_at ?? null,
+  };
+}
+
+function normalizeStudentUser(raw: Partial<StoredStudentUser>): StoredStudentUser {
+  const nowIso = new Date().toISOString();
+  return {
+    id: raw.id || `usr-${crypto.randomUUID()}`,
+    full_name: (raw.full_name || 'Student').trim(),
+    email: (raw.email || '').trim().toLowerCase(),
+    password_hash: raw.password_hash || '',
+    role: 'student',
+    profile: createEmptyStudentAccountProfile(raw.profile),
+    created_at: raw.created_at || nowIso,
+    updated_at: raw.updated_at || raw.created_at || nowIso,
   };
 }
 
@@ -161,6 +258,8 @@ function ensureStoreFile(): StoreData {
       categories: INITIAL_CATEGORIES,
       contributors: [],
       newsletter: [],
+      waitlist_subscribers: [],
+      users: [],
       announcements: INITIAL_ANNOUNCEMENTS,
       audit_logs: [],
       admin_credential_hash: null,
@@ -175,7 +274,7 @@ function ensureStoreFile(): StoreData {
     ? parsed.opportunities.map(normalizeOpportunity)
     : INITIAL_SAMPLE_OPPORTUNITIES;
 
-  // Ensure newer rich multi-institution seed entries are present if this store only had the old 7-item starter set
+  // Ensure newer rich multi-institution seed entries are present if this store only had the starter set
   const existingIds = new Set(rawOpps.map((o) => o.id));
   const mergedOpps = [...rawOpps];
   if (rawOpps.every((o) => o.is_sample)) {
@@ -221,6 +320,12 @@ function ensureStoreFile(): StoreData {
     contributors: Array.isArray(parsed.contributors) ? parsed.contributors : [],
     newsletter: Array.isArray(parsed.newsletter)
       ? parsed.newsletter.map(normalizeNewsletter)
+      : [],
+    waitlist_subscribers: Array.isArray(parsed.waitlist_subscribers)
+      ? parsed.waitlist_subscribers.map(normalizeWaitlistSubscriber)
+      : [],
+    users: Array.isArray(parsed.users)
+      ? parsed.users.map(normalizeStudentUser)
       : [],
     announcements:
       Array.isArray(parsed.announcements) && parsed.announcements.length > 0
@@ -410,7 +515,29 @@ export function verifyContributorToken(token: string): string | null {
   return parsed.sub;
 }
 
+export function issueStudentToken(userId: string): string {
+  return signTokenPayload({
+    role: 'student',
+    sub: userId,
+    exp: Date.now() + 7 * 24 * 60 * 60 * 1000,
+    nonce: crypto.randomBytes(8).toString('hex'),
+  });
+}
+
+export function verifyStudentToken(token: string): string | null {
+  const parsed = verifyTokenPayload(token);
+  if (!parsed || parsed.role !== 'student' || typeof parsed.sub !== 'string') {
+    return null;
+  }
+  return parsed.sub;
+}
+
 export function sanitizePublicContributor(account: ContributorAccount): PublicContributor {
+  const { password_hash: _omit, ...rest } = account;
+  return rest;
+}
+
+export function sanitizePublicStudentUser(account: StoredStudentUser): PublicStudentUser {
   const { password_hash: _omit, ...rest } = account;
   return rest;
 }

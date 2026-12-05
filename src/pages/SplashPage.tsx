@@ -32,7 +32,7 @@ import {
   speakActNarration,
   stopVoiceNarration,
 } from '../lib/introVoice.ts';
-import { HomePage } from './HomePage.tsx';
+import { InterestsPage } from './InterestsPage.tsx';
 
 type IntroStage = 0 | 1 | 2 | 3 | 4 | 5;
 
@@ -320,7 +320,7 @@ export const SplashPage: React.FC = () => {
     stopVoiceNarration();
     closeIntroAudio();
     setExiting(true);
-    window.setTimeout(() => navigate('/home', { replace: true }), 420);
+    window.setTimeout(() => navigate('/interests', { replace: true }), 420);
   }, [markIntroSeen, navigate]);
 
   // Escape key lets returning users leave anytime without adding visual clutter to Stage 0
@@ -362,7 +362,7 @@ export const SplashPage: React.FC = () => {
     stopVoiceNarration();
     closeIntroAudio();
     setExiting(true);
-    const timer = window.setTimeout(() => navigate('/home', { replace: true }), 650);
+    const timer = window.setTimeout(() => navigate('/interests', { replace: true }), 650);
     return () => window.clearTimeout(timer);
   }, [elapsedMs, markIntroSeen, navigate]);
 
@@ -505,12 +505,12 @@ export const SplashPage: React.FC = () => {
 
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-[#FFFFFF]">
-      {/* HomePage mounted underneath for seamless platform dissolve (no CSS transform so fixed bars keep viewport coordinates) */}
+      {/* InterestsPage mounted underneath for seamless onboarding dissolve (no CSS transform so fixed bars keep viewport coordinates) */}
       <div
         aria-hidden={!exiting}
         className={`transition-opacity duration-500 ${exiting ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
       >
-        <HomePage />
+        <InterestsPage />
       </div>
 
       <AnimatePresence>

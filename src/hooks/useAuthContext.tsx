@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
-import type { PublicContributor } from '../shared/types.ts';
+import type { PublicContributor, PublicStudentUser } from '../shared/types.ts';
 
 interface AuthSessionContextValue {
   adminToken: string | null;
@@ -7,15 +7,20 @@ interface AuthSessionContextValue {
   contributorToken: string | null;
   contributor: PublicContributor | null;
   setContributorSession: (token: string | null, contributor: PublicContributor | null) => void;
+  studentToken: string | null;
+  studentUser: PublicStudentUser | null;
+  setStudentSession: (token: string | null, user: PublicStudentUser | null) => void;
 }
 
 const AuthSessionContext = createContext<AuthSessionContextValue | null>(null);
 
-// Security rule: Hold admin & contributor Bearer tokens strictly in JS memory (never localStorage/sessionStorage).
+// Security rule: Hold admin, contributor & student Bearer tokens strictly in JS memory (never localStorage/sessionStorage).
 export function AuthSessionProvider({ children }: { children: ReactNode }) {
   const [adminToken, setAdminToken] = useState<string | null>(null);
   const [contributorToken, setContributorToken] = useState<string | null>(null);
   const [contributor, setContributor] = useState<PublicContributor | null>(null);
+  const [studentToken, setStudentToken] = useState<string | null>(null);
+  const [studentUser, setStudentUser] = useState<PublicStudentUser | null>(null);
 
   const setContributorSession = (
     token: string | null,
@@ -23,6 +28,14 @@ export function AuthSessionProvider({ children }: { children: ReactNode }) {
   ) => {
     setContributorToken(token);
     setContributor(nextContributor);
+  };
+
+  const setStudentSession = (
+    token: string | null,
+    nextStudent: PublicStudentUser | null
+  ) => {
+    setStudentToken(token);
+    setStudentUser(nextStudent);
   };
 
   return (
@@ -33,6 +46,9 @@ export function AuthSessionProvider({ children }: { children: ReactNode }) {
         contributorToken,
         contributor,
         setContributorSession,
+        studentToken,
+        studentUser,
+        setStudentSession,
       }}
     >
       {children}

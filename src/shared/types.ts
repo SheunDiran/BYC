@@ -132,6 +132,23 @@ export interface CategoryEntry {
   sort_order: number;
 }
 
+export type EligibilityScope =
+  | 'specific_institution'
+  | 'multiple_institutions'
+  | 'state_region'
+  | 'national'
+  | 'international'
+  | 'remote';
+
+export interface OpportunityLocationMeta {
+  city: string;
+  state: string;
+  country: string;
+  venue?: string;
+  lat?: number | null;
+  lng?: number | null;
+}
+
 export interface Opportunity {
   id: string;
   slug: string;
@@ -158,6 +175,11 @@ export interface Opportunity {
   mode: ParticipationMode;
   fee: string;
   interest_tags: InterestTag[];
+  opportunity_location?: OpportunityLocationMeta | null;
+  eligibility_scope?: EligibilityScope;
+  eligible_institutions?: string[];
+  eligible_locations?: string[];
+  interest_keywords?: string[];
   status: OpportunityStatus;
   is_sample: boolean;
   featured: boolean;
@@ -194,6 +216,10 @@ export interface SubmissionProposedFields {
   registration_url: string;
   banner_url: string;
   interest_tags: InterestTag[];
+  eligibility_scope?: EligibilityScope;
+  eligible_institutions?: string[];
+  eligible_locations?: string[];
+  opportunity_location?: OpportunityLocationMeta | null;
 }
 
 export interface SubmissionRecord {
@@ -260,14 +286,112 @@ export interface NewsletterSubscription {
   frequency: EmailFrequency;
   verified: boolean;
   verification_token?: string;
+  source?: string;
   subscribed_at: string;
   updated_at?: string;
+}
+
+export type WaitlistStatus = 'active' | 'invited' | 'converted' | 'unsubscribed';
+
+export interface WaitlistSubscriber {
+  id: string;
+  full_name: string;
+  email: string;
+  institution: string;
+  country?: string;
+  state?: string;
+  city?: string;
+  marketing_consent: boolean;
+  status: WaitlistStatus;
+  source: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StudentAccountProfile {
+  interests: string[];
+  custom_interests: string[];
+  institution: string;
+  institution_id: string;
+  institution_country: string;
+  institution_state: string;
+  institution_city: string;
+  location_country: string;
+  location_state: string;
+  location_city: string;
+  course: string;
+  academic_level: string;
+  skills: string[];
+  career_interests: string;
+  marketing_consent: boolean;
+  onboarding_completed: boolean;
+  onboarding_step: number;
+  updated_at: string | null;
+}
+
+export interface StoredStudentUser {
+  id: string;
+  full_name: string;
+  email: string;
+  password_hash: string;
+  role: 'student';
+  profile: StudentAccountProfile;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PublicStudentUser {
+  id: string;
+  full_name: string;
+  email: string;
+  role: 'student';
+  profile: StudentAccountProfile;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface InstitutionEntry {
+  id: string;
+  name: string;
+  short_name?: string;
+  country: string;
+  state: string;
+  city: string;
+  kind: 'university' | 'polytechnic' | 'college' | 'institute';
+  lat?: number;
+  lng?: number;
+}
+
+export interface PersonalizedOpportunityItem {
+  opportunity: Opportunity;
+  score: number;
+  reasons: string[];
+  distanceKm: number | null;
+  eligibleForInstitution: boolean;
+  eligibleForLocation: boolean;
+  isRemoteAccessible: boolean;
+  isPhysicalNearby: boolean;
+}
+
+export interface PersonalizedDiscoveryBuckets {
+  recommendedForYou: PersonalizedOpportunityItem[];
+  byInterests: PersonalizedOpportunityItem[];
+  nearby: PersonalizedOpportunityItem[];
+  forInstitution: PersonalizedOpportunityItem[];
+  remote: PersonalizedOpportunityItem[];
 }
 
 export interface AdminAuditEntry {
   id: string;
   action: string;
-  target_type: 'submission' | 'opportunity' | 'category' | 'contributor' | 'announcement' | 'report';
+  target_type:
+    | 'submission'
+    | 'opportunity'
+    | 'category'
+    | 'contributor'
+    | 'announcement'
+    | 'report'
+    | 'subscriber';
   target_id: string;
   target_label: string;
   note: string;
@@ -303,7 +427,10 @@ export interface SourceRegistryEntry {
 export interface UserPreferences {
   categories: OpportunityCategory[];
   tags: InterestTag[];
+  interests?: string[];
+  customInterests?: string[];
   onboardingComplete: boolean;
+  onboardingStep?: number;
   emailDigestEnabled: boolean;
   pushRemindersEnabled: boolean;
   reminderIntervals: ReminderWindowDays[];
@@ -314,6 +441,13 @@ export interface StudentProfile {
   name: string;
   email: string;
   institution: string;
+  institutionId?: string;
+  institutionCountry?: string;
+  institutionState?: string;
+  institutionCity?: string;
+  country?: string;
+  state?: string;
+  city?: string;
   course: string;
   academicLevel: string;
   location: string;

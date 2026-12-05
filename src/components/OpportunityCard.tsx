@@ -26,6 +26,8 @@ interface OpportunityCardProps {
   layout?: 'grid' | 'row';
   priority?: boolean;
   fromUrl?: string;
+  reasons?: string[];
+  distanceKm?: number | null;
 }
 
 export const OpportunityCard: React.FC<OpportunityCardProps> = ({
@@ -36,6 +38,8 @@ export const OpportunityCard: React.FC<OpportunityCardProps> = ({
   layout = 'grid',
   priority = false,
   fromUrl,
+  reasons,
+  distanceKm,
 }) => {
   const [copied, setCopied] = useState(false);
   const linkState = fromUrl ? { from: fromUrl } : undefined;
@@ -190,10 +194,11 @@ export const OpportunityCard: React.FC<OpportunityCardProps> = ({
                   {formatDeadlineSummary(opportunity.deadline_at, opportunity.status)}
                 </span>
               </span>
-              <span className="inline-flex items-center gap-1 truncate max-w-[220px]">
+              <span className="inline-flex items-center gap-1 truncate max-w-[260px]">
                 <MapPin className="w-3.5 h-3.5 shrink-0 text-[#0F766E] dark:text-[#5EEAD4]" aria-hidden="true" />
                 <span className="truncate">
                   {opportunity.mode} · {opportunity.location}
+                  {typeof distanceKm === 'number' ? ` · ~${distanceKm} km away` : ''}
                 </span>
               </span>
             </div>
@@ -313,6 +318,19 @@ export const OpportunityCard: React.FC<OpportunityCardProps> = ({
           </p>
         )}
 
+        {reasons && reasons.length > 0 && (
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            {reasons.slice(0, 2).map((reason) => (
+              <span
+                key={reason}
+                className="inline-flex items-center px-2 py-0.5 rounded-md border border-[#99F6E4] dark:border-[#2E325C] bg-[#F0FDFA] dark:bg-[#132625] text-[11px] font-medium text-[#0F766E] dark:text-[#5EEAD4]"
+              >
+                {reason}
+              </span>
+            ))}
+          </div>
+        )}
+
         <div className="mt-auto pt-4">
           <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#2E325C] flex flex-col gap-1.5 text-xs text-[#52525B] dark:text-[#B9BFE3]">
             {opportunity.fee && (
@@ -343,6 +361,7 @@ export const OpportunityCard: React.FC<OpportunityCardProps> = ({
                 <MapPin className="w-3.5 h-3.5 shrink-0 text-[#0F766E] dark:text-[#5EEAD4]" aria-hidden="true" />
                 <span className="truncate">
                   {opportunity.mode} · {opportunity.location}
+                  {typeof distanceKm === 'number' ? ` · ~${distanceKm} km away` : ''}
                 </span>
               </span>
 

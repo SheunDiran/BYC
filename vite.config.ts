@@ -45,6 +45,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,svg,woff2}', 'apple-touch-icon.png', 'pwa-*.png'],
           globIgnores: ['**/assets/aistudio/**'],
           cleanupOutdatedCaches: true,

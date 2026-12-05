@@ -1,10 +1,14 @@
-import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Bookmark,
+  Check,
   CheckCircle2,
   FileText,
   Loader2,
+  LogIn,
+  LogOut,
+  Plus,
   PlusCircle,
   RotateCcw,
   Shield,
@@ -13,35 +17,91 @@ import {
   Sparkles,
   Upload,
   User,
+  UserCheck,
+  X,
 } from 'lucide-react';
 import profileHeroImg from '../assets/images/hero_career_internship_1795779548836.jpg';
 import { AppShell } from '../components/AppShell.tsx';
+import {
+  InstitutionLocationPicker,
+  type InstitutionLocationValue,
+} from '../components/InstitutionLocationPicker.tsx';
 import { NewsletterCard } from '../components/NewsletterCard.tsx';
 import { PageHeroBanner } from '../components/PageHeroBanner.tsx';
 import { PWAInstallButton } from '../components/PWAInstallButton.tsx';
 import { ScrollReveal } from '../components/ScrollReveal.tsx';
 import { ThemeToggle } from '../components/ThemeToggle.tsx';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
-import { parseCvWithConsent, type ExtractedCvProfile } from '../lib/api.ts';
+import { useAuthSession } from '../hooks/useAuthContext.tsx';
+import {
+  loginStudentAccount,
+  parseCvWithConsent,
+  registerStudentAccount,
+  saveStudentOnboardingOrProfile,
+  type ExtractedCvProfile,
+} from '../lib/api.ts';
+import { syncStudentProfileToFirestore } from '../lib/firebase.ts';
+import {
+  INTEREST_GROUPS,
+  deduplicateInterests,
+  validateCustomInterest,
+} from '../lib/personalisation.ts';
 
 export const ProfilePage: React.FC = () => {
+  const [searchParams] = useSearchParams();
   const {
     profile,
     saveProfile,
     clearProfile,
     preferences,
+    savePreferences,
     clearPreferences,
     resetOnboarding,
+    applyServerStudentProfile,
     savedIds,
     clearSaved,
   } = useAppStorage();
+  const { studentToken, studentUser, setStudentSession } = useAuthSession();
 
-  const [name, setName] = useState(profile.name);
-  const [email, setEmail] = useState(profile.email);
-  const [institution, setInstitution] = useState(profile.institution);
+  // Student Account Auth
+  const [authTab, setAuthTab] = useState<'login' | 'register'>(
+    searchParams.get('mode') === 'login' ? 'login' : 'register'
+  );
+  const [authName, setAuthName] = useState(profile.name || '');
+  const [authEmail, setAuthEmail] = useState(profile.email || '');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authMsg, setAuthMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  // Categorized + Custom Interests
+  const [selectedInterests, setSelectedInterests] = useState<string[]>(() =>
+    deduplicateInterests([...(preferences.interests || []), ...(preferences.tags || [])])
+  );
+  const [customInterests, setCustomInterests] = useState<string[]>(() =>
+    deduplicateInterests(preferences.customInterests || [])
+  );
+  const [customInterestInput, setCustomInterestInput] = useState('');
+  const [customInterestErr, setCustomInterestErr] = useState<string | null>(null);
+  const [interestsSavedNotice, setInterestsSavedNotice] = useState(false);
+
+  // Profile fields
+  const [name, setName] = useState(studentUser?.full_name || profile.name);
+  const [email, setEmail] = useState(studentUser?.email || profile.email);
+  const [instLoc, setInstLoc] = useState<InstitutionLocationValue>(() => ({
+    institution: studentUser?.profile.institution || profile.institution || '',
+    institutionId: studentUser?.profile.institution_id || profile.institutionId || '',
+    institutionCountry:
+      studentUser?.profile.institution_country || profile.institutionCountry || '',
+    institutionState:
+      studentUser?.profile.institution_state || profile.institutionState || '',
+    institutionCity:
+      studentUser?.profile.institution_city || profile.institutionCity || '',
+    country: studentUser?.profile.location_country || profile.country || '',
+    state: studentUser?.profile.location_state || profile.state || '',
+    city: studentUser?.profile.location_city || profile.city || '',
+  }));
   const [course, setCourse] = useState(profile.course);
   const [academicLevel, setAcademicLevel] = useState(profile.academicLevel);
-  const [location, setLocation] = useState(profile.location);
   const [skillsText, setSkillsText] = useState(profile.skills.join(', '));
   const [experienceAreas, setExperienceAreas] = useState(profile.experienceAreas);
   const [workExperience, setWorkExperience] = useState(profile.workExperience);
@@ -57,7 +117,8 @@ export const ProfilePage: React.FC = () => {
   const [portfolioLinks, setPortfolioLinks] = useState(profile.portfolioLinks);
   const [careerInterests, setCareerInterests] = useState(profile.careerInterests);
   const [aiConsentGranted, setAiConsentGranted] = useState(profile.aiConsentGranted);
-  const [savedNotice, setSavedNotice] = useState(false);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [savingBusy, setSavingBusy] = useState(false);
 
   // Consent-gated CV Extraction state
   const [cvText, setCvText] = useState('');
@@ -67,20 +128,167 @@ export const ProfilePage: React.FC = () => {
   const [cvPreview, setCvPreview] = useState<ExtractedCvProfile | null>(null);
   const [cvAppliedNotice, setCvAppliedNotice] = useState(false);
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  useEffect(() => {
+    if (searchParams.get('mode') === 'login') {
+      setAuthTab('login');
+    }
+  }, [searchParams]);
+
+  const handleStudentAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (authBusy) return;
+    setAuthBusy(true);
+    setAuthMsg(null);
+    try {
+      if (authTab === 'register') {
+        const res = await registerStudentAccount({
+          full_name: authName.trim(),
+          email: authEmail.trim(),
+          password: authPassword,
+          institution: instLoc.institution.trim(),
+          institution_id: instLoc.institutionId,
+          institution_country: instLoc.institutionCountry,
+          institution_state: instLoc.institutionState,
+          institution_city: instLoc.institutionCity,
+          location_country: instLoc.country.trim(),
+          location_state: instLoc.state.trim(),
+          location_city: instLoc.city.trim(),
+          interests: selectedInterests,
+          custom_interests: customInterests,
+          onboarding_completed: true,
+        });
+        setStudentSession(res.token, res.user);
+        applyServerStudentProfile(res.user);
+        setName(res.user.full_name);
+        setEmail(res.user.email);
+        setAuthPassword('');
+        setAuthMsg({
+          type: 'ok',
+          text: 'BTC Student Account created and synced with your personalisation settings.',
+        });
+      } else {
+        const res = await loginStudentAccount({
+          email: authEmail.trim(),
+          password: authPassword,
+        });
+        setStudentSession(res.token, res.user);
+        applyServerStudentProfile(res.user);
+        setName(res.user.full_name);
+        setEmail(res.user.email);
+        setSelectedInterests(res.user.profile.interests || []);
+        setCustomInterests(res.user.profile.custom_interests || []);
+        setInstLoc({
+          institution: res.user.profile.institution || '',
+          institutionId: res.user.profile.institution_id || '',
+          institutionCountry: res.user.profile.institution_country || '',
+          institutionState: res.user.profile.institution_state || '',
+          institutionCity: res.user.profile.institution_city || '',
+          country: res.user.profile.location_country || '',
+          state: res.user.profile.location_state || '',
+          city: res.user.profile.location_city || '',
+        });
+        setAuthPassword('');
+        setAuthMsg({
+          type: 'ok',
+          text: `Welcome back, ${res.user.full_name}! Account preferences loaded.`,
+        });
+      }
+    } catch (err) {
+      setAuthMsg({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Unable to authenticate right now.',
+      });
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const toggleStandardInterest = (item: string) => {
+    setSelectedInterests((prev) =>
+      prev.includes(item) ? prev.filter((x) => x !== item) : [...prev, item]
+    );
+  };
+
+  const handleAddCustomInterest = () => {
+    setCustomInterestErr(null);
+    const check = validateCustomInterest(
+      customInterestInput,
+      selectedInterests,
+      customInterests
+    );
+    if (!check.ok) {
+      setCustomInterestErr(check.error);
+      return;
+    }
+    setCustomInterests((prev) => [...prev, check.value]);
+    setCustomInterestInput('');
+  };
+
+  const handleSaveInterests = async () => {
+    savePreferences({
+      interests: selectedInterests,
+      customInterests,
+      onboardingComplete: true,
+    });
+    if (studentToken) {
+      try {
+        const updated = await saveStudentOnboardingOrProfile(studentToken, {
+          interests: selectedInterests,
+          custom_interests: customInterests,
+        });
+        setStudentSession(studentToken, updated);
+      } catch {
+        // Local storage already persisted cleanly
+      }
+    }
+    void syncStudentProfileToFirestore({
+      full_name: name.trim() || studentUser?.full_name || '',
+      interests: selectedInterests,
+      custom_interests: customInterests,
+      institution: instLoc.institution.trim(),
+      institution_id: instLoc.institutionId,
+      institution_country: instLoc.institutionCountry,
+      institution_state: instLoc.institutionState,
+      institution_city: instLoc.institutionCity,
+      location_country: instLoc.country.trim(),
+      location_state: instLoc.state.trim(),
+      location_city: instLoc.city.trim(),
+      saved_ids: savedIds,
+      onboarding_completed: true,
+      onboarding_step: 4,
+    }).catch(() => {});
+    setInterestsSavedNotice(true);
+    window.setTimeout(() => setInterestsSavedNotice(false), 3000);
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (savingBusy) return;
+    setSavingBusy(true);
+
     const skills = skillsText
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean)
       .slice(0, 20);
+    const locationString = [instLoc.city, instLoc.state, instLoc.country]
+      .filter(Boolean)
+      .join(', ');
+
     saveProfile({
       name: name.trim(),
       email: email.trim(),
-      institution: institution.trim(),
+      institution: instLoc.institution.trim(),
+      institutionId: instLoc.institutionId,
+      institutionCountry: instLoc.institutionCountry,
+      institutionState: instLoc.institutionState,
+      institutionCity: instLoc.institutionCity,
+      country: instLoc.country.trim(),
+      state: instLoc.state.trim(),
+      city: instLoc.city.trim(),
       course: course.trim(),
       academicLevel: academicLevel.trim(),
-      location: location.trim(),
+      location: locationString || profile.location,
       skills,
       experienceAreas: experienceAreas.trim(),
       workExperience: workExperience.trim(),
@@ -93,18 +301,70 @@ export const ProfilePage: React.FC = () => {
       careerInterests: careerInterests.trim(),
       aiConsentGranted,
     });
-    setSavedNotice(true);
-    window.setTimeout(() => setSavedNotice(false), 3000);
+
+    if (studentToken) {
+      try {
+        const updated = await saveStudentOnboardingOrProfile(studentToken, {
+          full_name: name.trim() || undefined,
+          institution: instLoc.institution.trim(),
+          institution_id: instLoc.institutionId,
+          institution_country: instLoc.institutionCountry,
+          institution_state: instLoc.institutionState,
+          institution_city: instLoc.institutionCity,
+          location_country: instLoc.country.trim(),
+          location_state: instLoc.state.trim(),
+          location_city: instLoc.city.trim(),
+          course: course.trim(),
+          academic_level: academicLevel.trim(),
+          skills,
+          career_interests: careerInterests.trim(),
+          interests: selectedInterests,
+          custom_interests: customInterests,
+        });
+        setStudentSession(studentToken, updated);
+        setSavedNotice('Profile synced to your BTC account and this device.');
+      } catch {
+        setSavedNotice('Profile saved on this device (account sync retry needed later).');
+      }
+    } else {
+      setSavedNotice('Profile updated on this device.');
+    }
+    void syncStudentProfileToFirestore({
+      full_name: name.trim() || studentUser?.full_name || '',
+      interests: selectedInterests,
+      custom_interests: customInterests,
+      institution: instLoc.institution.trim(),
+      institution_id: instLoc.institutionId,
+      institution_country: instLoc.institutionCountry,
+      institution_state: instLoc.institutionState,
+      institution_city: instLoc.institutionCity,
+      location_country: instLoc.country.trim(),
+      location_state: instLoc.state.trim(),
+      location_city: instLoc.city.trim(),
+      saved_ids: savedIds,
+      onboarding_completed: true,
+      onboarding_step: 4,
+    }).catch(() => {});
+    setSavingBusy(false);
+    window.setTimeout(() => setSavedNotice(null), 3500);
   };
 
   const handleClearAllForm = () => {
     clearProfile();
     setName('');
     setEmail('');
-    setInstitution('');
+    setInstLoc({
+      institution: '',
+      institutionId: '',
+      institutionCountry: '',
+      institutionState: '',
+      institutionCity: '',
+      country: '',
+      state: '',
+      city: '',
+    });
     setCourse('');
     setAcademicLevel('');
-    setLocation('');
     setSkillsText('');
     setExperienceAreas('');
     setWorkExperience('');
@@ -156,10 +416,15 @@ export const ProfilePage: React.FC = () => {
 
   const applyCvPreviewToForm = () => {
     if (!cvPreview) return;
-    if (cvPreview.institution) setInstitution(cvPreview.institution);
+    if (cvPreview.institution || cvPreview.location) {
+      setInstLoc((prev) => ({
+        ...prev,
+        institution: cvPreview.institution || prev.institution,
+        city: cvPreview.location || prev.city,
+      }));
+    }
     if (cvPreview.course) setCourse(cvPreview.course);
     if (cvPreview.academicLevel) setAcademicLevel(cvPreview.academicLevel);
-    if (cvPreview.location) setLocation(cvPreview.location);
     if (cvPreview.skills && cvPreview.skills.length > 0) {
       setSkillsText(cvPreview.skills.join(', '));
     }
@@ -218,7 +483,7 @@ export const ProfilePage: React.FC = () => {
               <div>
                 <p className="text-xs text-[#52525B] dark:text-[#B9BFE3]">Selected Interests</p>
                 <p className="font-display text-lg font-semibold text-[#18181B] dark:text-[#F4F6FF] font-mono">
-                  {preferences.categories.length} categories
+                  {selectedInterests.length + customInterests.length} active
                 </p>
               </div>
               <SlidersHorizontal className="w-5 h-5 text-[#0F766E] dark:text-[#5EEAD4]" />
@@ -251,6 +516,271 @@ export const ProfilePage: React.FC = () => {
             </Link>
           </div>
         </ScrollReveal>
+
+        {/* BTC Student Account Sync */}
+        <section className="rounded-3xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-6 sm:p-8 space-y-4">
+          {studentUser ? (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <UserCheck className="w-5 h-5 text-[#0F766E] dark:text-[#5EEAD4] mt-0.5 shrink-0" />
+                <div>
+                  <p className="font-display text-base font-semibold text-[#18181B] dark:text-[#FFFFFF]">
+                    Signed in as {studentUser.full_name}
+                  </p>
+                  <p className="text-xs text-[#52525B] dark:text-[#B9BFE3]">
+                    {studentUser.email} · Interests, institution, and location sync directly with BTC.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStudentSession(null, null)}
+                className="min-h-[40px] px-4 rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] text-xs font-semibold inline-flex items-center gap-1.5 self-start sm:self-auto"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Sign out</span>
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-lg font-semibold text-[#18181B] dark:text-[#FFFFFF]">
+                    BTC Student Account (Optional Sync)
+                  </h2>
+                  <p className="text-xs text-[#52525B] dark:text-[#B9BFE3]">
+                    Create a student account or sign in to save your interests, institution, and location to BTC&apos;s database.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setAuthTab('login')}
+                    className={`min-h-[36px] px-3.5 rounded-xl border text-xs font-semibold ${
+                      authTab === 'login'
+                        ? 'border-[#0F766E] bg-[#0F766E] text-[#FFFFFF]'
+                        : 'border-[#E2E8F0] dark:border-[#2E325C] text-[#52525B] dark:text-[#B9BFE3]'
+                    }`}
+                  >
+                    Sign In
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAuthTab('register')}
+                    className={`min-h-[36px] px-3.5 rounded-xl border text-xs font-semibold ${
+                      authTab === 'register'
+                        ? 'border-[#0F766E] bg-[#0F766E] text-[#FFFFFF]'
+                        : 'border-[#E2E8F0] dark:border-[#2E325C] text-[#52525B] dark:text-[#B9BFE3]'
+                    }`}
+                  >
+                    Create Account
+                  </button>
+                </div>
+              </div>
+
+              <form onSubmit={handleStudentAuthSubmit} className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                {authTab === 'register' && (
+                  <div>
+                    <label htmlFor="st-auth-name" className="block text-xs font-semibold mb-1">
+                      Full name
+                    </label>
+                    <input
+                      id="st-auth-name"
+                      type="text"
+                      required
+                      value={authName}
+                      onChange={(e) => setAuthName(e.target.value)}
+                      placeholder="Amina Bello"
+                      className="w-full min-h-[42px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#111424] px-3 text-sm"
+                    />
+                  </div>
+                )}
+                <div>
+                  <label htmlFor="st-auth-email" className="block text-xs font-semibold mb-1">
+                    Email address
+                  </label>
+                  <input
+                    id="st-auth-email"
+                    type="email"
+                    required
+                    value={authEmail}
+                    onChange={(e) => setAuthEmail(e.target.value)}
+                    placeholder="you@university.edu.ng"
+                    className="w-full min-h-[42px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#111424] px-3 text-sm"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="st-auth-pass" className="block text-xs font-semibold mb-1">
+                    Password
+                  </label>
+                  <input
+                    id="st-auth-pass"
+                    type="password"
+                    required
+                    minLength={6}
+                    value={authPassword}
+                    onChange={(e) => setAuthPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full min-h-[42px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#111424] px-3 text-sm"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={authBusy}
+                  className="sm:col-span-3 sm:w-fit min-h-[42px] px-5 rounded-xl bg-[#0F766E] text-[#FFFFFF] text-xs font-semibold inline-flex items-center gap-2 disabled:opacity-60"
+                >
+                  {authBusy ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <LogIn className="w-4 h-4" />
+                  )}
+                  <span>
+                    {authTab === 'register'
+                      ? 'Create Student Account & Sync'
+                      : 'Sign In to Student Account'}
+                  </span>
+                </button>
+              </form>
+
+              {authMsg && (
+                <p
+                  className={`text-xs font-medium ${
+                    authMsg.type === 'ok'
+                      ? 'text-[#0F766E] dark:text-[#5EEAD4]'
+                      : 'text-[#DC2626] dark:text-[#FCA5A5]'
+                  }`}
+                >
+                  {authMsg.text}
+                </p>
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* Interests & Custom Interests Manager */}
+        <section className="rounded-3xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-6 sm:p-8 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="font-display text-lg font-semibold text-[#18181B] dark:text-[#F4F6FF]">
+                Your Interests &amp; Custom Focus Areas
+              </h2>
+              <p className="text-xs text-[#52525B] dark:text-[#B9BFE3]">
+                Select areas from any category or add your own custom interests to drive your Personalized Discovery feed.
+              </p>
+            </div>
+            <Link
+              to="/interests"
+              className="text-xs font-semibold text-[#0F766E] dark:text-[#5EEAD4] underline shrink-0"
+            >
+              Open 5-step onboarding →
+            </Link>
+          </div>
+
+          <div className="space-y-4">
+            {INTEREST_GROUPS.map((group) => (
+              <div key={group.id} className="space-y-2">
+                <p className="text-xs font-semibold text-[#0F766E] dark:text-[#5EEAD4]">
+                  {group.title}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {group.items.map((item) => {
+                    const active = selectedInterests.includes(item);
+                    return (
+                      <button
+                        key={item}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => toggleStandardInterest(item)}
+                        className={`min-h-[34px] px-3 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
+                          active
+                            ? 'border-[#0F766E] bg-[#0F766E] text-[#FFFFFF]'
+                            : 'border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#111424] text-[#52525B] dark:text-[#B9BFE3]'
+                        }`}
+                      >
+                        {active && <Check className="w-3 h-3" />}
+                        <span>{item}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#2E325C] space-y-2.5">
+            <label htmlFor="prof-custom-interest" className="block text-xs font-semibold">
+              Add Custom Interest
+            </label>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                id="prof-custom-interest"
+                type="text"
+                value={customInterestInput}
+                onChange={(e) => {
+                  setCustomInterestInput(e.target.value);
+                  setCustomInterestErr(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddCustomInterest();
+                  }
+                }}
+                placeholder="e.g. Climate Policy, EdTech, Agritech"
+                className="flex-1 min-h-[40px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#111424] px-3 text-xs sm:text-sm"
+              />
+              <button
+                type="button"
+                onClick={handleAddCustomInterest}
+                className="min-h-[40px] px-4 rounded-xl bg-[#18181B] dark:bg-[#0F766E] text-[#FFFFFF] text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add</span>
+              </button>
+            </div>
+            {customInterestErr && (
+              <p className="text-xs font-medium text-[#DC2626] dark:text-[#FCA5A5]">
+                {customInterestErr}
+              </p>
+            )}
+            {customInterests.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {customInterests.map((item) => (
+                  <span
+                    key={item}
+                    className="inline-flex items-center gap-1.5 min-h-[32px] pl-3 pr-2 rounded-xl border border-[#0F766E]/40 bg-[#F0FDFA] dark:bg-[#132625] text-xs font-semibold text-[#0F766E] dark:text-[#5EEAD4]"
+                  >
+                    <span>{item}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCustomInterests((prev) => prev.filter((x) => x !== item))
+                      }
+                      aria-label={`Remove ${item}`}
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => void handleSaveInterests()}
+              className="min-h-[42px] px-5 rounded-xl bg-[#0F766E] text-[#FFFFFF] text-xs font-semibold"
+            >
+              Save Interests
+            </button>
+            {interestsSavedNotice && (
+              <span className="text-xs font-semibold text-[#0F766E] dark:text-[#5EEAD4]">
+                Interests updated!
+              </span>
+            )}
+          </div>
+        </section>
 
         {/* Consent-Based Student Companion Profile Form */}
         <section className="rounded-3xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-6 sm:p-8 space-y-5">
@@ -323,20 +853,6 @@ export const ProfilePage: React.FC = () => {
               </div>
 
               <div>
-                <label htmlFor="prof-inst" className="block text-xs font-semibold mb-1.5">
-                  University / Institution
-                </label>
-                <input
-                  id="prof-inst"
-                  type="text"
-                  value={institution}
-                  onChange={(e) => setInstitution(e.target.value)}
-                  placeholder="e.g. University of Lagos"
-                  className="w-full min-h-[44px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#111424] px-3.5 text-sm"
-                />
-              </div>
-
-              <div>
                 <label htmlFor="prof-course" className="block text-xs font-semibold mb-1.5">
                   Academic Field / Course
                 </label>
@@ -371,20 +887,15 @@ export const ProfilePage: React.FC = () => {
                   </option>
                 </select>
               </div>
+            </div>
 
-              <div>
-                <label htmlFor="prof-loc" className="block text-xs font-semibold mb-1.5">
-                  City / Preferred Location
-                </label>
-                <input
-                  id="prof-loc"
-                  type="text"
-                  value={location}
-                  onChange={(e) => setLocation(e.target.value)}
-                  placeholder="e.g. Lagos, Abuja, Remote"
-                  className="w-full min-h-[44px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#111424] px-3.5 text-sm"
-                />
-              </div>
+            <div className="rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC]/60 dark:bg-[#111424]/60 p-4 sm:p-5">
+              <InstitutionLocationPicker
+                mode="both"
+                value={instLoc}
+                onChange={setInstLoc}
+                showGeolocation
+              />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -555,9 +1066,14 @@ export const ProfilePage: React.FC = () => {
               <div className="flex flex-wrap items-center gap-3">
                 <button
                   type="submit"
-                  className="min-h-[44px] px-6 rounded-xl bg-[#0F766E] text-[#FFFFFF] hover:bg-[#0D5F59] text-sm font-semibold"
+                  disabled={savingBusy}
+                  className="min-h-[44px] px-6 rounded-xl bg-[#0F766E] text-[#FFFFFF] hover:bg-[#0D5F59] text-sm font-semibold disabled:opacity-60"
                 >
-                  Save Local Profile
+                  {savingBusy
+                    ? 'Saving...'
+                    : studentToken
+                      ? 'Save & Sync Profile'
+                      : 'Save Local Profile'}
                 </button>
                 <Link
                   to="/assistant"
@@ -571,7 +1087,7 @@ export const ProfilePage: React.FC = () => {
               {savedNotice && (
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#256D4E] dark:text-[#7FD1A7]">
                   <CheckCircle2 className="w-4 h-4" />
-                  Profile updated on this device
+                  {savedNotice}
                 </span>
               )}
             </div>

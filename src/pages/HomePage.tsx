@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -9,8 +9,12 @@ import {
   Clock,
   Film,
   Headphones,
+  Loader2,
+  LocateFixed,
   MapPin,
   Search,
+  SlidersHorizontal,
+  Sparkles,
 } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import aboutLibraryImg from '../assets/images/about_editorial_library_1796260771870.jpg';
@@ -19,10 +23,15 @@ import workshopImg from '../assets/images/welcome_students_workshop_179577954772
 import { AppShell } from '../components/AppShell.tsx';
 import { ImageWithFallback } from '../components/ImageWithFallback.tsx';
 import { KNOWLEDGE_MEDIA_MAP } from '../components/knowledge/knowledgeMedia.ts';
+import { OpportunityCard } from '../components/OpportunityCard.tsx';
+import { WaitlistSection } from '../components/WaitlistSection.tsx';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
+import { useAuthSession } from '../hooks/useAuthContext.tsx';
 import {
   fetchAnnouncements,
   fetchOpportunities,
+  fetchPersonalizedDiscovery,
+  type PersonalizedFeedResponse,
 } from '../lib/api.ts';
 import {
   formatDeadlineSummary,
@@ -34,6 +43,7 @@ import { deriveInAppUpdates } from '../lib/updates.ts';
 import {
   normalizeOpportunityCategory,
   type Opportunity,
+  type PersonalizedDiscoveryBuckets,
   type PlatformAnnouncement,
 } from '../shared/types.ts';
 
@@ -159,6 +169,7 @@ const JOURNEY_STEPS: {
 
 export const HomePage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const shouldReduceMotion = useReducedMotion();
   const {
     preferences,
@@ -168,11 +179,22 @@ export const HomePage: React.FC = () => {
     readUpdateIds,
   } = useAppStorage();
 
+  const { studentToken, studentUser } = useAuthSession();
+
   const [searchQuery, setSearchQuery] = useState('');
   const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
   const [announcements, setAnnouncements] = useState<PlatformAnnouncement[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeJourneyIdx, setActiveJourneyIdx] = useState(0);
+
+  const [personalizedFeed, setPersonalizedFeed] = useState<PersonalizedFeedResponse | null>(
+    null
+  );
+  const [personalizedTab, setPersonalizedTab] =
+    useState<keyof PersonalizedDiscoveryBuckets>('recommendedForYou');
+  const [geoCoords, setGeoCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [geoBusy, setGeoBusy] = useState(false);
+  const [geoError, setGeoError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -198,6 +220,58 @@ export const HomePage: React.FC = () => {
       window.removeEventListener('btc:opportunities-updated', load);
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    const activeInterests =
+      preferences.interests && preferences.interests.length > 0
+        ? preferences.interests
+        : preferences.tags || [];
+    const activeCustom = preferences.customInterests || [];
+
+    fetchPersonalizedDiscovery({
+      token: studentToken,
+      interests: activeInterests,
+      customInterests: activeCustom,
+      institution: studentUser?.profile.institution || profile.institution,
+      country: studentUser?.profile.location_country || profile.country,
+      state: studentUser?.profile.location_state || profile.state,
+      city: studentUser?.profile.location_city || profile.city,
+      lat: geoCoords?.lat ?? null,
+      lng: geoCoords?.lng ?? null,
+    })
+      .then((res) => {
+        if (active) setPersonalizedFeed(res);
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [
+    studentToken,
+    studentUser,
+    preferences.interests,
+    preferences.customInterests,
+    preferences.tags,
+    profile.institution,
+    profile.country,
+    profile.state,
+    profile.city,
+    geoCoords,
+    opportunities.length,
+  ]);
+
+  useEffect(() => {
+    if (!location.hash) return;
+    const id = location.hash.replace('#', '');
+    const el = document.getElementById(id);
+    if (el) {
+      window.setTimeout(() => {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+    }
+  }, [location.hash]);
 
   const unreadCount = useMemo(() => {
     const items = deriveInAppUpdates(opportunities, savedIds, preferences, announcements);
@@ -260,6 +334,47 @@ export const HomePage: React.FC = () => {
     const q = searchQuery.trim();
     navigate(q ? `/opportunities?q=${encodeURIComponent(q)}` : '/opportunities');
   };
+
+  const handleFindNearby = () => {
+    if (!('geolocation' in navigator)) {
+      setGeoError('Device location is unavailable here. Set your city and state in Onboarding or Profile.');
+      return;
+    }
+    setGeoBusy(true);
+    setGeoError(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setGeoCoords({
+          lat: Number(pos.coords.latitude.toFixed(4)),
+          lng: Number(pos.coords.longitude.toFixed(4)),
+        });
+        setPersonalizedTab('nearby');
+        setGeoBusy(false);
+      },
+      (err) => {
+        setGeoBusy(false);
+        setGeoError(
+          err.code === err.PERMISSION_DENIED
+            ? 'Location permission was declined. Set your state or city in Profile instead.'
+            : 'Unable to detect device location right now.'
+        );
+      },
+      { enableHighAccuracy: false, timeout: 9000, maximumAge: 180000 }
+    );
+  };
+
+  const personalizedBuckets = personalizedFeed?.buckets;
+  const activePersonalizedList = personalizedBuckets
+    ? personalizedBuckets[personalizedTab] || []
+    : [];
+  const hasPersonalContext = Boolean(
+    (personalizedFeed?.activeContext.interestsCount || 0) > 0 ||
+      personalizedFeed?.activeContext.institution ||
+      personalizedFeed?.activeContext.city ||
+      personalizedFeed?.activeContext.state ||
+      personalizedFeed?.activeContext.country ||
+      geoCoords
+  );
 
   return (
     <AppShell
@@ -338,6 +453,14 @@ export const HomePage: React.FC = () => {
                   <Film className="w-4 h-4 text-[#FF6B4A]" aria-hidden="true" />
                   <span>Knowledge Hub</span>
                 </Link>
+
+                <a
+                  href="#waitlist"
+                  className="min-h-[48px] px-5 rounded-xl bg-[#FF6B4A] hover:bg-[#E85738] text-[#FFFFFF] text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all duration-200 hover:-translate-y-0.5 shadow-md whitespace-nowrap"
+                >
+                  <Sparkles className="w-4 h-4" aria-hidden="true" />
+                  <span>Join the Waitlist</span>
+                </a>
               </div>
 
               <form
@@ -431,6 +554,9 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
+      {/* WAITLIST & EARLY ACCESS SIGNUP */}
+      <WaitlistSection source="home_waitlist" />
+
       {/* KNOWLEDGE HUB CINEMATIC SPOTLIGHT */}
       <section
         aria-labelledby="knowledge-spotlight-heading"
@@ -495,6 +621,181 @@ export const HomePage: React.FC = () => {
               />
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* PERSONALIZED DISCOVERY DASHBOARD */}
+      <section
+        id="personalized"
+        aria-labelledby="personalized-heading"
+        className="bg-[#FFFFFF] dark:bg-[#111424] text-[#18181B] dark:text-[#FFFFFF] py-12 sm:py-16 border-b border-[#E2E8F0] dark:border-[#2E325C]"
+      >
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-6">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+            <div className="space-y-1.5 max-w-2xl">
+              <p className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide text-[#0F766E] dark:text-[#5EEAD4]">
+                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Tailored Discovery Feed</span>
+              </p>
+              <h2
+                id="personalized-heading"
+                className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#18181B] dark:text-[#FFFFFF]"
+              >
+                {hasPersonalContext
+                  ? 'Opportunities curated for you'
+                  : 'Personalise your discovery feed'}
+              </h2>
+              <p className="text-xs sm:text-sm text-[#52525B] dark:text-[#B9BFE3]">
+                {hasPersonalContext
+                  ? `Showing matches grounded in ${[
+                      personalizedFeed?.activeContext.interestsCount
+                        ? `${personalizedFeed.activeContext.interestsCount} interests`
+                        : '',
+                      personalizedFeed?.activeContext.institution || '',
+                      [
+                        personalizedFeed?.activeContext.city,
+                        personalizedFeed?.activeContext.state,
+                        personalizedFeed?.activeContext.country,
+                      ]
+                        .filter(Boolean)
+                        .join(', '),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}.`
+                  : 'Add your interests, institution, and location to separate local events near you from remote fellowships open from anywhere.'}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                disabled={geoBusy}
+                onClick={handleFindNearby}
+                className="min-h-[42px] px-4 rounded-xl border border-[#0F766E]/40 bg-[#F0FDFA] dark:bg-[#132625] text-xs font-semibold text-[#0F766E] dark:text-[#5EEAD4] inline-flex items-center gap-1.5 hover:border-[#0F766E] transition-colors disabled:opacity-60"
+              >
+                {geoBusy ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <LocateFixed className="w-3.5 h-3.5" />
+                )}
+                <span>{geoCoords ? 'Nearby GPS Active' : 'Use Current Location'}</span>
+              </button>
+
+              <Link
+                to="/interests"
+                className="min-h-[42px] px-4 rounded-xl bg-[#18181B] dark:bg-[#0F766E] text-[#FFFFFF] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#0F766E] transition-colors"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{hasPersonalContext ? 'Edit Preferences' : 'Start 5-Step Setup'}</span>
+              </Link>
+            </div>
+          </div>
+
+          {geoError && (
+            <p className="text-xs font-medium text-[#DC2626] dark:text-[#FCA5A5]">
+              {geoError}
+            </p>
+          )}
+
+          {/* Personalized Section Tabs */}
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                {
+                  key: 'recommendedForYou',
+                  label: 'Recommended for You',
+                  count: personalizedBuckets?.recommendedForYou.length || 0,
+                },
+                {
+                  key: 'byInterests',
+                  label: 'Based on Your Interests',
+                  count: personalizedBuckets?.byInterests.length || 0,
+                },
+                {
+                  key: 'nearby',
+                  label: 'Opportunities Near You',
+                  count: personalizedBuckets?.nearby.length || 0,
+                },
+                {
+                  key: 'forInstitution',
+                  label: 'For Your Institution',
+                  count: personalizedBuckets?.forInstitution.length || 0,
+                },
+                {
+                  key: 'remote',
+                  label: 'Remote Opportunities',
+                  count: personalizedBuckets?.remote.length || 0,
+                },
+              ] as const
+            ).map((bucketTab) => {
+              const active = personalizedTab === bucketTab.key;
+              return (
+                <button
+                  key={bucketTab.key}
+                  type="button"
+                  onClick={() => setPersonalizedTab(bucketTab.key)}
+                  className={`min-h-[40px] px-3.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-2 transition-colors ${
+                    active
+                      ? 'border-[#0F766E] bg-[#0F766E] text-[#FFFFFF]'
+                      : 'border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#1A1E36] text-[#52525B] dark:text-[#B9BFE3] hover:border-[#0F766E]/60'
+                  }`}
+                >
+                  <span>{bucketTab.label}</span>
+                  <span
+                    className={`font-mono text-[11px] px-1.5 py-0.5 rounded-md ${
+                      active
+                        ? 'bg-[#FFFFFF]/20 text-[#FFFFFF]'
+                        : 'bg-[#FFFFFF] dark:bg-[#111424] text-[#0F766E] dark:text-[#5EEAD4]'
+                    }`}
+                  >
+                    {bucketTab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {activePersonalizedList.length === 0 ? (
+            <div className="rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#1A1E36] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1 max-w-xl">
+                <p className="font-display text-base font-semibold text-[#18181B] dark:text-[#FFFFFF]">
+                  {personalizedTab === 'nearby'
+                    ? 'No physical listings verified near your city yet'
+                    : personalizedTab === 'forInstitution'
+                      ? 'No school-exclusive listings matched right now'
+                      : personalizedTab === 'byInterests'
+                        ? 'Select interests to populate this track'
+                        : 'Complete quick onboarding to unlock stronger matches'}
+                </p>
+                <p className="text-xs sm:text-sm text-[#52525B] dark:text-[#B9BFE3]">
+                  {personalizedTab === 'nearby'
+                    ? 'Set your state/city or enable current location—and check Remote Opportunities for fellowships open regardless of campus.'
+                    : 'Update your interests, institution, and location in under a minute to refine these results.'}
+                </p>
+              </div>
+              <Link
+                to="/interests"
+                className="min-h-[42px] px-5 rounded-xl bg-[#0F766E] text-[#FFFFFF] text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+              >
+                <span>Update Preferences</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </Link>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {activePersonalizedList.slice(0, 6).map((item) => (
+                <OpportunityCard
+                  key={item.opportunity.id}
+                  opportunity={item.opportunity}
+                  isSaved={savedIds.includes(item.opportunity.id)}
+                  onToggleSave={toggleSavedId}
+                  reasons={item.reasons}
+                  distanceKm={item.distanceKm}
+                  compact
+                />
+              ))}
+            </div>
+          )}
         </div>
       </section>
 

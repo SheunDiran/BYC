@@ -33,6 +33,7 @@
         "Design",
         "Entrepreneurship"
       ],
+      "opportunity_location": null,
       "status": "expired",
       "is_sample": true,
       "featured": true,
@@ -77,6 +78,7 @@
         "Creative Arts",
         "Leadership"
       ],
+      "opportunity_location": null,
       "status": "published",
       "is_sample": true,
       "featured": true,
@@ -119,6 +121,28 @@
       "interest_tags": [
         "Community Development",
         "Leadership"
+      ],
+      "opportunity_location": {
+        "city": "Akoka / Yaba",
+        "state": "Lagos",
+        "country": "Nigeria",
+        "venue": "Yaba & Akoka Partner Schools",
+        "lat": 6.5158,
+        "lng": 3.3898
+      },
+      "eligibility_scope": "specific_institution",
+      "eligible_institutions": [
+        "University of Lagos",
+        "Yaba College of Technology"
+      ],
+      "eligible_locations": [
+        "Lagos"
+      ],
+      "interest_keywords": [
+        "Volunteering",
+        "Community service",
+        "Youth development",
+        "Social impact"
       ],
       "status": "expired",
       "is_sample": true,
@@ -164,6 +188,21 @@
         "Technology",
         "Community Development"
       ],
+      "opportunity_location": null,
+      "eligibility_scope": "national",
+      "eligible_institutions": [
+        "All Accredited Universities"
+      ],
+      "eligible_locations": [
+        "Nigeria",
+        "Remote"
+      ],
+      "interest_keywords": [
+        "Scholarships",
+        "Grants and funding",
+        "Research opportunities",
+        "Writing and publishing"
+      ],
       "status": "published",
       "is_sample": true,
       "featured": true,
@@ -207,6 +246,7 @@
         "Technology",
         "Creative Arts"
       ],
+      "opportunity_location": null,
       "status": "expired",
       "is_sample": true,
       "featured": false,
@@ -251,6 +291,7 @@
         "Business",
         "Leadership"
       ],
+      "opportunity_location": null,
       "status": "published",
       "is_sample": true,
       "featured": false,
@@ -291,6 +332,20 @@
       "interest_tags": [
         "Business",
         "Leadership"
+      ],
+      "opportunity_location": {
+        "city": "Akoka / Yaba",
+        "state": "Lagos",
+        "country": "Nigeria",
+        "lat": 6.5158,
+        "lng": 3.3898
+      },
+      "eligibility_scope": "specific_institution",
+      "eligible_institutions": [
+        "University of Lagos"
+      ],
+      "eligible_locations": [
+        "Lagos"
       ],
       "status": "expired",
       "is_sample": true,
@@ -340,6 +395,31 @@
       "interest_tags": [
         "Technology",
         "Design",
+        "Entrepreneurship"
+      ],
+      "opportunity_location": {
+        "city": "Akoka / Yaba",
+        "state": "Lagos",
+        "country": "Nigeria",
+        "venue": "J.F. Ade Ajayi Auditorium, Akoka",
+        "lat": 6.5158,
+        "lng": 3.3898
+      },
+      "eligibility_scope": "multiple_institutions",
+      "eligible_institutions": [
+        "University of Lagos",
+        "Lagos State University",
+        "Covenant University",
+        "Yaba College of Technology"
+      ],
+      "eligible_locations": [
+        "Nigeria",
+        "Lagos"
+      ],
+      "interest_keywords": [
+        "Career development programmes",
+        "Software development",
+        "Product design",
         "Entrepreneurship"
       ],
       "status": "published",
@@ -393,6 +473,28 @@
         "Creative Arts",
         "Design"
       ],
+      "opportunity_location": {
+        "city": "Lagos",
+        "state": "Lagos",
+        "country": "Nigeria",
+        "venue": "Lagos Hub & Remote",
+        "lat": 6.5244,
+        "lng": 3.3792
+      },
+      "eligibility_scope": "national",
+      "eligible_institutions": [
+        "Multi-institution / Open"
+      ],
+      "eligible_locations": [
+        "Nigeria",
+        "Remote"
+      ],
+      "interest_keywords": [
+        "Internships",
+        "Product design",
+        "Business development",
+        "Media and communications"
+      ],
       "status": "published",
       "is_sample": true,
       "featured": true,
@@ -444,6 +546,30 @@
         "Design",
         "Engineering"
       ],
+      "opportunity_location": {
+        "city": "Lagos",
+        "state": "Lagos",
+        "country": "Nigeria",
+        "venue": "Lagos Innovation Hub & Virtual Discord",
+        "lat": 6.5244,
+        "lng": 3.3792
+      },
+      "eligibility_scope": "multiple_institutions",
+      "eligible_institutions": [
+        "University of Lagos",
+        "Covenant University",
+        "University of Ibadan"
+      ],
+      "eligible_locations": [
+        "Nigeria",
+        "Remote"
+      ],
+      "interest_keywords": [
+        "Technology competitions and hackathons",
+        "Software development",
+        "Product design",
+        "Artificial intelligence"
+      ],
       "status": "published",
       "is_sample": true,
       "featured": true,
@@ -493,6 +619,7 @@
         "Engineering",
         "Policy & Governance"
       ],
+      "opportunity_location": null,
       "status": "published",
       "is_sample": true,
       "featured": false,
@@ -542,6 +669,7 @@
         "Research",
         "Leadership"
       ],
+      "opportunity_location": null,
       "status": "published",
       "is_sample": true,
       "featured": false,
@@ -591,6 +719,7 @@
         "Technology",
         "Leadership"
       ],
+      "opportunity_location": null,
       "status": "published",
       "is_sample": true,
       "featured": false,
@@ -639,6 +768,7 @@
         "Leadership",
         "Community Development"
       ],
+      "opportunity_location": null,
       "status": "published",
       "is_sample": true,
       "featured": false,
@@ -688,6 +818,7 @@
         "Business",
         "Technology"
       ],
+      "opportunity_location": null,
       "status": "published",
       "is_sample": true,
       "featured": false,
@@ -697,6 +828,144 @@
       "published_at": "2026-11-30T05:40:49.893Z",
       "created_at": "2026-11-30T05:40:49.893Z",
       "updated_at": "2026-11-30T05:40:49.893Z"
+    },
+    {
+      "id": "sample-ai-data-remote-bootcamp",
+      "slug": "applied-ai-data-science-student-fellowship-sample",
+      "title": "Applied AI & Data Science Remote Fellowship (Sample Listing)",
+      "summary": "Sample demonstration entry: 10-week remote cohort on machine learning, Python notebooks, and responsible AI deployment open across Africa.",
+      "description": "SAMPLE / DEMO DATA — Hosted from Lagos for operational coordination, yet open remotely to university students nationwide and internationally across Africa.\n\nDemonstrates strict separation between organiser location and remote eligibility so students outside Lagos still receive this recommendation.",
+      "category": "Bootcamps",
+      "organiser": "Pan-African AI Lab (Sample)",
+      "institution": "Multi-institution / Remote Cohort",
+      "banner_url": "/src/assets/images/hero_tech_summit_1795779547798.jpg",
+      "source_url": "https://unilag.edu.ng",
+      "registration_url": "https://unilag.edu.ng",
+      "eligibility": "Open internationally to undergraduates & recent graduates across Africa",
+      "qualifications": [
+        "Basic Python familiarity",
+        "Reliable internet access for weekly labs"
+      ],
+      "required_skills": [
+        "Python",
+        "Statistics",
+        "Machine Learning Basics"
+      ],
+      "required_documents": [],
+      "benefits": [
+        "Cloud GPU lab credits",
+        "Mentor code reviews",
+        "Capstone project showcase"
+      ],
+      "application_instructions": "Complete the short coding readiness quiz and submit your statement of interest.",
+      "contact_info": "",
+      "opening_at": "2026-12-02T08:58:06.743Z",
+      "start_at": "2026-12-25T16:00:00.000Z",
+      "deadline_at": "2026-12-21T22:00:00.000Z",
+      "location": "Remote (Coordinated from Lagos, Open Anywhere)",
+      "mode": "Online",
+      "fee": "Free (Fully Sponsored)",
+      "interest_tags": [
+        "Technology",
+        "Research"
+      ],
+      "opportunity_location": null,
+      "eligibility_scope": "international",
+      "eligible_institutions": [
+        "Multi-institution / Open"
+      ],
+      "eligible_locations": [
+        "International",
+        "Remote",
+        "Nigeria"
+      ],
+      "interest_keywords": [
+        "Artificial intelligence",
+        "Data science",
+        "Software development",
+        "Fellowships"
+      ],
+      "status": "published",
+      "is_sample": true,
+      "featured": false,
+      "contributor_id": null,
+      "rejection_reason": null,
+      "verified_at": null,
+      "published_at": "2026-12-04T08:58:06.743Z",
+      "created_at": "2026-12-04T08:58:06.743Z",
+      "updated_at": "2026-12-04T08:58:06.743Z"
+    },
+    {
+      "id": "sample-abuja-civic-youth-summit",
+      "slug": "abuja-civic-policy-youth-forum-sample",
+      "title": "Abuja Youth Civic Leadership & Advocacy Forum (Sample Listing)",
+      "summary": "Sample demonstration entry: In-person civic policy roundtable and public speaking workshop hosted at University of Abuja.",
+      "description": "SAMPLE / DEMO DATA — Illustrates physical campus & city proximity recommendations for students in Abuja and Northern Nigeria alongside national student leaders.",
+      "category": "Leadership Programmes",
+      "organiser": "Abuja Civic Youth Network (Sample)",
+      "institution": "University of Abuja & Nile University Chapters",
+      "banner_url": "/src/assets/images/hero_community_volunteer_1795779549098.jpg",
+      "source_url": "https://unilag.edu.ng",
+      "registration_url": "https://unilag.edu.ng",
+      "eligibility": "Undergraduates in FCT Abuja and nearby institutions",
+      "qualifications": [
+        "Valid university student ID"
+      ],
+      "required_skills": [
+        "Advocacy",
+        "Policy Dialogue",
+        "Community Organizing"
+      ],
+      "required_documents": [],
+      "benefits": [
+        "Certificate of civic fellowship",
+        "Access to national youth policy brief"
+      ],
+      "application_instructions": "RSVP online with your department and campus chapter.",
+      "contact_info": "",
+      "opening_at": "2026-12-01T08:58:06.743Z",
+      "start_at": "2026-12-19T09:00:00.000Z",
+      "deadline_at": "2026-12-15T17:00:00.000Z",
+      "location": "Abuja, FCT Abuja, Nigeria",
+      "mode": "Physical",
+      "fee": "Free",
+      "interest_tags": [
+        "Leadership",
+        "Policy & Governance",
+        "Community Development"
+      ],
+      "opportunity_location": {
+        "city": "Abuja",
+        "state": "FCT Abuja",
+        "country": "Nigeria",
+        "venue": "Central Campus Auditorium, Abuja",
+        "lat": 9.0765,
+        "lng": 7.3986
+      },
+      "eligibility_scope": "multiple_institutions",
+      "eligible_institutions": [
+        "University of Abuja",
+        "Nile University of Nigeria"
+      ],
+      "eligible_locations": [
+        "FCT Abuja",
+        "Nigeria"
+      ],
+      "interest_keywords": [
+        "Leadership programmes",
+        "Advocacy",
+        "Youth development",
+        "Social impact"
+      ],
+      "status": "published",
+      "is_sample": true,
+      "featured": false,
+      "contributor_id": null,
+      "rejection_reason": null,
+      "verified_at": null,
+      "published_at": "2026-12-04T08:58:06.743Z",
+      "created_at": "2026-12-04T08:58:06.743Z",
+      "updated_at": "2026-12-04T08:58:06.743Z"
     }
   ],
   "submissions": [],
@@ -865,6 +1134,8 @@
   ],
   "contributors": [],
   "newsletter": [],
+  "waitlist_subscribers": [],
+  "users": [],
   "announcements": [
     {
       "id": "ann-welcome-revamp",

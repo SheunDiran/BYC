@@ -281,3 +281,109 @@ export const ingestionPreviewSchema = z.object({
   source_channel: z.string().trim().max(100).optional().default('WhatsApp Community Forward (Prototype)'),
 });
 
+export const waitlistSignupSchema = z.object({
+  full_name: z
+    .string()
+    .trim()
+    .min(2, 'Please enter your full name (at least 2 characters).')
+    .max(120, 'Full name must be under 120 characters.'),
+  email: z
+    .string()
+    .trim()
+    .email('Please enter a valid email address.')
+    .max(160, 'Email address is too long.'),
+  institution: z
+    .string()
+    .trim()
+    .max(140, 'Institution name must be under 140 characters.')
+    .optional()
+    .default(''),
+  country: z.string().trim().max(80).optional().default(''),
+  state: z.string().trim().max(80).optional().default(''),
+  city: z.string().trim().max(80).optional().default(''),
+  marketing_consent: z.boolean().optional().default(false),
+  source: z.string().trim().max(80).optional().default('landing_waitlist'),
+});
+
+export const adminSubscriberPatchSchema = z.object({
+  status: z.enum(['active', 'invited', 'converted', 'unsubscribed']),
+});
+
+export const studentRegisterSchema = z.object({
+  full_name: z
+    .string()
+    .trim()
+    .min(2, 'Full name must be at least 2 characters.')
+    .max(120, 'Full name must be under 120 characters.'),
+  email: z
+    .string()
+    .trim()
+    .email('Please enter a valid email address.')
+    .max(160, 'Email is too long.'),
+  password: z
+    .string()
+    .min(8, 'Password must be at least 8 characters.')
+    .max(128, 'Password is too long.'),
+  institution: z.string().trim().max(140).optional().default(''),
+  institution_id: z.string().trim().max(80).optional().default(''),
+  institution_country: z.string().trim().max(80).optional().default(''),
+  institution_state: z.string().trim().max(80).optional().default(''),
+  institution_city: z.string().trim().max(80).optional().default(''),
+  location_country: z.string().trim().max(80).optional().default(''),
+  location_state: z.string().trim().max(80).optional().default(''),
+  location_city: z.string().trim().max(80).optional().default(''),
+  interests: z.array(z.string().trim().min(1).max(64)).max(40).optional().default([]),
+  custom_interests: z
+    .array(
+      z
+        .string()
+        .trim()
+        .min(2)
+        .max(40)
+        .regex(/^[\p{L}\p{N}\s&/+.-]+$/u, 'Custom interests contain unsupported characters.')
+    )
+    .max(20)
+    .optional()
+    .default([]),
+  marketing_consent: z.boolean().optional().default(false),
+  onboarding_completed: z.boolean().optional().default(false),
+  onboarding_step: z.number().int().min(1).max(5).optional().default(1),
+});
+
+export const studentLoginSchema = z.object({
+  email: z.string().trim().email('Enter a valid email address.').max(160),
+  password: z.string().min(1, 'Password is required.').max(128),
+});
+
+export const studentProfileUpdateSchema = z.object({
+  full_name: z.string().trim().min(2).max(120).optional(),
+  interests: z.array(z.string().trim().min(1).max(64)).max(40).optional(),
+  custom_interests: z
+    .array(
+      z
+        .string()
+        .trim()
+        .min(2)
+        .max(40)
+        .regex(/^[\p{L}\p{N}\s&/+.-]+$/u, 'Custom interests contain unsupported characters.')
+    )
+    .max(20)
+    .optional(),
+  institution: z.string().trim().max(140).optional(),
+  institution_id: z.string().trim().max(80).optional(),
+  institution_country: z.string().trim().max(80).optional(),
+  institution_state: z.string().trim().max(80).optional(),
+  institution_city: z.string().trim().max(80).optional(),
+  location_country: z.string().trim().max(80).optional(),
+  location_state: z.string().trim().max(80).optional(),
+  location_city: z.string().trim().max(80).optional(),
+  course: z.string().trim().max(120).optional(),
+  academic_level: z.string().trim().max(80).optional(),
+  skills: z.array(z.string().trim().min(1).max(60)).max(25).optional(),
+  career_interests: z.string().trim().max(400).optional(),
+  marketing_consent: z.boolean().optional(),
+  onboarding_completed: z.boolean().optional(),
+  onboarding_step: z.number().int().min(1).max(5).optional(),
+});
+
+
