@@ -4,6 +4,7 @@ import {
   Bookmark,
   Check,
   CheckCircle2,
+  Cloud,
   FileText,
   Loader2,
   LogIn,
@@ -20,6 +21,7 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
+import type { User as FirebaseUser } from 'firebase/auth';
 import profileHeroImg from '../assets/images/hero_career_internship_1795779548836.jpg';
 import { AppShell } from '../components/AppShell.tsx';
 import {
@@ -34,13 +36,19 @@ import { ThemeToggle } from '../components/ThemeToggle.tsx';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
 import { useAuthSession } from '../hooks/useAuthContext.tsx';
 import {
+  BackendUnavailableError,
   loginStudentAccount,
   parseCvWithConsent,
   registerStudentAccount,
   saveStudentOnboardingOrProfile,
   type ExtractedCvProfile,
 } from '../lib/api.ts';
-import { syncStudentProfileToFirestore } from '../lib/firebase.ts';
+import {
+  signInWithGooglePopup,
+  signOutFirebase,
+  subscribeFirebaseAuth,
+  syncStudentProfileToFirestore,
+} from '../lib/firebase.ts';
 import {
   INTEREST_GROUPS,
   deduplicateInterests,
@@ -71,6 +79,8 @@ export const ProfilePage: React.FC = () => {
   const [authEmail, setAuthEmail] = useState(profile.email || '');
   const [authPassword, setAuthPassword] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
+  const [cloudSyncBusy, setCloudSyncBusy] = useState(false);
+  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [authMsg, setAuthMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   // Categorized + Custom Interests
@@ -134,6 +144,54 @@ export const ProfilePage: React.FC = () => {
     }
   }, [searchParams]);
 
+  useEffect(() => {
+    return subscribeFirebaseAuth((user) => {
+      setFirebaseUser(user);
+    });
+  }, []);
+
+  const handleGoogleCloudSync = async () => {
+    if (cloudSyncBusy) return;
+    setCloudSyncBusy(true);
+    setAuthMsg(null);
+    try {
+      const user = firebaseUser ?? (await signInWithGooglePopup());
+      if (!user) return;
+      const resolvedName = name.trim() || user.displayName || '';
+      const resolvedEmail = email.trim() || user.email || '';
+      if (resolvedName && !name.trim()) setName(resolvedName);
+      if (resolvedEmail && !email.trim()) setEmail(resolvedEmail);
+
+      await syncStudentProfileToFirestore({
+        full_name: resolvedName,
+        interests: selectedInterests,
+        custom_interests: customInterests,
+        institution: instLoc.institution.trim(),
+        institution_id: instLoc.institutionId,
+        institution_country: instLoc.institutionCountry,
+        institution_state: instLoc.institutionState,
+        institution_city: instLoc.institutionCity,
+        location_country: instLoc.country.trim(),
+        location_state: instLoc.state.trim(),
+        location_city: instLoc.city.trim(),
+        saved_ids: savedIds,
+        onboarding_completed: true,
+        onboarding_step: 5,
+      });
+      setAuthMsg({
+        type: 'ok',
+        text: `Synced to Cloud Firestore as ${user.email || user.displayName || 'Google Student'}.`,
+      });
+    } catch (err) {
+      setAuthMsg({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Unable to sync with Google Cloud right now.',
+      });
+    } finally {
+      setCloudSyncBusy(false);
+    }
+  };
+
   const handleStudentAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (authBusy) return;
@@ -194,10 +252,17 @@ export const ProfilePage: React.FC = () => {
         });
       }
     } catch (err) {
-      setAuthMsg({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'Unable to authenticate right now.',
-      });
+      if (err instanceof BackendUnavailableError) {
+        setAuthMsg({
+          type: 'err',
+          text: 'Password accounts require the BTC backend server. Use "Sync with Google (Cloud)" below to save your profile directly to Cloud Firestore.',
+        });
+      } else {
+        setAuthMsg({
+          type: 'err',
+          text: err instanceof Error ? err.message : 'Unable to authenticate right now.',
+        });
+      }
     } finally {
       setAuthBusy(false);
     }
@@ -641,6 +706,40 @@ export const ProfilePage: React.FC = () => {
                   </span>
                 </button>
               </form>
+
+              <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#2E325C] flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs text-[#52525B] dark:text-[#B9BFE3]">
+                  {firebaseUser
+                    ? `Cloud linked as ${firebaseUser.email || firebaseUser.displayName || 'Google account'}`
+                    : 'Or link your Google account for instant Cloud Firestore sync anywhere:'}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={cloudSyncBusy}
+                    onClick={() => void handleGoogleCloudSync()}
+                    className="min-h-[38px] px-4 rounded-xl border border-[#0F766E] dark:border-[#5EEAD4] text-[#0F766E] dark:text-[#5EEAD4] text-xs font-semibold inline-flex items-center gap-2 disabled:opacity-60"
+                  >
+                    {cloudSyncBusy ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Cloud className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {firebaseUser ? 'Sync Profile to Cloud Now' : 'Sync with Google (Cloud)'}
+                    </span>
+                  </button>
+                  {firebaseUser && (
+                    <button
+                      type="button"
+                      onClick={() => void signOutFirebase()}
+                      className="min-h-[38px] px-3 rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] text-xs font-semibold text-[#52525B] dark:text-[#B9BFE3]"
+                    >
+                      Disconnect Google
+                    </button>
+                  )}
+                </div>
+              </div>
 
               {authMsg && (
                 <p

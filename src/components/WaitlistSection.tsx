@@ -1,11 +1,44 @@
 import React, { useState } from 'react';
 import { ArrowRight, CheckCircle2, Loader2, Sparkles } from 'lucide-react';
-import { submitWaitlistSignup } from '../lib/api.ts';
+import { BackendUnavailableError, submitWaitlistSignup } from '../lib/api.ts';
 import { saveWaitlistSubscriberToFirestore } from '../lib/firebase.ts';
 import { INSTITUTIONS_CATALOG } from '../lib/personalisation.ts';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const LOCAL_WAITLIST_CACHE_KEY = 'btc_waitlist_emails_v1';
+
+function readCachedWaitlistEmails(): string[] {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_WAITLIST_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function rememberWaitlistEmail(emailLower: string) {
+  try {
+    const existing = readCachedWaitlistEmails();
+    if (!existing.includes(emailLower)) {
+      window.localStorage.setItem(
+        LOCAL_WAITLIST_CACHE_KEY,
+        JSON.stringify([emailLower, ...existing].slice(0, 50))
+      );
+    }
+  } catch {
+    // Ignore storage quota issues
+  }
+}
+
+function makeWaitlistDocId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `wl-${crypto.randomUUID()}`;
+  }
+  return `wl-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
 
 export const WaitlistSection: React.FC<{ source?: string }> = ({
   source = 'landing_waitlist',
@@ -24,6 +57,7 @@ export const WaitlistSection: React.FC<{ source?: string }> = ({
     email: string;
     marketingConsent: boolean;
     emailDispatched: boolean;
+    savedMode: 'backend+cloud' | 'backend' | 'cloud';
   } | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -59,7 +93,7 @@ export const WaitlistSection: React.FC<{ source?: string }> = ({
       });
 
       if (res.ok && res.subscriber?.id) {
-        void saveWaitlistSubscriberToFirestore({
+        const cloudSync = await saveWaitlistSubscriberToFirestore({
           id: res.subscriber.id,
           full_name: res.subscriber.full_name,
           email: res.subscriber.email,
@@ -70,23 +104,58 @@ export const WaitlistSection: React.FC<{ source?: string }> = ({
           marketing_consent: res.subscriber.marketing_consent,
           source,
         });
+        rememberWaitlistEmail(cleanEmail);
         setConfirmed({
           name: res.subscriber.full_name,
           email: res.subscriber.email,
           marketingConsent: res.subscriber.marketing_consent,
           emailDispatched: Boolean(res.emailDispatched),
+          savedMode: cloudSync.ok ? 'backend+cloud' : 'backend',
         });
       } else {
         setErrorMsg('Could not confirm your signup. Please try again.');
       }
     } catch (err) {
-      const raw = err instanceof Error ? err.message : '';
-      if (!raw || raw.toLowerCase().includes('failed to fetch')) {
-        setErrorMsg(
-          'Network error while connecting to Beyond the Classroom. Check your connection and try again.'
-        );
+      const isStaticOrNetworkFallback =
+        err instanceof BackendUnavailableError ||
+        (err instanceof Error && err.message.toLowerCase().includes('failed to fetch'));
+
+      if (isStaticOrNetworkFallback) {
+        if (readCachedWaitlistEmails().includes(cleanEmail)) {
+          setErrorMsg('This email address is already on the Beyond the Classroom waitlist.');
+          setSubmitting(false);
+          return;
+        }
+
+        const cloudRes = await saveWaitlistSubscriberToFirestore({
+          id: makeWaitlistDocId(),
+          full_name: cleanName,
+          email: cleanEmail,
+          institution: cleanInstitution,
+          country: profile.country || '',
+          state: profile.state || '',
+          city: profile.city || '',
+          marketing_consent: marketingConsent,
+          source,
+        });
+
+        if (cloudRes.ok) {
+          rememberWaitlistEmail(cleanEmail);
+          setConfirmed({
+            name: cleanName,
+            email: cleanEmail,
+            marketingConsent,
+            emailDispatched: false,
+            savedMode: 'cloud',
+          });
+        } else {
+          setErrorMsg(
+            `Unable to save your waitlist entry right now (${cloudRes.error}). Please try again.`
+          );
+        }
       } else {
-        setErrorMsg(raw);
+        const raw = err instanceof Error ? err.message : '';
+        setErrorMsg(raw || 'Could not confirm your signup. Please try again.');
       }
     } finally {
       setSubmitting(false);
@@ -145,7 +214,9 @@ export const WaitlistSection: React.FC<{ source?: string }> = ({
                     <p className="text-xs text-[#0F766E] dark:text-[#5EEAD4]">
                       {confirmed.emailDispatched
                         ? 'Welcome confirmation email sent to your inbox.'
-                        : 'Saved cleanly to the waitlist (inbox confirmation sends automatically once RESEND_API_KEY is configured on the server).'}
+                        : confirmed.savedMode === 'backend+cloud'
+                          ? 'Saved cleanly to both the BTC database and Cloud Firestore.'
+                          : 'Saved cleanly to the Beyond the Classroom database.'}
                     </p>
                   </div>
                 </div>
@@ -186,7 +257,7 @@ export const WaitlistSection: React.FC<{ source?: string }> = ({
                       disabled={submitting}
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="you@university.edu.ng"
+                      placeholder="you@gmail.com or you@university.edu.ng"
                       className="w-full min-h-[46px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#111424] px-3.5 text-sm text-[#18181B] dark:text-[#FFFFFF] placeholder:text-[#71717A] focus:border-[#0F766E]"
                     />
                   </div>

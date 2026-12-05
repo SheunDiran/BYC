@@ -22,7 +22,7 @@ import {
   searchInstitutions,
   validateCustomInterest,
 } from '../src/lib/personalisation.ts';
-import { computeAdminAnalytics } from '../src/lib/adminAnalytics.ts';
+import { computeAdminAnalytics, computeCloudAdminAnalytics } from '../src/lib/adminAnalytics.ts';
 import { deriveInAppUpdates } from '../src/lib/updates.ts';
 import { INITIAL_CATEGORIES, INITIAL_SAMPLE_OPPORTUNITIES } from '../src/server/seedData.ts';
 import {
@@ -697,4 +697,66 @@ test('computeAdminAnalytics aggregates waitlist, consent rate, top institutions,
   assert.ok(result.topInterests.some((i) => i.label === 'Climate Tech'));
   assert.equal(result.topLocations[0]?.label, 'Lagos, Nigeria');
 });
+
+test('computeCloudAdminAnalytics aggregates Cloud Firestore waitlist & student profile docs cleanly', () => {
+  const fixedNow = new Date('2026-06-15T12:00:00.000Z');
+  const cloudStats = computeCloudAdminAnalytics(
+    [
+      {
+        id: 'cw-1',
+        full_name: 'Seyi Bello',
+        email: 'seyi@oauife.edu.ng',
+        institution: 'Obafemi Awolowo University',
+        country: 'Nigeria',
+        state: 'Osun',
+        city: 'Ile-Ife',
+        marketing_consent: true,
+        status: 'active',
+        source: 'landing_waitlist',
+        createdAtIso: '2026-06-15T08:00:00.000Z',
+      },
+      {
+        id: 'cw-2',
+        full_name: 'Zainab Musa',
+        email: 'zainab@abu.edu.ng',
+        institution: 'Ahmadu Bello University',
+        country: 'Nigeria',
+        state: 'Kaduna',
+        city: 'Zaria',
+        marketing_consent: false,
+        status: 'invited',
+        source: 'landing_waitlist',
+        createdAtIso: '2026-06-14T16:00:00.000Z',
+      },
+    ],
+    [
+      {
+        uid: 'uid-1',
+        full_name: 'Seyi Bello',
+        email: 'seyi@oauife.edu.ng',
+        interests: ['Artificial intelligence', 'Scholarships'],
+        custom_interests: ['Civic Innovation'],
+        institution: 'Obafemi Awolowo University',
+        location_country: 'Nigeria',
+        location_state: 'Osun',
+        location_city: 'Ile-Ife',
+        onboarding_completed: true,
+      },
+    ],
+    INITIAL_SAMPLE_OPPORTUNITIES,
+    fixedNow
+  );
+
+  assert.equal(cloudStats.summary.waitlistTotal, 2);
+  assert.equal(cloudStats.summary.activeWaitlist, 1);
+  assert.equal(cloudStats.summary.invitedWaitlist, 1);
+  assert.equal(cloudStats.summary.marketingOptInCount, 1);
+  assert.equal(cloudStats.summary.marketingOptInRate, 50);
+  assert.equal(cloudStats.summary.studentAccountsTotal, 1);
+  assert.equal(cloudStats.summary.onboardingCompletedCount, 1);
+  assert.ok(cloudStats.topInterests.some((item) => item.label === 'Civic Innovation'));
+  assert.equal(cloudStats.topInstitutions[0]?.label, 'Obafemi Awolowo University');
+  assert.equal(cloudStats.topInstitutions[0]?.total, 2);
+});
+
 

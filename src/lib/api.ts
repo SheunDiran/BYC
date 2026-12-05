@@ -145,12 +145,17 @@ function queryStaticSamples(params?: OpportunityQuery): Opportunity[] {
   return queryStaticSamplesPaginated(params).opportunities;
 }
 
+export class BackendUnavailableError extends Error {
+  constructor(message = 'Beyond the Classroom Express backend is unavailable on this host.') {
+    super(message);
+    this.name = 'BackendUnavailableError';
+  }
+}
+
 async function parseJsonOrThrow(res: Response, fallbackMsg: string) {
   const ct = res.headers.get('content-type') || '';
   if (!ct.includes('application/json')) {
-    throw new Error(
-      'This feature requires the Beyond the Classroom backend server.'
-    );
+    throw new BackendUnavailableError();
   }
   const data = await res.json();
   if (!res.ok) {
@@ -601,9 +606,19 @@ export async function contributorUpdateSubmission(
 export async function getAdminAuthStatus(): Promise<{
   envConfigured: boolean;
   needsClaim: boolean;
+  backendAvailable: boolean;
 }> {
-  const res = await fetch('/api/admin/auth-status');
-  return parseJsonOrThrow(res, 'Unable to check moderator status.');
+  try {
+    const res = await fetch('/api/admin/auth-status');
+    const ct = res.headers.get('content-type') || '';
+    if (!res.ok || !ct.includes('application/json')) {
+      return { envConfigured: false, needsClaim: false, backendAvailable: false };
+    }
+    const data = (await res.json()) as { envConfigured: boolean; needsClaim: boolean };
+    return { ...data, backendAvailable: true };
+  } catch {
+    return { envConfigured: false, needsClaim: false, backendAvailable: false };
+  }
 }
 
 export async function claimAdminPasscode(passcode: string): Promise<string> {

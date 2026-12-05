@@ -286,3 +286,96 @@ export function computeAdminAnalytics(
     submissionFunnel,
   };
 }
+
+export interface CloudWaitlistAnalyticsInput {
+  id: string;
+  full_name: string;
+  email: string;
+  institution: string;
+  country: string;
+  state: string;
+  city: string;
+  marketing_consent: boolean;
+  status: 'active' | 'invited' | 'converted' | 'unsubscribed';
+  source: string;
+  createdAtIso: string;
+}
+
+export interface CloudProfileAnalyticsInput {
+  uid: string;
+  full_name: string;
+  email: string;
+  interests: string[];
+  custom_interests: string[];
+  institution: string;
+  location_country: string;
+  location_state: string;
+  location_city: string;
+  onboarding_completed: boolean;
+}
+
+export function computeCloudAdminAnalytics(
+  cloudWaitlist: CloudWaitlistAnalyticsInput[],
+  cloudProfiles: CloudProfileAnalyticsInput[],
+  opportunities: Opportunity[] = [],
+  now = new Date()
+): AdminAnalyticsData {
+  const waitlistMapped: WaitlistSubscriber[] = cloudWaitlist.map((w) => ({
+    id: w.id,
+    full_name: w.full_name,
+    email: w.email,
+    institution: w.institution,
+    country: w.country,
+    state: w.state,
+    city: w.city,
+    marketing_consent: w.marketing_consent,
+    status: w.status,
+    source: w.source,
+    created_at: w.createdAtIso,
+    updated_at: w.createdAtIso,
+  }));
+
+  const usersMapped: StoredStudentUser[] = cloudProfiles.map((p) => ({
+    id: p.uid,
+    full_name: p.full_name || 'Student',
+    email: p.email,
+    password_hash: '',
+    role: 'student',
+    created_at: now.toISOString(),
+    updated_at: now.toISOString(),
+    profile: {
+      interests: p.interests || [],
+      custom_interests: p.custom_interests || [],
+      institution: p.institution || '',
+      institution_id: '',
+      institution_country: '',
+      institution_state: '',
+      institution_city: '',
+      location_country: p.location_country || '',
+      location_state: p.location_state || '',
+      location_city: p.location_city || '',
+      course: '',
+      academic_level: '',
+      skills: [],
+      career_interests: '',
+      marketing_consent: false,
+      onboarding_completed: Boolean(p.onboarding_completed),
+      onboarding_step: 1,
+      updated_at: now.toISOString(),
+    },
+  }));
+
+  return computeAdminAnalytics(
+    {
+      waitlist_subscribers: waitlistMapped,
+      newsletter: [],
+      users: usersMapped,
+      contributors: [],
+      opportunities,
+      submissions: [],
+      reports: [],
+    },
+    now
+  );
+}
+

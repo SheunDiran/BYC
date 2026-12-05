@@ -33,6 +33,7 @@ import { AppShell } from '../components/AppShell.tsx';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
 import { useAuthSession } from '../hooks/useAuthContext.tsx';
 import {
+  BackendUnavailableError,
   adminCreateAnnouncement,
   adminCreateCategory,
   adminCreateOpportunity,
@@ -57,14 +58,19 @@ import {
   type AdminSubscribersResponse,
   type IngestionPreviewResult,
 } from '../lib/api.ts';
+import { computeCloudAdminAnalytics } from '../lib/adminAnalytics.ts';
 import {
+  AUTHORIZED_ADMIN_EMAIL,
   fetchAdminFirestoreAnalyticsData,
+  isAuthorizedAdminFirebaseUser,
   signInWithGooglePopup,
   signOutFirebase,
   subscribeFirebaseAuth,
+  updateWaitlistSubscriberStatusInFirestore,
   type CloudStudentProfileDoc,
   type CloudWaitlistDoc,
 } from '../lib/firebase.ts';
+import { INITIAL_SAMPLE_OPPORTUNITIES } from '../server/seedData.ts';
 import { formatWatDate, formatWatDateTime } from '../lib/dates.ts';
 import {
   PARTICIPATION_MODES,
@@ -93,6 +99,48 @@ Open to 200L–400L students across Nigerian universities (Engineering, CS, Desi
 🗓️ Application closes 30 July 2026
 Apply via official portal: https://cowrytech.example.org/fellowship`;
 
+function escapeCsvCell(raw: string): string {
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+function buildCloudWaitlistCsv(rows: CloudWaitlistDoc[]): string {
+  const headers = [
+    'ID',
+    'Full Name',
+    'Email',
+    'Institution',
+    'City',
+    'State',
+    'Country',
+    'Marketing Consent',
+    'Status',
+    'Source',
+    'Signed Up At',
+  ];
+  const lines = [
+    headers.map(escapeCsvCell).join(','),
+    ...rows.map((r) =>
+      [
+        r.id,
+        r.full_name,
+        r.email,
+        r.institution,
+        r.city,
+        r.state,
+        r.country,
+        r.marketing_consent ? 'Yes' : 'No',
+        r.status,
+        r.source,
+        r.createdAtIso,
+      ]
+        .map((v) => escapeCsvCell(String(v ?? '')))
+        .join(',')
+    ),
+  ];
+  return lines.join('\n');
+}
+
 export const AdminPage: React.FC = () => {
   const { savedIds } = useAppStorage();
   const { adminToken, setAdminToken } = useAuthSession();
@@ -100,6 +148,7 @@ export const AdminPage: React.FC = () => {
   const [authStatus, setAuthStatus] = useState<{
     envConfigured: boolean;
     needsClaim: boolean;
+    backendAvailable: boolean;
   } | null>(null);
   const [passcode, setPasscode] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
@@ -274,11 +323,46 @@ export const AdminPage: React.FC = () => {
     }
   }, [adminToken, tab, loadSubscribers]);
 
+  const cloudAdminAuthorized = isAuthorizedAdminFirebaseUser(firebaseUser);
+  const hasConsoleAccess = Boolean(adminToken || cloudAdminAuthorized);
+
   useEffect(() => {
-    if (adminToken && tab === 'analytics' && firebaseUser?.emailVerified) {
+    if (hasConsoleAccess && firebaseUser?.emailVerified && (tab === 'analytics' || tab === 'subscribers')) {
       void loadCloudAnalytics();
     }
-  }, [adminToken, tab, firebaseUser, loadCloudAnalytics]);
+  }, [hasConsoleAccess, tab, firebaseUser, loadCloudAnalytics]);
+
+  const effectiveAnalytics = useMemo<AdminAnalyticsData | null>(() => {
+    if (analytics) return analytics;
+    if (cloudAdminAuthorized && cloudData) {
+      return computeCloudAdminAnalytics(
+        cloudData.waitlist,
+        cloudData.profiles,
+        INITIAL_SAMPLE_OPPORTUNITIES
+      );
+    }
+    return null;
+  }, [analytics, cloudAdminAuthorized, cloudData]);
+
+  const cloudFilteredWaitlist = useMemo(() => {
+    if (!cloudData) return [];
+    const q = subQuery.trim().toLowerCase();
+    const fromMs = subFromDate ? Date.parse(subFromDate) : Number.NaN;
+    const toMs = subToDate ? Date.parse(`${subToDate}T23:59:59.999Z`) : Number.NaN;
+    return cloudData.waitlist.filter((w) => {
+      if (subStatus !== 'all' && w.status !== subStatus) return false;
+      const createdMs = Date.parse(w.createdAtIso);
+      if (!Number.isNaN(fromMs) && !Number.isNaN(createdMs) && createdMs < fromMs) return false;
+      if (!Number.isNaN(toMs) && !Number.isNaN(createdMs) && createdMs > toMs) return false;
+      if (!q) return true;
+      return (
+        w.full_name.toLowerCase().includes(q) ||
+        w.email.toLowerCase().includes(q) ||
+        w.institution.toLowerCase().includes(q) ||
+        w.source.toLowerCase().includes(q)
+      );
+    });
+  }, [cloudData, subQuery, subStatus, subFromDate, subToDate]);
 
   const cloudSummary = useMemo(() => {
     if (!cloudData) return null;
@@ -337,6 +421,69 @@ export const AdminPage: React.FC = () => {
     };
   }, [cloudData]);
 
+  const mergedWaitlist = useMemo(() => {
+    type WaitlistDisplayRow = {
+      id: string;
+      full_name: string;
+      email: string;
+      institution: string;
+      country: string;
+      state: string;
+      city: string;
+      marketing_consent: boolean;
+      status: WaitlistStatus;
+      source: string;
+      created_at: string;
+      store: 'backend' | 'cloud';
+    };
+
+    const rows: WaitlistDisplayRow[] = [];
+    const seenEmails = new Set<string>();
+
+    if (adminToken && subscribersData) {
+      for (const w of subscribersData.waitlist) {
+        const key = w.email.trim().toLowerCase();
+        seenEmails.add(key);
+        rows.push({
+          id: w.id,
+          full_name: w.full_name,
+          email: w.email,
+          institution: w.institution || '',
+          country: w.country || '',
+          state: w.state || '',
+          city: w.city || '',
+          marketing_consent: w.marketing_consent,
+          status: w.status,
+          source: w.source,
+          created_at: w.created_at,
+          store: 'backend',
+        });
+      }
+    }
+
+    for (const cw of cloudFilteredWaitlist) {
+      const key = cw.email.trim().toLowerCase();
+      if (seenEmails.has(key)) continue;
+      seenEmails.add(key);
+      rows.push({
+        id: cw.id,
+        full_name: cw.full_name,
+        email: cw.email,
+        institution: cw.institution,
+        country: cw.country,
+        state: cw.state,
+        city: cw.city,
+        marketing_consent: cw.marketing_consent,
+        status: cw.status,
+        source: cw.source,
+        created_at: cw.createdAtIso,
+        store: 'cloud',
+      });
+    }
+
+    return rows;
+  }, [adminToken, subscribersData, cloudFilteredWaitlist]);
+
   const filteredSubmissions = useMemo(() => {
     if (!overview) return [];
     const q = queueQuery.trim().toLowerCase();
@@ -378,9 +525,24 @@ export const AdminPage: React.FC = () => {
       setAdminToken(token);
       setPasscode('');
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Sign-in failed.');
+      if (err instanceof BackendUnavailableError) {
+        setAuthError(
+          'Backend passcode server is offline on this static host. Sign in with your Admin Google Account instead to access Cloud Firestore Analytics and Waitlist records.'
+        );
+      } else {
+        setAuthError(err instanceof Error ? err.message : 'Sign-in failed.');
+      }
     } finally {
       setAuthBusy(false);
+    }
+  };
+
+  const handleAdminGoogleSignIn = async () => {
+    setCloudError(null);
+    try {
+      await signInWithGooglePopup();
+    } catch (err) {
+      setCloudError(err instanceof Error ? err.message : 'Google sign-in failed.');
     }
   };
 
@@ -564,78 +726,152 @@ export const AdminPage: React.FC = () => {
             </h1>
           </div>
 
-          {adminToken && (
-            <button
-              type="button"
-              onClick={() => setAdminToken(null)}
-              className="min-h-[42px] px-4 rounded-xl border border-[#DFD7C8] dark:border-[#214036] text-xs font-semibold inline-flex items-center gap-2"
-            >
-              <LogOut className="w-4 h-4" />
-              <span>Sign Out</span>
-            </button>
+          {hasConsoleAccess && (
+            <div className="flex flex-wrap items-center gap-2">
+              {firebaseUser && (
+                <button
+                  type="button"
+                  onClick={() => void signOutFirebase()}
+                  className="min-h-[42px] px-4 rounded-xl border border-[#DFD7C8] dark:border-[#214036] text-xs font-semibold inline-flex items-center gap-2"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Disconnect Google</span>
+                </button>
+              )}
+              {adminToken && (
+                <button
+                  type="button"
+                  onClick={() => setAdminToken(null)}
+                  className="min-h-[42px] px-4 rounded-xl border border-[#DFD7C8] dark:border-[#214036] text-xs font-semibold inline-flex items-center gap-2"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Sign Out Passcode</span>
+                </button>
+              )}
+            </div>
           )}
         </div>
 
-        {!adminToken ? (
-          <section className="max-w-md rounded-3xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-6 sm:p-8 space-y-4">
-            <div className="w-10 h-10 rounded-xl bg-[#DCE6DA] dark:bg-[#173128] text-[#173D32] dark:text-[#D8C39E] flex items-center justify-center">
-              <Lock className="w-5 h-5" />
-            </div>
-            <h2 className="font-display text-lg font-semibold text-[#242A26] dark:text-[#F4EFE7]">
-              {authStatus?.needsClaim
-                ? 'Set Initial Moderator Passcode'
-                : 'Sign In as Moderator'}
-            </h2>
-            <p className="text-xs sm:text-sm text-[#747C75] dark:text-[#A6B5AC]">
-              {authStatus?.needsClaim
-                ? 'No admin passcode is configured yet. Create an 8+ character passcode to manage submissions, categories, contributors, and reports.'
-                : 'Enter your moderator passcode to open the review queue. Session tokens stay strictly in memory.'}
-            </p>
-            <form onSubmit={handleAuth} className="space-y-3">
-              <label htmlFor="admin-passcode" className="sr-only">
-                Moderator passcode
-              </label>
-              <input
-                id="admin-passcode"
-                type="password"
-                required
-                minLength={8}
-                value={passcode}
-                onChange={(e) => setPasscode(e.target.value)}
-                placeholder="Enter moderator passcode"
-                className="w-full min-h-[44px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3.5 text-sm"
-              />
-              {authError && (
-                <p className="text-xs font-medium text-[#B44842] dark:text-[#E57D76]">
-                  {authError}
+        {!hasConsoleAccess ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl">
+            <section className="rounded-3xl border border-[#256D4E]/30 bg-[#FFFBF5] dark:bg-[#11251E] p-6 sm:p-8 space-y-4 flex flex-col justify-between">
+              <div className="space-y-3">
+                <div className="w-10 h-10 rounded-xl bg-[#DCE6DA] dark:bg-[#173128] text-[#173D32] dark:text-[#7FD1A7] flex items-center justify-center">
+                  <Cloud className="w-5 h-5" />
+                </div>
+                <h2 className="font-display text-lg font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                  Admin Google Sign-In (Cloud Database)
+                </h2>
+                <p className="text-xs sm:text-sm text-[#747C75] dark:text-[#A6B5AC]">
+                  Sign in with your verified admin Google account ({AUTHORIZED_ADMIN_EMAIL}) to open Cloud Firestore analytics and waitlist subscribers anywhere, including Vercel.
                 </p>
-              )}
+
+                {firebaseUser && !cloudAdminAuthorized && (
+                  <div className="rounded-xl border border-[#B44842]/30 bg-[#B44842]/10 p-3 text-xs text-[#B44842] dark:text-[#E57D76] space-y-2">
+                    <p>
+                      Signed in as <strong>{firebaseUser.email}</strong>, which is not authorized for Cloud Admin access. Switch to {AUTHORIZED_ADMIN_EMAIL}.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void signOutFirebase()}
+                      className="underline font-semibold"
+                    >
+                      Sign out and switch account
+                    </button>
+                  </div>
+                )}
+
+                {cloudError && (
+                  <p className="text-xs font-medium text-[#B44842] dark:text-[#E57D76]">
+                    {cloudError}
+                  </p>
+                )}
+              </div>
+
               <button
-                type="submit"
-                disabled={authBusy}
-                className="w-full min-h-[44px] rounded-xl bg-[#173D32] dark:bg-[#D8C39E] text-[#F7EFE6] dark:text-[#102C25] text-sm font-semibold"
+                type="button"
+                onClick={() => void handleAdminGoogleSignIn()}
+                className="w-full min-h-[44px] rounded-xl bg-[#173D32] dark:bg-[#D8C39E] text-[#F7EFE6] dark:text-[#102C25] text-sm font-semibold inline-flex items-center justify-center gap-2"
               >
-                {authBusy
-                  ? 'Signing in...'
-                  : authStatus?.needsClaim
-                    ? 'Claim & Open Console'
-                    : 'Sign In'}
+                <Cloud className="w-4 h-4" />
+                <span>Sign In with Admin Google Account</span>
               </button>
-            </form>
-          </section>
-        ) : overview ? (
+            </section>
+
+            <section className="rounded-3xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-6 sm:p-8 space-y-4">
+              <div className="w-10 h-10 rounded-xl bg-[#DCE6DA] dark:bg-[#173128] text-[#173D32] dark:text-[#D8C39E] flex items-center justify-center">
+                <Lock className="w-5 h-5" />
+              </div>
+              <h2 className="font-display text-lg font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                {authStatus?.needsClaim
+                  ? 'Set Initial Moderator Passcode'
+                  : 'Moderator Passcode (Backend)'}
+              </h2>
+              <p className="text-xs sm:text-sm text-[#747C75] dark:text-[#A6B5AC]">
+                {authStatus && !authStatus.backendAvailable
+                  ? 'Backend moderation server is offline on this static host. Use Admin Google Sign-In on the left to manage Cloud Analytics and Waitlist.'
+                  : authStatus?.needsClaim
+                    ? 'No admin passcode is configured yet. Create an 8+ character passcode to also manage submissions, categories, contributors, and reports.'
+                    : 'Enter your moderator passcode to open the full backend moderation queue alongside analytics.'}
+              </p>
+              <form onSubmit={handleAuth} className="space-y-3">
+                <label htmlFor="admin-passcode" className="sr-only">
+                  Moderator passcode
+                </label>
+                <input
+                  id="admin-passcode"
+                  type="password"
+                  required
+                  minLength={8}
+                  disabled={authStatus !== null && !authStatus.backendAvailable}
+                  value={passcode}
+                  onChange={(e) => setPasscode(e.target.value)}
+                  placeholder="Enter moderator passcode"
+                  className="w-full min-h-[44px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3.5 text-sm disabled:opacity-50"
+                />
+                {authError && (
+                  <p className="text-xs font-medium text-[#B44842] dark:text-[#E57D76]">
+                    {authError}
+                  </p>
+                )}
+                <button
+                  type="submit"
+                  disabled={authBusy || (authStatus !== null && !authStatus.backendAvailable)}
+                  className="w-full min-h-[44px] rounded-xl border border-[#173D32] dark:border-[#D8C39E] text-[#173D32] dark:text-[#D8C39E] hover:bg-[#173D32] hover:text-[#F7EFE6] text-sm font-semibold transition-colors disabled:opacity-50"
+                >
+                  {authBusy
+                    ? 'Signing in...'
+                    : authStatus?.needsClaim
+                      ? 'Claim & Open Console'
+                      : 'Sign In with Passcode'}
+                </button>
+              </form>
+            </section>
+          </div>
+        ) : overview || cloudAdminAuthorized ? (
           <div className="space-y-6">
             {/* Summary Metrics */}
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
               {[
-                { label: 'Pending Queue', val: overview.counts.pendingSubmissions },
-                { label: 'Updates Req.', val: overview.counts.updatesRequestedSubmissions || 0 },
-                { label: 'Published', val: overview.counts.published },
-                { label: 'Expired', val: overview.counts.expired },
-                { label: 'Open Reports', val: overview.counts.openReports },
-                { label: 'Contributors', val: overview.counts.contributors },
-                { label: 'Waitlist', val: overview.counts.waitlistCount || 0 },
-                { label: 'Newsletter', val: overview.counts.newsletterCount },
+                { label: 'Pending Queue', val: overview?.counts.pendingSubmissions ?? 0 },
+                { label: 'Updates Req.', val: overview?.counts.updatesRequestedSubmissions ?? 0 },
+                {
+                  label: 'Published',
+                  val:
+                    overview?.counts.published ??
+                    INITIAL_SAMPLE_OPPORTUNITIES.filter((o) => o.status === 'published').length,
+                },
+                { label: 'Expired', val: overview?.counts.expired ?? 0 },
+                { label: 'Open Reports', val: overview?.counts.openReports ?? 0 },
+                { label: 'Contributors', val: overview?.counts.contributors ?? 0 },
+                {
+                  label: 'Waitlist',
+                  val: overview?.counts.waitlistCount ?? cloudData?.waitlist.length ?? 0,
+                },
+                {
+                  label: 'Cloud Profiles',
+                  val: cloudData?.profiles.length ?? overview?.counts.newsletterCount ?? 0,
+                },
               ].map((m) => (
                 <div
                   key={m.label}
@@ -657,21 +893,30 @@ export const AdminPage: React.FC = () => {
 
             {/* Tabs */}
             <div className="flex flex-wrap gap-2">
-              {[
-                { id: 'analytics', label: 'Analytics' },
-                { id: 'queue', label: `Review Queue (${overview.counts.pendingSubmissions})` },
-                { id: 'ingestion', label: 'Ingestion Inbox' },
-                { id: 'listings', label: `Listings (${overview.opportunities.length})` },
-                {
-                  id: 'subscribers',
-                  label: `Subscribers (${overview.counts.waitlistCount || 0})`,
-                },
-                { id: 'categories', label: `Categories (${overview.categories.length})` },
-                { id: 'contributors', label: `Contributors (${overview.contributors.length})` },
-                { id: 'announcements', label: 'Announcements' },
-                { id: 'reports', label: `Reports (${overview.counts.openReports})` },
-                { id: 'audit', label: `Audit Log (${overview.audit_logs.length})` },
-              ].map((t) => (
+              {(overview
+                ? [
+                    { id: 'analytics', label: 'Analytics' },
+                    { id: 'queue', label: `Review Queue (${overview.counts.pendingSubmissions})` },
+                    { id: 'ingestion', label: 'Ingestion Inbox' },
+                    { id: 'listings', label: `Listings (${overview.opportunities.length})` },
+                    {
+                      id: 'subscribers',
+                      label: `Subscribers (${Math.max(overview.counts.waitlistCount ?? 0, cloudData?.waitlist.length || 0)})`,
+                    },
+                    { id: 'categories', label: `Categories (${overview.categories.length})` },
+                    { id: 'contributors', label: `Contributors (${overview.contributors.length})` },
+                    { id: 'announcements', label: 'Announcements' },
+                    { id: 'reports', label: `Reports (${overview.counts.openReports})` },
+                    { id: 'audit', label: `Audit Log (${overview.audit_logs.length})` },
+                  ]
+                : [
+                    { id: 'analytics', label: 'Cloud Analytics' },
+                    {
+                      id: 'subscribers',
+                      label: `Cloud Waitlist (${cloudData?.waitlist.length ?? 0})`,
+                    },
+                  ]
+              ).map((t) => (
                 <button
                   key={t.id}
                   type="button"
@@ -696,26 +941,40 @@ export const AdminPage: React.FC = () => {
                     <div className="space-y-1">
                       <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#173D32] dark:text-[#D8C39E]">
                         <BarChart3 className="w-4 h-4" />
-                        <span>Backend Platform Analytics</span>
+                        <span>{adminToken ? 'Backend & Cloud Analytics' : 'Cloud Firestore Analytics'}</span>
                       </div>
                       <h2 className="font-display text-lg font-semibold text-[#242A26] dark:text-[#F4EFE7]">
                         Live Growth, Interest &amp; Listing Health
                       </h2>
                       <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">
-                        Aggregated directly from the BTC backend store
-                        {analytics ? ` · Updated ${formatWatDateTime(analytics.generatedAt)}` : ''}.
+                        {adminToken
+                          ? 'Aggregated from the BTC backend store and Cloud Firestore'
+                          : 'Live metrics computed directly from Cloud Firestore'}
+                        {effectiveAnalytics ? ` · Updated ${formatWatDateTime(effectiveAnalytics.generatedAt)}` : ''}.
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => void loadAnalytics()}
-                        disabled={analyticsLoading}
-                        className="min-h-[38px] px-4 rounded-xl bg-[#173D32] dark:bg-[#D8C39E] text-[#F7EFE6] dark:text-[#102C25] text-xs font-semibold inline-flex items-center gap-2"
-                      >
-                        <RefreshCw className={`w-3.5 h-3.5 ${analyticsLoading ? 'animate-spin' : ''}`} />
-                        <span>{analyticsLoading ? 'Refreshing...' : 'Refresh Backend Metrics'}</span>
-                      </button>
+                      {adminToken ? (
+                        <button
+                          type="button"
+                          onClick={() => void loadAnalytics()}
+                          disabled={analyticsLoading}
+                          className="min-h-[38px] px-4 rounded-xl bg-[#173D32] dark:bg-[#D8C39E] text-[#F7EFE6] dark:text-[#102C25] text-xs font-semibold inline-flex items-center gap-2"
+                        >
+                          <RefreshCw className={`w-3.5 h-3.5 ${analyticsLoading ? 'animate-spin' : ''}`} />
+                          <span>{analyticsLoading ? 'Refreshing...' : 'Refresh Backend Metrics'}</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => void loadCloudAnalytics()}
+                          disabled={cloudLoading}
+                          className="min-h-[38px] px-4 rounded-xl bg-[#173D32] dark:bg-[#D8C39E] text-[#F7EFE6] dark:text-[#102C25] text-xs font-semibold inline-flex items-center gap-2"
+                        >
+                          <RefreshCw className={`w-3.5 h-3.5 ${cloudLoading ? 'animate-spin' : ''}`} />
+                          <span>{cloudLoading ? 'Refreshing...' : 'Refresh Cloud Metrics'}</span>
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -799,7 +1058,7 @@ export const AdminPage: React.FC = () => {
                   </div>
                 </div>
 
-                {analytics ? (
+                {effectiveAnalytics ? (
                   <>
                     {/* Core KPI Strip */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -808,11 +1067,11 @@ export const AdminPage: React.FC = () => {
                           Waitlist Signups
                         </p>
                         <p className="font-display text-3xl font-bold font-mono text-[#173D32] dark:text-[#D8C39E]">
-                          {analytics.summary.waitlistTotal}
+                          {effectiveAnalytics.summary.waitlistTotal}
                         </p>
                         <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">
-                          {analytics.summary.activeWaitlist} active · {analytics.summary.convertedWaitlist} converted
-                          {cloudSummary ? ` · ${cloudSummary.waitlistTotal} in Cloud` : ''}
+                          {effectiveAnalytics.summary.activeWaitlist} active · {effectiveAnalytics.summary.convertedWaitlist} converted
+                          {cloudSummary && analytics ? ` · ${cloudSummary.waitlistTotal} in Cloud` : ''}
                         </p>
                       </div>
 
@@ -821,10 +1080,10 @@ export const AdminPage: React.FC = () => {
                           Marketing Consent Rate
                         </p>
                         <p className="font-display text-3xl font-bold font-mono text-[#173D32] dark:text-[#D8C39E]">
-                          {analytics.summary.marketingOptInRate}%
+                          {effectiveAnalytics.summary.marketingOptInRate}%
                         </p>
                         <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">
-                          {analytics.summary.marketingOptInCount} opted in · {analytics.summary.newsletterTotal} newsletter digests
+                          {effectiveAnalytics.summary.marketingOptInCount} opted in · {effectiveAnalytics.summary.newsletterTotal} newsletter digests
                         </p>
                       </div>
 
@@ -833,11 +1092,11 @@ export const AdminPage: React.FC = () => {
                           Student Accounts &amp; Onboarding
                         </p>
                         <p className="font-display text-3xl font-bold font-mono text-[#173D32] dark:text-[#D8C39E]">
-                          {analytics.summary.studentAccountsTotal}
+                          {effectiveAnalytics.summary.studentAccountsTotal}
                         </p>
                         <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">
-                          {analytics.summary.onboardingCompletedCount} onboarded ·{' '}
-                          {analytics.summary.approvedContributors}/{analytics.summary.contributorsTotal} contributors approved
+                          {effectiveAnalytics.summary.onboardingCompletedCount} onboarded ·{' '}
+                          {effectiveAnalytics.summary.approvedContributors}/{effectiveAnalytics.summary.contributorsTotal} contributors approved
                         </p>
                       </div>
 
@@ -846,10 +1105,10 @@ export const AdminPage: React.FC = () => {
                           Published Listings
                         </p>
                         <p className="font-display text-3xl font-bold font-mono text-[#173D32] dark:text-[#D8C39E]">
-                          {analytics.summary.publishedOpportunities}
+                          {effectiveAnalytics.summary.publishedOpportunities}
                         </p>
                         <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">
-                          {analytics.summary.verifiedOpportunities} verified · {analytics.summary.sampleOpportunities} sample · {analytics.summary.expiredOpportunities} expired
+                          {effectiveAnalytics.summary.verifiedOpportunities} verified · {effectiveAnalytics.summary.sampleOpportunities} sample · {effectiveAnalytics.summary.expiredOpportunities} expired
                         </p>
                       </div>
                     </div>
@@ -866,19 +1125,19 @@ export const AdminPage: React.FC = () => {
                           </div>
                           <span className="text-[11px] font-mono text-[#747C75] dark:text-[#A6B5AC]">
                             Total in window:{' '}
-                            {analytics.waitlistTrendLast14Days.reduce((sum, pt) => sum + pt.count, 0)}
+                            {effectiveAnalytics.waitlistTrendLast14Days.reduce((sum, pt) => sum + pt.count, 0)}
                           </span>
                         </div>
 
                         {(() => {
                           const maxDaily = Math.max(
                             1,
-                            ...analytics.waitlistTrendLast14Days.map((d) => d.count)
+                            ...effectiveAnalytics.waitlistTrendLast14Days.map((d) => d.count)
                           );
                           return (
                             <div className="space-y-2">
                               <div className="h-36 flex items-end gap-1.5 pt-4">
-                                {analytics.waitlistTrendLast14Days.map((pt) => {
+                                {effectiveAnalytics.waitlistTrendLast14Days.map((pt) => {
                                   const heightPct = Math.round((pt.count / maxDaily) * 100);
                                   return (
                                     <div
@@ -902,9 +1161,9 @@ export const AdminPage: React.FC = () => {
                                 })}
                               </div>
                               <div className="flex items-center justify-between text-[10px] font-mono text-[#747C75] dark:text-[#A6B5AC] border-t border-[#DFD7C8]/70 dark:border-[#214036] pt-2">
-                                <span>{analytics.waitlistTrendLast14Days[0]?.date}</span>
-                                <span>{analytics.waitlistTrendLast14Days[6]?.date}</span>
-                                <span>{analytics.waitlistTrendLast14Days[13]?.date}</span>
+                                <span>{effectiveAnalytics.waitlistTrendLast14Days[0]?.date}</span>
+                                <span>{effectiveAnalytics.waitlistTrendLast14Days[6]?.date}</span>
+                                <span>{effectiveAnalytics.waitlistTrendLast14Days[13]?.date}</span>
                               </div>
                             </div>
                           );
@@ -917,10 +1176,10 @@ export const AdminPage: React.FC = () => {
                         </h3>
                         <div className="grid grid-cols-2 gap-2.5 text-xs">
                           {[
-                            { label: 'Active', val: analytics.summary.activeWaitlist },
-                            { label: 'Invited', val: analytics.summary.invitedWaitlist },
-                            { label: 'Converted', val: analytics.summary.convertedWaitlist },
-                            { label: 'Unsubscribed', val: analytics.summary.unsubscribedWaitlist },
+                            { label: 'Active', val: effectiveAnalytics.summary.activeWaitlist },
+                            { label: 'Invited', val: effectiveAnalytics.summary.invitedWaitlist },
+                            { label: 'Converted', val: effectiveAnalytics.summary.convertedWaitlist },
+                            { label: 'Unsubscribed', val: effectiveAnalytics.summary.unsubscribedWaitlist },
                           ].map((s) => (
                             <div
                               key={s.label}
@@ -938,13 +1197,16 @@ export const AdminPage: React.FC = () => {
                           <p className="text-xs font-semibold text-[#747C75] dark:text-[#A6B5AC]">
                             By Acquisition Source
                           </p>
-                          {analytics.waitlistBySource.length === 0 ? (
+                          {effectiveAnalytics.waitlistBySource.length === 0 ? (
                             <p className="text-xs text-[#747C75]">No waitlist signups recorded yet.</p>
                           ) : (
-                            analytics.waitlistBySource.map((src) => {
+                            effectiveAnalytics.waitlistBySource.map((src) => {
                               const pct = Math.max(
                                 4,
-                                Math.round((src.count / Math.max(1, analytics.summary.waitlistTotal)) * 100)
+                                Math.round(
+                                  (src.count / Math.max(1, effectiveAnalytics.summary.waitlistTotal)) *
+                                    100
+                                )
                               );
                               return (
                                 <div key={src.label} className="space-y-1">
@@ -975,14 +1237,14 @@ export const AdminPage: React.FC = () => {
                             Top Institutions
                           </h3>
                         </div>
-                        {analytics.topInstitutions.length === 0 ? (
+                        {effectiveAnalytics.topInstitutions.length === 0 ? (
                           <p className="text-xs text-[#747C75]">
                             No institution data recorded from waitlist or accounts yet.
                           </p>
                         ) : (
                           <div className="space-y-2.5">
-                            {analytics.topInstitutions.map((inst) => {
-                              const maxInst = analytics.topInstitutions[0]?.total || 1;
+                            {effectiveAnalytics.topInstitutions.map((inst) => {
+                              const maxInst = effectiveAnalytics.topInstitutions[0]?.total || 1;
                               const pct = Math.max(6, Math.round((inst.total / maxInst) * 100));
                               return (
                                 <div key={inst.label} className="space-y-1">
@@ -1012,14 +1274,14 @@ export const AdminPage: React.FC = () => {
                             Top Student Interests
                           </h3>
                         </div>
-                        {analytics.topInterests.length === 0 ? (
+                        {effectiveAnalytics.topInterests.length === 0 ? (
                           <p className="text-xs text-[#747C75]">
                             Interests populate as students complete onboarding or save accounts.
                           </p>
                         ) : (
                           <div className="space-y-2">
-                            {analytics.topInterests.map((item) => {
-                              const maxInt = analytics.topInterests[0]?.count || 1;
+                            {effectiveAnalytics.topInterests.map((item) => {
+                              const maxInt = effectiveAnalytics.topInterests[0]?.count || 1;
                               const pct = Math.max(6, Math.round((item.count / maxInt) * 100));
                               return (
                                 <div key={item.label} className="space-y-1">
@@ -1047,14 +1309,14 @@ export const AdminPage: React.FC = () => {
                             Top Student Locations
                           </h3>
                         </div>
-                        {analytics.topLocations.length === 0 ? (
+                        {effectiveAnalytics.topLocations.length === 0 ? (
                           <p className="text-xs text-[#747C75]">
                             No state or country locations recorded yet.
                           </p>
                         ) : (
                           <div className="space-y-2.5">
-                            {analytics.topLocations.map((loc) => {
-                              const maxLoc = analytics.topLocations[0]?.count || 1;
+                            {effectiveAnalytics.topLocations.map((loc) => {
+                              const maxLoc = effectiveAnalytics.topLocations[0]?.count || 1;
                               const pct = Math.max(6, Math.round((loc.count / maxLoc) * 100));
                               return (
                                 <div key={loc.label} className="space-y-1">
@@ -1083,8 +1345,8 @@ export const AdminPage: React.FC = () => {
                           Opportunities by Category
                         </h3>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          {analytics.opportunitiesByCategory.map((cat) => {
-                            const maxCat = analytics.opportunitiesByCategory[0]?.count || 1;
+                          {effectiveAnalytics.opportunitiesByCategory.map((cat) => {
+                            const maxCat = effectiveAnalytics.opportunitiesByCategory[0]?.count || 1;
                             const pct = Math.max(6, Math.round((cat.count / maxCat) * 100));
                             return (
                               <div key={cat.label} className="space-y-1">
@@ -1110,7 +1372,7 @@ export const AdminPage: React.FC = () => {
                             Delivery Mode Mix
                           </h3>
                           <div className="grid grid-cols-3 gap-2">
-                            {analytics.opportunitiesByMode.map((mode) => (
+                            {effectiveAnalytics.opportunitiesByMode.map((mode) => (
                               <div
                                 key={mode.label}
                                 className="rounded-xl border border-[#DFD7C8]/80 dark:border-[#214036] bg-[#F7EFE6]/45 dark:bg-[#0B1A15] p-3 text-center"
@@ -1131,7 +1393,7 @@ export const AdminPage: React.FC = () => {
                             Contributor Submission Pipeline
                           </h3>
                           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
-                            {analytics.submissionFunnel.map((stage) => (
+                            {effectiveAnalytics.submissionFunnel.map((stage) => (
                               <div
                                 key={stage.status}
                                 className="rounded-xl border border-[#DFD7C8]/70 dark:border-[#214036] px-2.5 py-2 flex items-center justify-between"
@@ -1221,7 +1483,7 @@ export const AdminPage: React.FC = () => {
             )}
 
             {/* Tab 1: Review Queue with filters, duplicate warnings, inline editing & request_updates */}
-            {tab === 'queue' && (
+            {tab === 'queue' && overview && adminToken && (
               <div className="space-y-4">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                   <div className="flex flex-wrap gap-1.5">
@@ -1483,7 +1745,7 @@ export const AdminPage: React.FC = () => {
             )}
 
             {/* Tab 1B: WhatsApp & Community Ingestion Inbox */}
-            {tab === 'ingestion' && (
+            {tab === 'ingestion' && overview && adminToken && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 <section className="lg:col-span-5 rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-4">
                   <div className="flex items-start gap-2.5">
@@ -1678,7 +1940,7 @@ export const AdminPage: React.FC = () => {
             )}
 
             {/* Tab 2: Listings Catalog + Filters + Quick Direct Create */}
-            {tab === 'listings' && (
+            {tab === 'listings' && overview && adminToken && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 <div className="lg:col-span-7 space-y-3">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
@@ -1896,7 +2158,7 @@ export const AdminPage: React.FC = () => {
             )}
 
             {/* Tab 3: Expandable Categories Manager */}
-            {tab === 'categories' && (
+            {tab === 'categories' && overview && adminToken && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 <div className="lg:col-span-7 space-y-2.5">
                   {overview.categories.map((cat) => (
@@ -1972,25 +2234,35 @@ export const AdminPage: React.FC = () => {
                   <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-4">
                     <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">Total Waitlist</p>
                     <p className="mt-1 font-display text-2xl font-bold font-mono text-[#173D32] dark:text-[#D8C39E]">
-                      {subscribersData?.counts.waitlistTotal ?? 0}
+                      {adminToken && subscribersData
+                        ? Math.max(subscribersData.counts.waitlistTotal, cloudData?.waitlist.length ?? 0)
+                        : (cloudData?.waitlist.length ?? 0)}
                     </p>
                   </div>
                   <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-4">
                     <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">Active Waitlist</p>
                     <p className="mt-1 font-display text-2xl font-bold font-mono text-[#173D32] dark:text-[#D8C39E]">
-                      {subscribersData?.counts.activeWaitlist ?? 0}
+                      {adminToken && subscribersData
+                        ? subscribersData.counts.activeWaitlist
+                        : (cloudData?.waitlist.filter((w) => w.status === 'active').length ?? 0)}
                     </p>
                   </div>
                   <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-4">
                     <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">Marketing Opt-In</p>
                     <p className="mt-1 font-display text-2xl font-bold font-mono text-[#173D32] dark:text-[#D8C39E]">
-                      {subscribersData?.counts.marketingOptInWaitlist ?? 0}
+                      {adminToken && subscribersData
+                        ? subscribersData.counts.marketingOptInWaitlist
+                        : (cloudData?.waitlist.filter((w) => w.marketing_consent).length ?? 0)}
                     </p>
                   </div>
                   <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-4">
-                    <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">Newsletter Digests</p>
+                    <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">
+                      {adminToken ? 'Newsletter Digests' : 'Cloud Student Profiles'}
+                    </p>
                     <p className="mt-1 font-display text-2xl font-bold font-mono text-[#173D32] dark:text-[#D8C39E]">
-                      {subscribersData?.counts.newsletterTotal ?? 0}
+                      {adminToken && subscribersData
+                        ? subscribersData.counts.newsletterTotal
+                        : (cloudData?.profiles.length ?? 0)}
                     </p>
                   </div>
                 </div>
@@ -2040,13 +2312,16 @@ export const AdminPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={async () => {
-                          if (!adminToken) return;
-                          const csv = await downloadAdminSubscribersCsv(adminToken, 'waitlist');
+                          const csv = adminToken
+                            ? await downloadAdminSubscribersCsv(adminToken, 'waitlist')
+                            : buildCloudWaitlistCsv(cloudFilteredWaitlist);
                           const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
                           const url = URL.createObjectURL(blob);
                           const a = document.createElement('a');
                           a.href = url;
-                          a.download = 'btc-waitlist-subscribers.csv';
+                          a.download = adminToken
+                            ? 'btc-waitlist-subscribers.csv'
+                            : 'btc-waitlist-cloud.csv';
                           a.click();
                           URL.revokeObjectURL(url);
                         }}
@@ -2056,24 +2331,35 @@ export const AdminPage: React.FC = () => {
                         <span>Export Waitlist CSV</span>
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          if (!adminToken) return;
-                          const csv = await downloadAdminSubscribersCsv(adminToken, 'newsletter');
-                          const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-                          const url = URL.createObjectURL(blob);
-                          const a = document.createElement('a');
-                          a.href = url;
-                          a.download = 'btc-newsletter-subscribers.csv';
-                          a.click();
-                          URL.revokeObjectURL(url);
-                        }}
-                        className="min-h-[38px] px-3.5 rounded-xl border border-[#DFD7C8] dark:border-[#214036] text-xs font-semibold inline-flex items-center gap-1.5"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        <span>Export Newsletter CSV</span>
-                      </button>
+                      {adminToken ? (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const csv = await downloadAdminSubscribersCsv(adminToken, 'newsletter');
+                            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                            const url = URL.createObjectURL(blob);
+                            const a = document.createElement('a');
+                            a.href = url;
+                            a.download = 'btc-newsletter-subscribers.csv';
+                            a.click();
+                            URL.revokeObjectURL(url);
+                          }}
+                          className="min-h-[38px] px-3.5 rounded-xl border border-[#DFD7C8] dark:border-[#214036] text-xs font-semibold inline-flex items-center gap-1.5"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>Export Newsletter CSV</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => void loadCloudAnalytics()}
+                          disabled={cloudLoading}
+                          className="min-h-[38px] px-3.5 rounded-xl border border-[#DFD7C8] dark:border-[#214036] text-xs font-semibold inline-flex items-center gap-1.5"
+                        >
+                          <RefreshCw className={`w-3.5 h-3.5 ${cloudLoading ? 'animate-spin' : ''}`} />
+                          <span>Refresh Cloud Waitlist</span>
+                        </button>
+                      )}
                     </div>
 
                     <button
@@ -2106,17 +2392,17 @@ export const AdminPage: React.FC = () => {
                     </div>
                   )}
 
-                {subscribersLoading ? (
-                  <div className="h-32 rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] animate-pulse" />
-                ) : !subscribersData || subscribersData.waitlist.length === 0 ? (
+                {(adminToken ? subscribersLoading : cloudLoading) ? (
+                  <div className="h-32 rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] animate-pulse" />
+                ) : mergedWaitlist.length === 0 ? (
                   <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-8 text-center text-sm text-[#747C75]">
                     No waitlist subscribers match this filter yet.
                   </div>
                 ) : (
                   <div className="space-y-2.5">
-                    {subscribersData.waitlist.map((sub) => (
+                    {mergedWaitlist.map((sub) => (
                       <div
-                        key={sub.id}
+                        key={`${sub.store}-${sub.id}`}
                         className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                       >
                         <div className="space-y-0.5 min-w-0">
@@ -2136,6 +2422,9 @@ export const AdminPage: React.FC = () => {
                             <span className="text-[10px] font-mono px-2 py-0.5 rounded-md border border-[#DFD7C8] dark:border-[#214036]">
                               {sub.status}
                             </span>
+                            <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-[#F7EFE6] dark:bg-[#0B1A15] text-[#747C75] dark:text-[#A6B5AC]">
+                              {sub.store === 'cloud' ? 'Cloud Firestore' : 'Backend Store'}
+                            </span>
                           </div>
                           <p className="text-xs text-[#747C75] dark:text-[#A6B5AC] truncate">
                             {sub.email}
@@ -2154,13 +2443,15 @@ export const AdminPage: React.FC = () => {
                             aria-label={`Status for ${sub.email}`}
                             value={sub.status}
                             onChange={async (e) => {
-                              if (!adminToken) return;
-                              await adminUpdateWaitlistStatus(
-                                adminToken,
-                                sub.id,
-                                e.target.value as WaitlistStatus
-                              );
-                              await Promise.all([loadSubscribers(), loadOverview()]);
+                              const nextStatus = e.target.value as WaitlistStatus;
+                              if (sub.store === 'cloud') {
+                                await updateWaitlistSubscriberStatusInFirestore(sub.id, nextStatus);
+                                await loadCloudAnalytics();
+                                setActionMessage(`Updated Cloud waitlist status for ${sub.email} to ${nextStatus}.`);
+                              } else if (adminToken) {
+                                await adminUpdateWaitlistStatus(adminToken, sub.id, nextStatus);
+                                await Promise.all([loadSubscribers(), loadOverview()]);
+                              }
                             }}
                             className="min-h-[36px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/60 dark:bg-[#0B1A15] px-2.5 text-xs font-semibold"
                           >
@@ -2204,7 +2495,7 @@ export const AdminPage: React.FC = () => {
             )}
 
             {/* Tab 4: Contributors Moderation */}
-            {tab === 'contributors' && (
+            {tab === 'contributors' && overview && adminToken && (
               <div className="space-y-3">
                 {overview.contributors.length === 0 ? (
                   <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-8 text-center text-sm text-[#747C75]">
@@ -2261,7 +2552,7 @@ export const AdminPage: React.FC = () => {
             )}
 
             {/* Tab 5: Platform Announcements */}
-            {tab === 'announcements' && (
+            {tab === 'announcements' && overview && adminToken && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 <div className="lg:col-span-7 space-y-3">
                   {overview.announcements.map((a) => (
@@ -2324,7 +2615,7 @@ export const AdminPage: React.FC = () => {
             )}
 
             {/* Tab 6: Reports */}
-            {tab === 'reports' && (
+            {tab === 'reports' && overview && adminToken && (
               <div className="space-y-3">
                 {overview.reports.length === 0 ? (
                   <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-8 text-center text-sm text-[#747C75]">
@@ -2380,7 +2671,7 @@ export const AdminPage: React.FC = () => {
             )}
 
             {/* Tab 7: Audit Log */}
-            {tab === 'audit' && (
+            {tab === 'audit' && overview && adminToken && (
               <div className="space-y-3">
                 {overview.audit_logs.length === 0 ? (
                   <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-8 text-center text-sm text-[#747C75]">

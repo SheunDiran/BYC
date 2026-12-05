@@ -2,8 +2,10 @@ import { initializeApp } from 'firebase/app';
 import {
   GoogleAuthProvider,
   getAuth,
+  getRedirectResult,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type User as FirebaseUser,
 } from 'firebase/auth';
@@ -106,6 +108,7 @@ export async function testFirestoreConnection(): Promise<boolean> {
 
 if (typeof window !== 'undefined') {
   void testFirestoreConnection();
+  void getRedirectResult(auth).catch(() => {});
 }
 
 function clampString(val: unknown, maxLen: number): string {
@@ -117,9 +120,39 @@ function sanitizeSafeDocId(raw: string): string {
   return clean || `doc-${Date.now()}`;
 }
 
-export async function signInWithGooglePopup(): Promise<FirebaseUser> {
-  const result = await signInWithPopup(auth, googleProvider);
-  return result.user;
+export const AUTHORIZED_ADMIN_EMAIL = 'oluwaseunoyediran641@gmail.com';
+
+export function isAuthorizedAdminFirebaseUser(user: FirebaseUser | null): boolean {
+  if (!user || !user.emailVerified || !user.email) return false;
+  return user.email.trim().toLowerCase() === AUTHORIZED_ADMIN_EMAIL;
+}
+
+export async function signInWithGooglePopup(): Promise<FirebaseUser | null> {
+  try {
+    const result = await signInWithPopup(auth, googleProvider);
+    return result.user;
+  } catch (err) {
+    const code =
+      err && typeof err === 'object' && 'code' in err
+        ? String((err as { code?: unknown }).code)
+        : '';
+    if (
+      code === 'auth/popup-blocked' ||
+      code === 'auth/operation-not-supported-in-this-environment'
+    ) {
+      await signInWithRedirect(auth, googleProvider);
+      return null;
+    }
+    if (code === 'auth/unauthorized-domain') {
+      throw new Error(
+        `This domain (${typeof window !== 'undefined' ? window.location.hostname : 'current host'}) is not yet authorized in Firebase Authentication. Add it under Firebase Console -> Authentication -> Settings -> Authorized domains.`
+      );
+    }
+    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+      throw new Error('Google sign-in was cancelled before finishing.');
+    }
+    throw err;
+  }
 }
 
 export async function signOutFirebase(): Promise<void> {
@@ -142,8 +175,10 @@ export async function saveWaitlistSubscriberToFirestore(input: {
   city?: string;
   marketing_consent: boolean;
   source?: string;
-}): Promise<boolean> {
-  if (isPlaceholderConfig) return false;
+}): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  if (isPlaceholderConfig) {
+    return { ok: false, error: 'Firebase configuration is missing.' };
+  }
   const docId = sanitizeSafeDocId(input.id);
   const path = `waitlist_subscribers/${docId}`;
   try {
@@ -161,14 +196,35 @@ export async function saveWaitlistSubscriberToFirestore(input: {
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-    return true;
+    return { ok: true, id: docId };
   } catch (error) {
-    // Surface structured Firestore diagnostics without blocking backend-confirmed waitlist signup
+    const rawMsg = error instanceof Error ? error.message : String(error);
     try {
       handleFirestoreError(error, OperationType.CREATE, path);
     } catch {
-      return false;
+      return { ok: false, error: rawMsg };
     }
+  }
+}
+
+export async function updateWaitlistSubscriberStatusInFirestore(
+  id: string,
+  status: WaitlistStatus
+): Promise<void> {
+  if (isPlaceholderConfig) return;
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) {
+    throw new Error('Sign in with your verified admin Google account to update cloud records.');
+  }
+  const docId = sanitizeSafeDocId(id);
+  const path = `waitlist_subscribers/${docId}`;
+  try {
+    await updateDoc(doc(db, 'waitlist_subscribers', docId), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 

@@ -6,6 +6,7 @@ import {
   Building2,
   Check,
   CheckCircle2,
+  Cloud,
   Loader2,
   MapPin,
   Plus,
@@ -13,6 +14,7 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
+import type { User as FirebaseUser } from 'firebase/auth';
 import { AnimatePresence, motion } from 'motion/react';
 import { AppShell } from '../components/AppShell.tsx';
 import {
@@ -22,11 +24,17 @@ import {
 import { useAppStorage } from '../hooks/useAppStorage.ts';
 import { useAuthSession } from '../hooks/useAuthContext.tsx';
 import {
+  BackendUnavailableError,
   loginStudentAccount,
   registerStudentAccount,
   saveStudentOnboardingOrProfile,
 } from '../lib/api.ts';
-import { auth, syncStudentProfileToFirestore } from '../lib/firebase.ts';
+import {
+  auth,
+  signInWithGooglePopup,
+  subscribeFirebaseAuth,
+  syncStudentProfileToFirestore,
+} from '../lib/firebase.ts';
 import {
   INTEREST_GROUPS,
   deduplicateInterests,
@@ -94,7 +102,15 @@ export const InterestsPage: React.FC = () => {
   const [marketingConsent, setMarketingConsent] = useState(false);
 
   const [saving, setSaving] = useState(false);
+  const [cloudBusy, setCloudBusy] = useState(false);
+  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    return subscribeFirebaseAuth((user) => {
+      setFirebaseUser(user);
+    });
+  }, []);
 
   useEffect(() => {
     if (studentUser) {
@@ -215,6 +231,40 @@ export const InterestsPage: React.FC = () => {
     }
   };
 
+  const handleCompleteWithGoogleCloud = async () => {
+    if (cloudBusy) return;
+    setCloudBusy(true);
+    setErrorMsg(null);
+    try {
+      const user = firebaseUser ?? (await signInWithGooglePopup());
+      if (!user) return;
+      persistProgressLocally(5, true);
+      await syncStudentProfileToFirestore({
+        full_name: fullName.trim() || user.displayName || profile.name || '',
+        interests: selectedInterests,
+        custom_interests: customInterests,
+        institution: instLoc.institution.trim(),
+        institution_id: instLoc.institutionId,
+        institution_country: instLoc.institutionCountry,
+        institution_state: instLoc.institutionState,
+        institution_city: instLoc.institutionCity,
+        location_country: instLoc.country.trim(),
+        location_state: instLoc.state.trim(),
+        location_city: instLoc.city.trim(),
+        saved_ids: savedIds,
+        onboarding_completed: true,
+        onboarding_step: 5,
+      });
+      navigate('/home#personalized');
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Unable to sync with Google Cloud right now.'
+      );
+    } finally {
+      setCloudBusy(false);
+    }
+  };
+
   const handleCompleteWithAccount = async (e: React.FormEvent) => {
     e.preventDefault();
     if (saving) return;
@@ -291,9 +341,15 @@ export const InterestsPage: React.FC = () => {
 
       navigate('/home#personalized');
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Unable to save your account right now.'
-      );
+      if (err instanceof BackendUnavailableError) {
+        setErrorMsg(
+          'Password accounts require the BTC backend server, which is offline on this static host. Click "Sync with Google (Cloud)" or "Skip account & go to feed" — your preferences are saved on this device.'
+        );
+      } else {
+        setErrorMsg(
+          err instanceof Error ? err.message : 'Unable to save your account right now.'
+        );
+      }
     } finally {
       setSaving(false);
     }
@@ -854,15 +910,31 @@ export const InterestsPage: React.FC = () => {
                           <span>Back</span>
                         </button>
 
-                        <button
-                          type="button"
-                          disabled={saving}
-                          onClick={() => void handleCompleteAsGuest()}
-                          className="min-h-[46px] px-6 rounded-xl bg-[#0F766E] hover:bg-[#0D5F59] text-[#FFFFFF] text-sm font-semibold inline-flex items-center gap-2"
-                        >
-                          <span>Save &amp; See Personalised Opportunities</span>
-                          <ArrowRight className="w-4 h-4" />
-                        </button>
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <button
+                            type="button"
+                            disabled={cloudBusy}
+                            onClick={() => void handleCompleteWithGoogleCloud()}
+                            className="min-h-[46px] px-5 rounded-xl border border-[#0F766E] dark:border-[#5EEAD4] text-[#0F766E] dark:text-[#5EEAD4] text-sm font-semibold inline-flex items-center gap-2 disabled:opacity-60"
+                          >
+                            {cloudBusy ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <Cloud className="w-4 h-4" />
+                            )}
+                            <span>{firebaseUser ? 'Sync to Google Cloud & Launch' : 'Sync with Google (Cloud)'}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={() => void handleCompleteAsGuest()}
+                            className="min-h-[46px] px-6 rounded-xl bg-[#0F766E] hover:bg-[#0D5F59] text-[#FFFFFF] text-sm font-semibold inline-flex items-center gap-2"
+                          >
+                            <span>Save &amp; See Personalised Opportunities</span>
+                            <ArrowRight className="w-4 h-4" />
+                          </button>
+                        </div>
                       </div>
                     ) : (
                       <form onSubmit={handleCompleteWithAccount} className="space-y-3.5">
@@ -947,6 +1019,19 @@ export const InterestsPage: React.FC = () => {
                           </button>
 
                           <div className="flex flex-wrap items-center gap-2.5">
+                            <button
+                              type="button"
+                              disabled={cloudBusy}
+                              onClick={() => void handleCompleteWithGoogleCloud()}
+                              className="min-h-[44px] px-4 rounded-xl border border-[#0F766E] dark:border-[#5EEAD4] text-[#0F766E] dark:text-[#5EEAD4] text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60"
+                            >
+                              {cloudBusy ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Cloud className="w-3.5 h-3.5" />
+                              )}
+                              <span>Sync with Google (Cloud)</span>
+                            </button>
                             <button
                               type="button"
                               onClick={() => void handleCompleteAsGuest()}
