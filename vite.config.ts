@@ -16,7 +16,7 @@ export default defineConfig(() => {
         manifest: {
           id: '/',
           name: 'Beyond the Classroom',
-          short_name: 'BeyondClass',
+          short_name: 'BTC',
           description: 'Discover verified student events, volunteering, internships, scholarships, competitions, and workshops.',
           theme_color: '#0F2F22',
           background_color: '#0F2F22',

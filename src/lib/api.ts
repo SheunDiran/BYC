@@ -4,6 +4,8 @@ import {
   type AdminAuditEntry,
   type BeyondAIAssessment,
   type CategoryEntry,
+  type CuratedContentRecord,
+  type DiscoveryRunRecord,
   type EmailFrequency,
   type InstitutionEntry,
   type Opportunity,
@@ -12,7 +14,9 @@ import {
   type PublicConfigResponse,
   type PublicContributor,
   type PublicStudentUser,
+  type RawDiscoveryRecord,
   type ReportRecord,
+  type SeasonalConfig,
   type SourceRegistryEntry,
   type StudentAccountProfile,
   type StudentProfile,
@@ -25,7 +29,13 @@ import {
   INITIAL_ANNOUNCEMENTS,
   INITIAL_CATEGORIES,
   INITIAL_SAMPLE_OPPORTUNITIES,
+  INITIAL_SEASONAL_CONFIG,
 } from '../server/seedData.ts';
+import {
+  fetchCloudOpportunitiesFromFirestore,
+  fetchCuratedContentFromFirestore,
+  fetchSeasonalConfigFromFirestore,
+} from './firebase.ts';
 import {
   deriveOpportunityFacets,
   filterOpportunitiesList,
@@ -425,7 +435,14 @@ export interface NewsletterStatusResponse {
     first_name: string;
     email: string;
     categories: string[];
+    interests?: string[];
+    location?: string;
     frequency: EmailFrequency;
+    notify_matching_opportunities?: boolean;
+    notify_deadlines?: boolean;
+    notify_events?: boolean;
+    notify_saved_updates?: boolean;
+    notify_weekly_digest?: boolean;
     verified: boolean;
     subscribed_at: string;
     updated_at: string;
@@ -442,7 +459,14 @@ export async function subscribeNewsletter(payload: {
   email: string;
   consent: boolean;
   categories?: string[];
+  interests?: string[];
+  location?: string;
   frequency?: EmailFrequency;
+  notify_matching_opportunities?: boolean;
+  notify_deadlines?: boolean;
+  notify_events?: boolean;
+  notify_saved_updates?: boolean;
+  notify_weekly_digest?: boolean;
 }) {
   const res = await fetch('/api/newsletter', {
     method: 'POST',
@@ -453,8 +477,11 @@ export async function subscribeNewsletter(payload: {
     ok: true;
     email: string;
     categories: string[];
+    interests?: string[];
+    location?: string;
     frequency: EmailFrequency;
     verified: boolean;
+    subscription?: NonNullable<NewsletterStatusResponse['subscription']>;
     emailServiceConfigured: boolean;
     emailDispatched: boolean;
     message: string;
@@ -465,7 +492,14 @@ export async function updateNewsletterPreferences(payload: {
   email: string;
   first_name?: string;
   categories?: string[];
+  interests?: string[];
+  location?: string;
   frequency?: EmailFrequency;
+  notify_matching_opportunities?: boolean;
+  notify_deadlines?: boolean;
+  notify_events?: boolean;
+  notify_saved_updates?: boolean;
+  notify_weekly_digest?: boolean;
 }) {
   const res = await fetch('/api/newsletter', {
     method: 'PATCH',
@@ -917,6 +951,8 @@ export async function submitWaitlistSignup(payload: {
   country?: string;
   state?: string;
   city?: string;
+  categories?: string[];
+  interests?: string[];
   marketing_consent?: boolean;
   source?: string;
 }): Promise<WaitlistSignupResponse> {
@@ -994,6 +1030,56 @@ export async function downloadAdminSubscribersCsv(
   if (res.status === 401) throw new Error('UNAUTHORIZED');
   if (!res.ok) throw new Error('Failed to export subscribers CSV.');
   return res.text();
+}
+
+export interface AdminDigestDispatchSummary {
+  dryRun: boolean;
+  emailServiceConfigured: boolean;
+  totalSubscribers: number;
+  eligibleCount: number;
+  sentCount: number;
+  skippedCooldown: number;
+  skippedEmpty: number;
+  skippedConsent: number;
+  failedCount: number;
+  details: {
+    email: string;
+    first_name: string;
+    frequency: string;
+    matchedCount: number;
+    status: string;
+    reason: string;
+  }[];
+}
+
+export async function fetchAdminDigestPreview(
+  token: string,
+  ignoreCooldown = false
+): Promise<AdminDigestDispatchSummary> {
+  const res = await fetch(
+    `/api/admin/digest/preview${ignoreCooldown ? '?ignoreCooldown=true' : ''}`,
+    {
+      headers: { Authorization: `Bearer ${token}` },
+    }
+  );
+  if (res.status === 401) throw new Error('UNAUTHORIZED');
+  return parseJsonOrThrow(res, 'Failed to preview digest dispatch.');
+}
+
+export async function adminSendDigest(
+  token: string,
+  ignoreCooldown = false
+): Promise<AdminDigestDispatchSummary> {
+  const res = await fetch('/api/admin/digest/send', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ ignoreCooldown }),
+  });
+  if (res.status === 401) throw new Error('UNAUTHORIZED');
+  return parseJsonOrThrow(res, 'Failed to trigger digest dispatch.');
 }
 
 export type { AdminAnalyticsData } from './adminAnalytics.ts';
@@ -1179,4 +1265,247 @@ export async function fetchPersonalizedDiscovery(params: {
     return fallbackResult();
   }
 }
+
+export interface SeasonalShowcaseResponse {
+  config: SeasonalConfig;
+  santasPicks: Opportunity[];
+  decemberEvents: Opportunity[];
+}
+
+function buildFallbackSeasonalShowcase(
+  configOverride?: SeasonalConfig | null,
+  cloudOpps?: Partial<Opportunity>[]
+): SeasonalShowcaseResponse {
+  const cloudById = new Map((cloudOpps || []).map((o) => [o.id, o]));
+  const merged = INITIAL_SAMPLE_OPPORTUNITIES.map((sample) => {
+    const cloud = cloudById.get(sample.id);
+    return cloud ? ({ ...sample, ...cloud } as Opportunity) : sample;
+  }).filter((o) => o.status === 'published');
+
+  const santasPicks = merged
+    .filter((o) => Boolean(o.is_santas_pick || o.featured))
+    .slice(0, 6);
+
+  const decemberEvents = merged
+    .filter((o) => {
+      const checkDate = (iso: string | null) => {
+        if (!iso) return false;
+        const d = new Date(iso);
+        return !Number.isNaN(d.getTime()) && d.getUTCMonth() === 11;
+      };
+      return checkDate(o.start_at) || checkDate(o.deadline_at);
+    })
+    .slice(0, 6);
+
+  return {
+    config: configOverride || INITIAL_SEASONAL_CONFIG,
+    santasPicks,
+    decemberEvents,
+  };
+}
+
+export async function fetchSeasonalShowcase(): Promise<SeasonalShowcaseResponse> {
+  try {
+    const res = await fetch('/api/seasonal');
+    const ct = res.headers.get('content-type') || '';
+    if (res.ok && ct.includes('application/json')) {
+      return (await res.json()) as SeasonalShowcaseResponse;
+    }
+  } catch {
+    // Fall back to Firestore + curated local index on static hosting
+  }
+  const [cloudCfg, cloudOpps] = await Promise.all([
+    fetchSeasonalConfigFromFirestore(),
+    fetchCloudOpportunitiesFromFirestore(),
+  ]);
+  return buildFallbackSeasonalShowcase(cloudCfg, cloudOpps);
+}
+
+export interface CuratedContentFeedResponse {
+  announcements: PlatformAnnouncement[];
+  articles: CuratedContentRecord[];
+  events: CuratedContentRecord[];
+  resources: CuratedContentRecord[];
+  editorialAnnouncements: CuratedContentRecord[];
+}
+
+export async function fetchCuratedContentFeed(): Promise<CuratedContentFeedResponse> {
+  try {
+    const res = await fetch('/api/content');
+    const ct = res.headers.get('content-type') || '';
+    if (res.ok && ct.includes('application/json')) {
+      return (await res.json()) as CuratedContentFeedResponse;
+    }
+  } catch {
+    // Fallback to Firestore
+  }
+  const cloudItems = await fetchCuratedContentFromFirestore(false);
+  return {
+    announcements: INITIAL_ANNOUNCEMENTS,
+    articles: cloudItems.filter((c) => c.kind === 'article'),
+    events: cloudItems.filter((c) => c.kind === 'event'),
+    resources: cloudItems.filter((c) => c.kind === 'resource'),
+    editorialAnnouncements: cloudItems.filter((c) => c.kind === 'announcement'),
+  };
+}
+
+export interface AdminDiscoveryOverview {
+  sources: SourceRegistryEntry[];
+  discoveries: RawDiscoveryRecord[];
+  runs: DiscoveryRunRecord[];
+  seasonal_config: SeasonalConfig;
+  curated_content: CuratedContentRecord[];
+}
+
+export async function fetchAdminDiscoveryOverview(
+  token: string
+): Promise<AdminDiscoveryOverview> {
+  const res = await fetch('/api/admin/discovery', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (res.status === 401) throw new Error('UNAUTHORIZED');
+  return parseJsonOrThrow(res, 'Failed to load discovery engine status.');
+}
+
+export async function adminCreateSource(
+  token: string,
+  payload: Record<string, unknown>
+): Promise<SourceRegistryEntry> {
+  const res = await fetch('/api/admin/sources', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonOrThrow(res, 'Failed to add discovery source.');
+  return data.source as SourceRegistryEntry;
+}
+
+export async function adminPatchSource(
+  token: string,
+  id: string,
+  payload: Record<string, unknown>
+): Promise<SourceRegistryEntry> {
+  const res = await fetch(`/api/admin/sources/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonOrThrow(res, 'Failed to update discovery source.');
+  return data.source as SourceRegistryEntry;
+}
+
+export async function adminDeleteSource(token: string, id: string): Promise<void> {
+  const res = await fetch(`/api/admin/sources/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  await parseJsonOrThrow(res, 'Failed to remove source.');
+}
+
+export async function adminCheckSource(
+  token: string,
+  id: string
+): Promise<{
+  source: SourceRegistryEntry;
+  result: { newDiscoveries: number; duplicatesSkipped: number; error?: string };
+}> {
+  const res = await fetch(`/api/admin/sources/${encodeURIComponent(id)}/check`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return parseJsonOrThrow(res, 'Source check failed.');
+}
+
+export async function adminRunDiscoveryCycle(token: string): Promise<DiscoveryRunRecord> {
+  const res = await fetch('/api/admin/discovery/run', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const data = await parseJsonOrThrow(res, 'Could not start discovery cycle.');
+  return data.run as DiscoveryRunRecord;
+}
+
+export async function adminDecideDiscovery(
+  token: string,
+  id: string,
+  payload: {
+    action: 'publish' | 'verify' | 'reject' | 'suspend';
+    review_note?: string;
+    featured?: boolean;
+    is_santas_pick?: boolean;
+    edited_fields?: Record<string, unknown>;
+  }
+): Promise<{ discovery: RawDiscoveryRecord; opportunity?: Opportunity }> {
+  const res = await fetch(`/api/admin/discoveries/${encodeURIComponent(id)}/decision`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonOrThrow(res, 'Discovery decision failed.');
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('btc:opportunities-updated'));
+  }
+  return data as { discovery: RawDiscoveryRecord; opportunity?: Opportunity };
+}
+
+export async function adminUpdateSeasonalConfig(
+  token: string,
+  payload: Partial<SeasonalConfig>
+): Promise<SeasonalConfig> {
+  const res = await fetch('/api/admin/seasonal', {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonOrThrow(res, 'Failed to update seasonal showcase.');
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('btc:seasonal-updated'));
+  }
+  return data.config as SeasonalConfig;
+}
+
+export async function adminCreateCuratedContent(
+  token: string,
+  payload: {
+    kind: CuratedContentRecord['kind'];
+    title: string;
+    summary: string;
+    url: string;
+    tag?: string;
+    published_date?: string | null;
+    active?: boolean;
+  }
+): Promise<CuratedContentRecord> {
+  const res = await fetch('/api/admin/content', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonOrThrow(res, 'Failed to create curated content item.');
+  return data.item as CuratedContentRecord;
+}
+
+export async function adminDeleteCuratedContent(token: string, id: string): Promise<void> {
+  const res = await fetch(`/api/admin/content/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  await parseJsonOrThrow(res, 'Failed to delete curated content item.');
+}
+
 

@@ -109,7 +109,7 @@ export const KnowledgeHubPage: React.FC = () => {
                 className="min-h-[46px] px-5 rounded-xl bg-[#0F766E] hover:bg-[#0D5F59] text-[#FFFFFF] text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
               >
                 <BookOpen className="w-4 h-4" aria-hidden="true" />
-                <span>Read Article</span>
+                <span>Read This Fully</span>
               </Link>
 
               <Link
@@ -125,11 +125,128 @@ export const KnowledgeHubPage: React.FC = () => {
                 className="min-h-[46px] px-4 rounded-xl bg-[#06231B] hover:bg-[#0B352A] text-[#FFFFFF] text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
               >
                 <Film className="w-4 h-4 text-[#FF6B4A]" aria-hidden="true" />
-                <span>Cinematic Experience</span>
+                <span>Cinematic View</span>
               </Link>
             </div>
           </div>
         </motion.article>
+
+        {/* Animated Editorial Opening Read Preview — Lets visitors read the story tone right on landing */}
+        <motion.section
+          initial={shouldReduceMotion ? false : { opacity: 0, y: 20 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.15 }}
+          transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+          className="rounded-3xl border border-[#E7E2D8] dark:border-[#143D30] bg-[#FBF9F5] dark:bg-[#0B221B] p-6 sm:p-10 space-y-6"
+        >
+          <div className="max-w-3xl space-y-2">
+            <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#0F766E] dark:text-[#5EEAD4]">
+              Opening Dispatch · Start Reading Here
+            </p>
+            <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#1C1917] dark:text-[#FFFFFF] leading-tight">
+              {leadArticle.sections[0]?.title}
+            </h2>
+            <p className="text-sm text-[#57534E] dark:text-[#A7F3D0]/80 leading-relaxed">
+              {leadArticle.sections[0]?.introNote}
+            </p>
+          </div>
+
+          <div className="max-w-3xl space-y-4 text-base sm:text-[17px] leading-[1.78] text-[#292524] dark:text-[#E2E8F0]">
+            {leadArticle.sections[0]?.paragraphs.slice(0, 3).map((para, pIdx) => (
+              <motion.p
+                key={para.id}
+                initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.2 }}
+                transition={{ duration: 0.42, delay: pIdx * 0.08 }}
+                className={
+                  para.pullQuote
+                    ? 'font-display text-xl sm:text-2xl font-semibold text-[#0F766E] dark:text-[#5EEAD4] py-2 border-y border-[#D6CEBE] dark:border-[#184436]'
+                    : ''
+                }
+              >
+                {para.text}
+              </motion.p>
+            ))}
+          </div>
+
+          {/* Scroll-Revealed 3-Option Experience Selector */}
+          <div className="pt-6 border-t border-[#E7E2D8] dark:border-[#143D30] space-y-4">
+            <div className="space-y-1">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#0F766E] dark:text-[#5EEAD4]">
+                Choose How You Want to Explore the Full Story
+              </p>
+              <p className="text-sm text-[#57534E] dark:text-[#A7F3D0]/75">
+                Continue reading all four interactive chapters, listen with ensemble narration, or step inside the animated documentary world.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <Link
+                to={`/knowledge/${leadArticle.slug}`}
+                className="group rounded-2xl border border-[#D6CEBE] dark:border-[#184436] bg-[#FFFFFF] dark:bg-[#071612] hover:border-[#0F766E] p-5 flex flex-col justify-between gap-4 transition-all hover:-translate-y-0.5"
+              >
+                <div className="space-y-2">
+                  <span className="w-10 h-10 rounded-xl bg-[#ECFDF5] dark:bg-[#0D382B] text-[#0F766E] dark:text-[#5EEAD4] inline-flex items-center justify-center">
+                    <BookOpen className="w-5 h-5" aria-hidden="true" />
+                  </span>
+                  <h3 className="font-display text-lg font-bold text-[#1C1917] dark:text-[#FFFFFF] group-hover:text-[#0F766E] dark:group-hover:text-[#5EEAD4]">
+                    1. Read This Fully
+                  </h3>
+                  <p className="text-xs text-[#57534E] dark:text-[#A7F3D0]/75 leading-relaxed">
+                    Full long-form publication with interactive 17 SDGs explorer, Five Ps framework, and leadership diagrams.
+                  </p>
+                </div>
+                <span className="text-xs font-semibold text-[#0F766E] dark:text-[#5EEAD4] inline-flex items-center gap-1.5">
+                  <span>Open full reading view</span>
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </span>
+              </Link>
+
+              <Link
+                to={`/knowledge/${leadArticle.slug}?mode=listen`}
+                className="group rounded-2xl border border-[#D6CEBE] dark:border-[#184436] bg-[#FFFFFF] dark:bg-[#071612] hover:border-[#0F766E] p-5 flex flex-col justify-between gap-4 transition-all hover:-translate-y-0.5"
+              >
+                <div className="space-y-2">
+                  <span className="w-10 h-10 rounded-xl bg-[#F5F3FF] dark:bg-[#1E1B4B] text-[#7C6AF2] dark:text-[#A5B4FC] inline-flex items-center justify-center">
+                    <Headphones className="w-5 h-5" aria-hidden="true" />
+                  </span>
+                  <h3 className="font-display text-lg font-bold text-[#1C1917] dark:text-[#FFFFFF] group-hover:text-[#0F766E] dark:group-hover:text-[#5EEAD4]">
+                    2. Listen Along
+                  </h3>
+                  <p className="text-xs text-[#57534E] dark:text-[#A7F3D0]/75 leading-relaxed">
+                    Multi-voice narrated chapters with live synchronized sentence highlighting and speed control.
+                  </p>
+                </div>
+                <span className="text-xs font-semibold text-[#0F766E] dark:text-[#5EEAD4] inline-flex items-center gap-1.5">
+                  <span>Start voice narration</span>
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </span>
+              </Link>
+
+              <Link
+                to={`/knowledge/${leadArticle.slug}?mode=cinematic`}
+                className="group rounded-2xl border border-[#06231B] bg-[#06231B] text-[#FFFFFF] hover:bg-[#0A3429] p-5 flex flex-col justify-between gap-4 transition-all hover:-translate-y-0.5 shadow-sm"
+              >
+                <div className="space-y-2">
+                  <span className="w-10 h-10 rounded-xl bg-[#FF6B4A]/20 text-[#FF6B4A] inline-flex items-center justify-center">
+                    <Film className="w-5 h-5" aria-hidden="true" />
+                  </span>
+                  <h3 className="font-display text-lg font-bold text-[#FFFFFF]">
+                    3. Enter Cinematic View
+                  </h3>
+                  <p className="text-xs text-[#D1FAE5]/85 leading-relaxed">
+                    Full-screen animated documentary experience introducing the world inside each leadership chapter.
+                  </p>
+                </div>
+                <span className="text-xs font-semibold text-[#FF6B4A] inline-flex items-center gap-1.5">
+                  <span>Launch documentary world</span>
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </span>
+              </Link>
+            </div>
+          </div>
+        </motion.section>
 
         {/* Practical Companion Connection */}
         <section className="rounded-3xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FBF9F5] dark:bg-[#171B30] p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">

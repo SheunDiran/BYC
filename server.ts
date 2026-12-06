@@ -24,28 +24,39 @@ import {
   verifyPasswordHash,
   verifyStudentToken,
 } from './src/server/store.ts';
+import type {
+  AdminAuditEntry,
+  BeyondAIAssessment,
+  CategoryEntry,
+  ContributorAccount,
+  CuratedContentRecord,
+  EligibilityCategory,
+  EmailFrequency,
+  InterestTag,
+  NewsletterSubscription,
+  Opportunity,
+  OpportunityCategory,
+  ParticipationMode,
+  PlatformAnnouncement,
+  PublicConfigResponse,
+  ReportRecord,
+  SourceRegistryEntry,
+  StoredStudentUser,
+  SubmissionProposedFields,
+  SubmissionRecord,
+  WaitlistSubscriber,
+} from './src/shared/types.ts';
 import {
   DEFAULT_OPPORTUNITY_CATEGORIES,
   normalizeOpportunityCategory,
-  type AdminAuditEntry,
-  type BeyondAIAssessment,
-  type CategoryEntry,
-  type ContributorAccount,
-  type EligibilityCategory,
-  type EmailFrequency,
-  type InterestTag,
-  type NewsletterSubscription,
-  type Opportunity,
-  type OpportunityCategory,
-  type ParticipationMode,
-  type PlatformAnnouncement,
-  type PublicConfigResponse,
-  type ReportRecord,
-  type StoredStudentUser,
-  type SubmissionProposedFields,
-  type SubmissionRecord,
-  type WaitlistSubscriber,
 } from './src/shared/types.ts';
+import {
+  assertSafePublicUrl,
+  inspectSingleSource,
+  runScheduledDiscoveryCycle,
+  runVerificationChecks,
+} from './src/server/discoveryEngine.ts';
+import { runDigestDispatchCycle } from './src/server/digestEngine.ts';
 import {
   deriveOpportunityFacets,
   filterOpportunitiesList,
@@ -67,11 +78,16 @@ import {
   aiExplainSchema,
   contributorLoginSchema,
   contributorRegisterSchema,
+  curatedContentSchema,
   cvParseSchema,
+  discoveryDecisionSchema,
   ingestionPreviewSchema,
   newsletterSchema,
   newsletterUpdateSchema,
   reportSchema,
+  seasonalConfigSchema,
+  sourceRegistryPatchSchema,
+  sourceRegistrySchema,
   studentLoginSchema,
   studentProfileUpdateSchema,
   studentRegisterSchema,
@@ -86,7 +102,15 @@ const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '150kb' }));
 
-// Simple in-memory rate limiter for public write & AI endpoints
+// Baseline HTTP security headers
+app.use((_req: Request, res: Response, next: NextFunction) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('X-XSS-Protection', '0');
+  next();
+});
+
+// Simple bounded in-memory rate limiter for public write & AI endpoints
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
 function rateLimit(maxRequests: number, windowMs: number) {
   return (req: Request, res: Response, next: NextFunction) => {
@@ -95,6 +119,14 @@ function rateLimit(maxRequests: number, windowMs: number) {
       req.socket.remoteAddress ||
       'unknown';
     const now = Date.now();
+    if (rateBuckets.size > 4000) {
+      for (const [key, entry] of rateBuckets.entries()) {
+        if (entry.resetAt <= now) rateBuckets.delete(key);
+      }
+      if (rateBuckets.size > 5000) {
+        rateBuckets.clear();
+      }
+    }
     const bucket = rateBuckets.get(ip);
     if (!bucket || bucket.resetAt <= now) {
       rateBuckets.set(ip, { count: 1, resetAt: now + windowMs });
@@ -610,6 +642,50 @@ app.get('/api/announcements', (_req: Request, res: Response) => {
     .filter((a) => a.active)
     .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
   res.json({ announcements });
+});
+
+// Public GET seasonal showcase configuration + real Santa's Picks & December events
+app.get('/api/seasonal', (_req: Request, res: Response) => {
+  const store = getStore();
+  const publishedOpps = store.opportunities.filter((o) => o.status === 'published');
+  const santasPicks = publishedOpps
+    .filter((o) => Boolean(o.is_santas_pick || o.featured))
+    .slice(0, 6)
+    .map(sanitizePublicOpportunity);
+
+  const decemberEvents = publishedOpps
+    .filter((o) => {
+      const checkDate = (iso: string | null) => {
+        if (!iso) return false;
+        const d = new Date(iso);
+        return !Number.isNaN(d.getTime()) && d.getUTCMonth() === 11;
+      };
+      return checkDate(o.start_at) || checkDate(o.deadline_at);
+    })
+    .slice(0, 6)
+    .map(sanitizePublicOpportunity);
+
+  res.json({
+    config: store.seasonal_config,
+    santasPicks,
+    decemberEvents,
+  });
+});
+
+// Public GET curated editorial articles/events/resources/announcements (kept cleanly separated from opportunities)
+app.get('/api/content', (_req: Request, res: Response) => {
+  const store = getStore();
+  const announcements = store.announcements
+    .filter((a) => a.active)
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  const curated = (store.curated_content || []).filter((item) => item.active);
+  res.json({
+    announcements,
+    articles: curated.filter((c) => c.kind === 'article'),
+    events: curated.filter((c) => c.kind === 'event'),
+    resources: curated.filter((c) => c.kind === 'resource'),
+    editorialAnnouncements: curated.filter((c) => c.kind === 'announcement'),
+  });
 });
 
 // Public GET opportunities with rich search, A–G filtering, 6-mode sorting, facet counts & pagination
@@ -1360,6 +1436,9 @@ async function dispatchNewsletterEmail(
   const verifyLink = sub.verification_token
     ? `${appUrl}/api/newsletter/verify?token=${encodeURIComponent(sub.verification_token)}`
     : appUrl;
+  const unsubLink = sub.unsubscribe_token
+    ? `${appUrl}/api/newsletter/unsubscribe?token=${encodeURIComponent(sub.unsubscribe_token)}`
+    : `${appUrl}/notifications#newsletter-card-section`;
   const categorySummary =
     sub.categories.length > 0 ? sub.categories.join(', ') : 'All verified categories';
 
@@ -1380,9 +1459,13 @@ async function dispatchNewsletterEmail(
           'Thank you for subscribing to Beyond the Classroom opportunity alerts.',
           `Frequency: ${sub.frequency}`,
           `Selected categories: ${categorySummary}`,
+          sub.location ? `Location focus: ${sub.location}` : '',
           '',
           `Verify your email preferences here: ${verifyLink}`,
-        ].join('\n'),
+          `Unsubscribe anytime: ${unsubLink}`,
+        ]
+          .filter(Boolean)
+          .join('\n'),
       }),
     });
     return resp.ok;
@@ -1391,28 +1474,39 @@ async function dispatchNewsletterEmail(
   }
 }
 
-// Newsletter subscription, status, verification, preference updates & unsubscribe (Feature 12)
+function serializeSubscriptionSummary(sub: NewsletterSubscription) {
+  return {
+    first_name: sub.first_name,
+    email: sub.email,
+    categories: sub.categories,
+    interests: sub.interests || [],
+    location: sub.location || '',
+    frequency: sub.frequency,
+    notify_matching_opportunities: sub.notify_matching_opportunities !== false,
+    notify_deadlines: sub.notify_deadlines !== false,
+    notify_events: sub.notify_events !== false,
+    notify_saved_updates: sub.notify_saved_updates !== false,
+    notify_weekly_digest: sub.notify_weekly_digest !== false,
+    verified: sub.verified,
+    subscribed_at: sub.subscribed_at,
+    updated_at: sub.updated_at || sub.subscribed_at,
+  };
+}
+
+// Newsletter subscription, status, verification, preference updates & 1-click unsubscribe (Part 11)
 app.get('/api/newsletter/status', (req: Request, res: Response) => {
   const email = typeof req.query.email === 'string' ? req.query.email.trim().toLowerCase() : '';
   if (!email) {
     return res.status(400).json({ error: 'Provide an email query parameter.' });
   }
   const store = getStore();
-  const sub = store.newsletter.find((n) => n.email.toLowerCase() === email);
+  const sub = store.newsletter.find((n) => n.email.toLowerCase() === email && n.consent);
   if (!sub) {
     return res.json({ subscribed: false, subscription: null });
   }
   return res.json({
     subscribed: true,
-    subscription: {
-      first_name: sub.first_name,
-      email: sub.email,
-      categories: sub.categories,
-      frequency: sub.frequency,
-      verified: sub.verified,
-      subscribed_at: sub.subscribed_at,
-      updated_at: sub.updated_at || sub.subscribed_at,
-    },
+    subscription: serializeSubscriptionSummary(sub),
   });
 });
 
@@ -1445,6 +1539,48 @@ app.get('/api/newsletter/verify', (req: Request, res: Response) => {
 </html>`);
 });
 
+app.get('/api/newsletter/unsubscribe', (req: Request, res: Response) => {
+  const token = typeof req.query.token === 'string' ? req.query.token.trim() : '';
+  if (!token) {
+    return res.status(400).send('Unsubscribe token is missing.');
+  }
+  const store = getStore();
+  const sub = store.newsletter.find((n) => n.unsubscribe_token === token);
+  if (!sub) {
+    return res.status(404).send('Unsubscribe link is invalid or expired.');
+  }
+
+  const nowIso = new Date().toISOString();
+  sub.consent = false;
+  sub.updated_at = nowIso;
+
+  const waitlistMatch = store.waitlist_subscribers.find(
+    (w) => w.email.toLowerCase() === sub.email.toLowerCase()
+  );
+  if (waitlistMatch) {
+    waitlistMatch.marketing_consent = false;
+    waitlistMatch.updated_at = nowIso;
+  }
+
+  saveStore(store);
+
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  return res.send(`<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Unsubscribed — Beyond the Classroom</title></head>
+<body style="font-family:system-ui,sans-serif;background:#FBF6EE;color:#0E2F23;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px;">
+  <div style="max-width:460px;background:#fff;border:1px solid #DFD7C8;border-radius:18px;padding:30px;text-align:center;">
+    <h1 style="font-size:20px;margin:0 0 10px;">You have been unsubscribed</h1>
+    <p style="font-size:14px;color:#475569;margin:0 0 20px;line-height:1.5;">
+      <strong>${escapeHtml(sub.email)}</strong> will no longer receive Beyond the Classroom opportunity digest emails. You can update or resume preferences anytime.
+    </p>
+    <a href="/notifications#newsletter-card-section" style="display:inline-block;background:#0F766E;color:#fff;text-decoration:none;font-weight:600;padding:10px 18px;border-radius:10px;margin-right:8px;">Manage preferences</a>
+    <a href="/home" style="display:inline-block;border:1px solid #CBD5E1;color:#0E2F23;text-decoration:none;font-weight:600;padding:10px 18px;border-radius:10px;">Return to BTC</a>
+  </div>
+</body>
+</html>`);
+});
+
 app.post('/api/newsletter', rateLimit(15, 10 * 60 * 1000), async (req: Request, res: Response) => {
   const parsed = newsletterSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -1463,9 +1599,19 @@ app.post('/api/newsletter', rateLimit(15, 10 * 60 * 1000), async (req: Request, 
     existing.first_name = parsed.data.first_name;
     existing.consent = true;
     existing.categories = parsed.data.categories;
+    existing.interests = parsed.data.interests;
+    existing.location = parsed.data.location;
     existing.frequency = parsed.data.frequency as EmailFrequency;
+    existing.notify_matching_opportunities = parsed.data.notify_matching_opportunities;
+    existing.notify_deadlines = parsed.data.notify_deadlines;
+    existing.notify_events = parsed.data.notify_events;
+    existing.notify_saved_updates = parsed.data.notify_saved_updates;
+    existing.notify_weekly_digest = parsed.data.notify_weekly_digest;
     if (!existing.verified && !existing.verification_token) {
       existing.verification_token = crypto.randomBytes(20).toString('hex');
+    }
+    if (!existing.unsubscribe_token) {
+      existing.unsubscribe_token = crypto.randomBytes(18).toString('hex');
     }
     existing.updated_at = nowIso;
     saveStore(store);
@@ -1478,8 +1624,11 @@ app.post('/api/newsletter', rateLimit(15, 10 * 60 * 1000), async (req: Request, 
       ok: true,
       email: existing.email,
       categories: existing.categories,
+      interests: existing.interests || [],
+      location: existing.location || '',
       frequency: existing.frequency,
       verified: existing.verified,
+      subscription: serializeSubscriptionSummary(existing),
       emailServiceConfigured,
       emailDispatched,
       message: 'Your email alert preferences have been updated.',
@@ -1492,9 +1641,19 @@ app.post('/api/newsletter', rateLimit(15, 10 * 60 * 1000), async (req: Request, 
     email: emailLower,
     consent: true,
     categories: parsed.data.categories,
+    interests: parsed.data.interests,
+    location: parsed.data.location,
     frequency: parsed.data.frequency as EmailFrequency,
+    notify_matching_opportunities: parsed.data.notify_matching_opportunities,
+    notify_deadlines: parsed.data.notify_deadlines,
+    notify_events: parsed.data.notify_events,
+    notify_saved_updates: parsed.data.notify_saved_updates,
+    notify_weekly_digest: parsed.data.notify_weekly_digest,
     verified: false,
     verification_token: crypto.randomBytes(20).toString('hex'),
+    unsubscribe_token: crypto.randomBytes(18).toString('hex'),
+    last_digest_sent_at: null,
+    sent_opportunity_ids: [],
     subscribed_at: nowIso,
     updated_at: nowIso,
   };
@@ -1507,8 +1666,11 @@ app.post('/api/newsletter', rateLimit(15, 10 * 60 * 1000), async (req: Request, 
     ok: true,
     email: sub.email,
     categories: sub.categories,
+    interests: sub.interests || [],
+    location: sub.location || '',
     frequency: sub.frequency,
     verified: sub.verified,
+    subscription: serializeSubscriptionSummary(sub),
     emailServiceConfigured,
     emailDispatched,
     message: emailDispatched
@@ -1533,20 +1695,31 @@ app.patch('/api/newsletter', rateLimit(20, 10 * 60 * 1000), (req: Request, res: 
   }
   if (parsed.data.first_name !== undefined) existing.first_name = parsed.data.first_name;
   if (parsed.data.categories !== undefined) existing.categories = parsed.data.categories;
+  if (parsed.data.interests !== undefined) existing.interests = parsed.data.interests;
+  if (parsed.data.location !== undefined) existing.location = parsed.data.location;
   if (parsed.data.frequency !== undefined) existing.frequency = parsed.data.frequency as EmailFrequency;
+  if (parsed.data.notify_matching_opportunities !== undefined) {
+    existing.notify_matching_opportunities = parsed.data.notify_matching_opportunities;
+  }
+  if (parsed.data.notify_deadlines !== undefined) {
+    existing.notify_deadlines = parsed.data.notify_deadlines;
+  }
+  if (parsed.data.notify_events !== undefined) {
+    existing.notify_events = parsed.data.notify_events;
+  }
+  if (parsed.data.notify_saved_updates !== undefined) {
+    existing.notify_saved_updates = parsed.data.notify_saved_updates;
+  }
+  if (parsed.data.notify_weekly_digest !== undefined) {
+    existing.notify_weekly_digest = parsed.data.notify_weekly_digest;
+  }
+  existing.consent = true;
   existing.updated_at = new Date().toISOString();
   saveStore(store);
 
   return res.json({
     ok: true,
-    subscription: {
-      first_name: existing.first_name,
-      email: existing.email,
-      categories: existing.categories,
-      frequency: existing.frequency,
-      verified: existing.verified,
-      updated_at: existing.updated_at,
-    },
+    subscription: serializeSubscriptionSummary(existing),
     message: 'Email alert preferences updated.',
   });
 });
@@ -1557,11 +1730,20 @@ app.delete('/api/newsletter', rateLimit(15, 10 * 60 * 1000), (req: Request, res:
     return res.status(400).json({ error: 'Provide the email address to unsubscribe.' });
   }
   const store = getStore();
-  const before = store.newsletter.length;
-  store.newsletter = store.newsletter.filter((n) => n.email.toLowerCase() !== email);
-  if (store.newsletter.length === before) {
+  const sub = store.newsletter.find((n) => n.email.toLowerCase() === email);
+  if (!sub) {
     return res.status(404).json({ error: 'Email not found on the digest list.' });
   }
+  const nowIso = new Date().toISOString();
+  sub.consent = false;
+  sub.updated_at = nowIso;
+
+  const wl = store.waitlist_subscribers.find((w) => w.email.toLowerCase() === email);
+  if (wl) {
+    wl.marketing_consent = false;
+    wl.updated_at = nowIso;
+  }
+
   saveStore(store);
   return res.json({ ok: true, message: 'Unsubscribed from Beyond the Classroom updates.' });
 });
@@ -2258,6 +2440,15 @@ app.patch('/api/admin/opportunities/:id', requireAdmin, (req: Request, res: Resp
   if (patch.fee !== undefined) opp.fee = patch.fee;
   if (patch.interest_tags !== undefined) opp.interest_tags = patch.interest_tags as InterestTag[];
   if (patch.featured !== undefined) opp.featured = patch.featured;
+  if (patch.is_santas_pick !== undefined) opp.is_santas_pick = patch.is_santas_pick;
+  if (patch.official_website !== undefined) opp.official_website = patch.official_website;
+  if (patch.eligible_countries !== undefined) opp.eligible_countries = patch.eligible_countries;
+  if (patch.academic_level !== undefined) opp.academic_level = patch.academic_level;
+  if (patch.eligible_courses !== undefined) opp.eligible_courses = patch.eligible_courses;
+  if (patch.age_requirements !== undefined) opp.age_requirements = patch.age_requirements;
+  if (patch.benefits_coverage !== undefined) opp.benefits_coverage = patch.benefits_coverage;
+  if (patch.event_duration !== undefined) opp.event_duration = patch.event_duration;
+  if (patch.verification_status !== undefined) opp.verification_status = patch.verification_status;
   if (patch.rejection_reason !== undefined) opp.rejection_reason = patch.rejection_reason;
 
   if (patch.status !== undefined) {
@@ -2266,13 +2457,26 @@ app.patch('/api/admin/opportunities/:id', requireAdmin, (req: Request, res: Resp
       opp.is_sample = false;
       opp.verified_at = opp.verified_at || nowIso;
       opp.published_at = opp.published_at || nowIso;
+      opp.verification_status = opp.verification_status || 'verified';
       opp.rejection_reason = null;
+    } else if (patch.status === 'expired') {
+      opp.verification_status = 'expired';
     }
   }
 
   if (patch.mark_verified) {
     opp.is_sample = false;
     opp.verified_at = nowIso;
+    opp.verification_status = 'verified';
+    opp.verification_history = [
+      ...(opp.verification_history || []).slice(-11),
+      {
+        timestamp: nowIso,
+        status: 'verified',
+        note: 'Verified manually by moderator.',
+        actor: 'Moderator',
+      },
+    ];
   }
 
   opp.updated_at = nowIso;
@@ -2291,7 +2495,7 @@ app.patch('/api/admin/opportunities/:id', requireAdmin, (req: Request, res: Resp
     target_type: 'opportunity',
     target_id: opp.id,
     target_label: opp.title,
-    note: `Status: ${opp.status}${opp.featured ? ' · Featured' : ''}`,
+    note: `Status: ${opp.status}${opp.featured ? ' · Featured' : ''}${opp.is_santas_pick ? " · Santa's Pick" : ''}`,
     actor: 'Moderator',
   });
 
@@ -2703,6 +2907,9 @@ app.post('/api/waitlist', rateLimit(15, 10 * 60 * 1000), async (req: Request, re
 
   // Only add a separate newsletter consent record when the user explicitly opted in
   if (subscriber.marketing_consent) {
+    const locationSummary = [subscriber.city, subscriber.state, subscriber.country]
+      .filter(Boolean)
+      .join(', ');
     const existingNl = store.newsletter.find(
       (n) => n.email.toLowerCase() === normalizedEmail
     );
@@ -2712,15 +2919,28 @@ app.post('/api/waitlist', rateLimit(15, 10 * 60 * 1000), async (req: Request, re
         first_name: subscriber.full_name.split(/\s+/)[0] || subscriber.full_name,
         email: normalizedEmail,
         consent: true,
-        categories: [],
+        categories: data.categories || [],
+        interests: data.interests || [],
+        location: locationSummary,
         frequency: 'weekly',
+        notify_matching_opportunities: true,
+        notify_deadlines: true,
+        notify_events: true,
+        notify_saved_updates: true,
+        notify_weekly_digest: true,
         verified: false,
+        unsubscribe_token: crypto.randomBytes(18).toString('hex'),
+        last_digest_sent_at: null,
+        sent_opportunity_ids: [],
         source: 'waitlist_opt_in',
         subscribed_at: nowIso,
         updated_at: nowIso,
       });
     } else {
       existingNl.consent = true;
+      if (data.categories?.length) existingNl.categories = data.categories;
+      if (data.interests?.length) existingNl.interests = data.interests;
+      if (locationSummary) existingNl.location = locationSummary;
       existingNl.updated_at = nowIso;
     }
   }
@@ -2905,6 +3125,533 @@ app.get('/api/admin/subscribers/export', requireAdmin, (req: Request, res: Respo
 app.get('/api/admin/analytics', requireAdmin, (_req: Request, res: Response) => {
   const store = getStore();
   return res.json(computeAdminAnalytics(store));
+});
+
+// ============================================================
+// DISCOVERY ENGINE, SOURCE REGISTRY, SEASONAL & CURATED CONTENT
+// ============================================================
+
+app.get('/api/admin/discovery', requireAdmin, (_req: Request, res: Response) => {
+  const store = getStore();
+  return res.json({
+    sources: store.source_registry,
+    discoveries: store.raw_discoveries || [],
+    runs: (store.discovery_runs || []).slice(0, 20),
+    seasonal_config: store.seasonal_config,
+    curated_content: store.curated_content || [],
+  });
+});
+
+app.post('/api/admin/sources', requireAdmin, async (req: Request, res: Response) => {
+  const parsed = sourceRegistrySchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: parsed.error.issues[0]?.message || 'Check source details.',
+      fieldErrors: parsed.error.flatten().fieldErrors,
+    });
+  }
+  try {
+    await assertSafePublicUrl(parsed.data.url);
+  } catch (err) {
+    return res.status(400).json({
+      error: err instanceof Error ? err.message : 'Source URL failed security validation.',
+    });
+  }
+
+  const store = getStore();
+  const entry: SourceRegistryEntry = {
+    id: `src-${crypto.randomUUID().slice(0, 8)}`,
+    name: parsed.data.name,
+    url: parsed.data.url,
+    source_category: parsed.data.source_category,
+    organisation: parsed.data.organisation,
+    access_method: parsed.data.access_method,
+    reliability: parsed.data.reliability,
+    frequency_hours: parsed.data.frequency_hours,
+    last_checked_at: null,
+    last_success_at: null,
+    status:
+      parsed.data.access_method === 'manual_submission'
+        ? 'restricted'
+        : parsed.data.active
+          ? 'active'
+          : 'paused',
+    last_error: null,
+    active: parsed.data.access_method === 'manual_submission' ? false : parsed.data.active,
+    notes: parsed.data.notes,
+  };
+
+  store.source_registry.unshift(entry);
+  appendAuditLog(store, {
+    action: 'source_added',
+    target_type: 'source',
+    target_id: entry.id,
+    target_label: entry.name,
+    note: `${entry.access_method} · ${entry.url}`,
+    actor: 'Moderator',
+  });
+  saveStore(store);
+  return res.status(201).json({ source: entry });
+});
+
+app.patch('/api/admin/sources/:id', requireAdmin, async (req: Request, res: Response) => {
+  const parsed = sourceRegistryPatchSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'Invalid source update payload.' });
+  }
+  if (parsed.data.url) {
+    try {
+      await assertSafePublicUrl(parsed.data.url);
+    } catch (err) {
+      return res.status(400).json({
+        error: err instanceof Error ? err.message : 'Source URL failed security validation.',
+      });
+    }
+  }
+
+  const store = getStore();
+  const source = store.source_registry.find((s) => s.id === req.params.id);
+  if (!source) {
+    return res.status(404).json({ error: 'Discovery source not found.' });
+  }
+
+  const p = parsed.data;
+  if (p.name !== undefined) source.name = p.name;
+  if (p.url !== undefined) source.url = p.url;
+  if (p.source_category !== undefined) source.source_category = p.source_category;
+  if (p.organisation !== undefined) source.organisation = p.organisation;
+  if (p.access_method !== undefined) source.access_method = p.access_method;
+  if (p.reliability !== undefined) source.reliability = p.reliability;
+  if (p.frequency_hours !== undefined) source.frequency_hours = p.frequency_hours;
+  if (p.notes !== undefined) source.notes = p.notes;
+  if (p.active !== undefined) {
+    source.active = source.access_method === 'manual_submission' ? false : p.active;
+    source.status =
+      source.access_method === 'manual_submission'
+        ? 'restricted'
+        : source.active
+          ? 'active'
+          : 'paused';
+  }
+  if (p.status !== undefined) source.status = p.status;
+
+  appendAuditLog(store, {
+    action: 'source_updated',
+    target_type: 'source',
+    target_id: source.id,
+    target_label: source.name,
+    note: `Status: ${source.status} · Active: ${source.active}`,
+    actor: 'Moderator',
+  });
+  saveStore(store);
+  return res.json({ source });
+});
+
+app.delete('/api/admin/sources/:id', requireAdmin, (req: Request, res: Response) => {
+  const store = getStore();
+  const idx = store.source_registry.findIndex((s) => s.id === req.params.id);
+  if (idx < 0) {
+    return res.status(404).json({ error: 'Discovery source not found.' });
+  }
+  const [removed] = store.source_registry.splice(idx, 1);
+  appendAuditLog(store, {
+    action: 'source_deleted',
+    target_type: 'source',
+    target_id: removed.id,
+    target_label: removed.name,
+    note: 'Removed from source registry',
+    actor: 'Moderator',
+  });
+  saveStore(store);
+  return res.json({ ok: true });
+});
+
+app.post('/api/admin/sources/:id/check', requireAdmin, async (req: Request, res: Response) => {
+  const store = getStore();
+  const source = store.source_registry.find((s) => s.id === req.params.id);
+  if (!source) {
+    return res.status(404).json({ error: 'Discovery source not found.' });
+  }
+  const result = await inspectSingleSource(source, store);
+  appendAuditLog(store, {
+    action: 'source_checked',
+    target_type: 'source',
+    target_id: source.id,
+    target_label: source.name,
+    note: result.error || `${result.newDiscoveries} discovered, ${result.duplicatesSkipped} skipped`,
+    actor: 'Moderator',
+  });
+  saveStore(store);
+  return res.json({ source, result });
+});
+
+app.post('/api/admin/discovery/run', requireAdmin, async (_req: Request, res: Response) => {
+  try {
+    const store = getStore();
+    const run = await runScheduledDiscoveryCycle(store, 'manual_admin', { forceAll: true });
+    appendAuditLog(store, {
+      action: 'discovery_cycle_run',
+      target_type: 'discovery',
+      target_id: run.id,
+      target_label: `Checked ${run.sources_checked} sources`,
+      note: `${run.new_discoveries} discovered · ${run.expired_marked} expired`,
+      actor: 'Moderator',
+    });
+    saveStore(store);
+    return res.json({ run });
+  } catch (err) {
+    return res.status(409).json({
+      error: err instanceof Error ? err.message : 'Discovery run could not start.',
+    });
+  }
+});
+
+app.post(
+  '/api/admin/discoveries/:id/decision',
+  requireAdmin,
+  async (req: Request, res: Response) => {
+    const parsed = discoveryDecisionSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Invalid discovery decision payload.' });
+    }
+    const store = getStore();
+    const disc = store.raw_discoveries.find((d) => d.id === req.params.id);
+    if (!disc) {
+      return res.status(404).json({ error: 'Discovered item not found.' });
+    }
+
+    const nowIso = new Date().toISOString();
+    const { action, review_note, featured, is_santas_pick, edited_fields } = parsed.data;
+
+    if (edited_fields) {
+      disc.extracted_fields = {
+        ...disc.extracted_fields,
+        ...edited_fields,
+      };
+    }
+
+    if (action === 'reject' || action === 'suspend') {
+      disc.pipeline_status = action === 'reject' ? 'rejected' : 'suspended';
+      disc.review_note = review_note || `Marked ${disc.pipeline_status} by moderator.`;
+      disc.updated_at = nowIso;
+      if (disc.opportunity_id) {
+        const linked = store.opportunities.find((o) => o.id === disc.opportunity_id);
+        if (linked) {
+          linked.status = 'archived';
+          linked.verification_status = 'suspended';
+          linked.updated_at = nowIso;
+        }
+      }
+      appendAuditLog(store, {
+        action: `discovery_${disc.pipeline_status}`,
+        target_type: 'discovery',
+        target_id: disc.id,
+        target_label: disc.extracted_fields.title || disc.raw_title,
+        note: disc.review_note,
+        actor: 'Moderator',
+      });
+      saveStore(store);
+      return res.json({ discovery: disc });
+    }
+
+    // Re-run verification checks before verifying/publishing
+    const verification = await runVerificationChecks(
+      {
+        title: disc.extracted_fields.title || disc.raw_title,
+        organiser: disc.extracted_fields.organiser,
+        raw_url: disc.extracted_fields.source_url || disc.raw_url,
+        registration_url: disc.extracted_fields.registration_url || disc.raw_url,
+        summary: disc.extracted_fields.summary,
+        description: disc.extracted_fields.description,
+        deadline_at: disc.extracted_fields.deadline_at ?? null,
+        fee: disc.extracted_fields.fee,
+        raw_text: disc.raw_excerpt,
+      },
+      store,
+      { checkNetwork: false, excludeDiscoveryId: disc.id }
+    );
+    disc.verification_checks = verification.checks;
+    disc.confidence_score = verification.confidenceScore;
+
+    if (action === 'verify') {
+      disc.pipeline_status = 'verified';
+      disc.review_note = review_note || 'Verified by moderator; ready to publish.';
+      disc.updated_at = nowIso;
+      appendAuditLog(store, {
+        action: 'discovery_verified',
+        target_type: 'discovery',
+        target_id: disc.id,
+        target_label: disc.extracted_fields.title || disc.raw_title,
+        note: disc.review_note,
+        actor: 'Moderator',
+      });
+      saveStore(store);
+      return res.json({ discovery: disc });
+    }
+
+    // Publish into live catalog
+    const ef = disc.extracted_fields;
+    const existingSlugs = new Set(store.opportunities.map((o) => o.slug));
+    const title = (ef.title || disc.raw_title || 'Student Opportunity').trim();
+    const opp: Opportunity = {
+      id: disc.opportunity_id || `opp-${crypto.randomUUID()}`,
+      slug: makeUniqueSlug(title, existingSlugs),
+      title,
+      summary: ef.summary || `${title} — curated from ${disc.source_name}.`,
+      description: ef.description || disc.raw_excerpt || title,
+      category: normalizeOpportunityCategory(ef.category),
+      organiser: ef.organiser || disc.source_name,
+      institution: ef.institution || 'Multi-institution / Open',
+      banner_url: ef.banner_url || '',
+      source_url: ef.source_url || disc.raw_url,
+      registration_url: ef.registration_url || disc.raw_url,
+      official_website: ef.official_website,
+      eligibility: ef.eligibility || 'Check official source eligibility criteria',
+      eligible_countries: ef.eligible_countries,
+      academic_level: ef.academic_level,
+      eligible_courses: ef.eligible_courses,
+      age_requirements: ef.age_requirements,
+      benefits_coverage: ef.benefits_coverage,
+      event_duration: ef.event_duration,
+      qualifications: ef.qualifications || [],
+      required_skills: ef.required_skills || [],
+      required_documents: ef.required_documents || [],
+      benefits: ef.benefits || [],
+      application_instructions: ef.application_instructions || '',
+      contact_info: ef.contact_info || '',
+      opening_at: ef.opening_at ?? null,
+      start_at: ef.start_at ?? null,
+      deadline_at: ef.deadline_at ?? null,
+      location: ef.location || 'Online / Remote',
+      mode: ef.mode || 'Online',
+      fee: ef.fee || 'Free / Not specified',
+      interest_tags: (ef.interest_tags || []) as InterestTag[],
+      status: 'published',
+      is_sample: false,
+      featured: Boolean(featured),
+      is_santas_pick: Boolean(is_santas_pick),
+      discovered_at: disc.discovered_at,
+      verification_status: 'verified',
+      evidence_urls: disc.evidence_urls,
+      verification_history: [
+        {
+          timestamp: nowIso,
+          status: 'verified',
+          note: review_note || `Published from discovery source ${disc.source_name}`,
+          actor: 'Moderator',
+        },
+      ],
+      source_registry_id: disc.source_id,
+      contributor_id: null,
+      rejection_reason: null,
+      verified_at: nowIso,
+      published_at: nowIso,
+      created_at: nowIso,
+      updated_at: nowIso,
+    };
+
+    const existingIdx = store.opportunities.findIndex((o) => o.id === opp.id);
+    if (existingIdx >= 0) {
+      store.opportunities[existingIdx] = opp;
+    } else {
+      store.opportunities.unshift(opp);
+    }
+
+    disc.pipeline_status = 'published';
+    disc.opportunity_id = opp.id;
+    disc.review_note = review_note || 'Published to live BTC feed.';
+    disc.updated_at = nowIso;
+
+    appendAuditLog(store, {
+      action: 'discovery_published',
+      target_type: 'discovery',
+      target_id: disc.id,
+      target_label: opp.title,
+      note: `Published from ${disc.source_name}`,
+      actor: 'Moderator',
+    });
+    saveStore(store);
+    return res.json({ discovery: disc, opportunity: opp });
+  }
+);
+
+app.patch('/api/admin/seasonal', requireAdmin, (req: Request, res: Response) => {
+  const parsed = seasonalConfigSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'Invalid seasonal configuration.' });
+  }
+  const store = getStore();
+  store.seasonal_config = {
+    ...store.seasonal_config,
+    ...parsed.data,
+    updated_at: new Date().toISOString(),
+    updated_by: 'Moderator',
+  };
+  appendAuditLog(store, {
+    action: 'seasonal_config_updated',
+    target_type: 'seasonal',
+    target_id: 'december',
+    target_label: store.seasonal_config.december_mode_enabled ? 'December Mode ON' : 'December Mode OFF',
+    note: `Countdown: ${store.seasonal_config.show_countdown} · Santa Picks: ${store.seasonal_config.show_santas_picks}`,
+    actor: 'Moderator',
+  });
+  saveStore(store);
+  return res.json({ config: store.seasonal_config });
+});
+
+app.get('/api/admin/content', requireAdmin, (_req: Request, res: Response) => {
+  const store = getStore();
+  return res.json({ items: store.curated_content || [] });
+});
+
+app.post('/api/admin/content', requireAdmin, (req: Request, res: Response) => {
+  const parsed = curatedContentSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: parsed.error.issues[0]?.message || 'Check curated content fields.',
+      fieldErrors: parsed.error.flatten().fieldErrors,
+    });
+  }
+  const store = getStore();
+  const nowIso = new Date().toISOString();
+  const item: CuratedContentRecord = {
+    id: `cnt-${crypto.randomUUID().slice(0, 8)}`,
+    kind: parsed.data.kind,
+    title: parsed.data.title,
+    summary: parsed.data.summary,
+    url: parsed.data.url,
+    tag: parsed.data.tag || 'Student Guide',
+    published_date: parsed.data.published_date ?? nowIso,
+    active: parsed.data.active,
+    created_at: nowIso,
+    updated_at: nowIso,
+  };
+  if (!Array.isArray(store.curated_content)) store.curated_content = [];
+  store.curated_content.unshift(item);
+  appendAuditLog(store, {
+    action: 'curated_content_created',
+    target_type: 'content',
+    target_id: item.id,
+    target_label: item.title,
+    note: `${item.kind} · ${item.tag}`,
+    actor: 'Moderator',
+  });
+  saveStore(store);
+  return res.status(201).json({ item });
+});
+
+app.patch('/api/admin/content/:id', requireAdmin, (req: Request, res: Response) => {
+  const store = getStore();
+  const item = (store.curated_content || []).find((c) => c.id === req.params.id);
+  if (!item) {
+    return res.status(404).json({ error: 'Content item not found.' });
+  }
+  const parsed = curatedContentSchema.partial().safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'Invalid content update payload.' });
+  }
+  Object.assign(item, parsed.data, { updated_at: new Date().toISOString() });
+  saveStore(store);
+  return res.json({ item });
+});
+
+app.delete('/api/admin/content/:id', requireAdmin, (req: Request, res: Response) => {
+  const store = getStore();
+  const list = store.curated_content || [];
+  const idx = list.findIndex((c) => c.id === req.params.id);
+  if (idx < 0) {
+    return res.status(404).json({ error: 'Content item not found.' });
+  }
+  list.splice(idx, 1);
+  store.curated_content = list;
+  saveStore(store);
+  return res.json({ ok: true });
+});
+
+// Protected Digest Preview & Dispatch Endpoints (Part 11)
+function resolveAppBaseUrl(req: Request): string {
+  return (
+    process.env.APP_URL?.trim()?.replace(/\/+$/, '') ||
+    `${req.protocol}://${req.get('host') || 'localhost:3000'}`
+  );
+}
+
+app.get('/api/admin/digest/preview', requireAdmin, async (req: Request, res: Response) => {
+  const store = getStore();
+  const ignoreCooldown = req.query.ignoreCooldown === 'true';
+  const summary = await runDigestDispatchCycle(store, resolveAppBaseUrl(req), {
+    dryRun: true,
+    ignoreCooldown,
+  });
+  return res.json(summary);
+});
+
+app.post('/api/admin/digest/send', requireAdmin, async (req: Request, res: Response) => {
+  const store = getStore();
+  const ignoreCooldown = Boolean(req.body?.ignoreCooldown);
+  const summary = await runDigestDispatchCycle(store, resolveAppBaseUrl(req), {
+    dryRun: false,
+    ignoreCooldown,
+  });
+  appendAuditLog(store, {
+    action: 'digest_dispatch_run',
+    target_type: 'subscriber',
+    target_id: 'digest',
+    target_label: `${summary.sentCount} digest emails sent (${summary.eligibleCount} eligible)`,
+    note: summary.emailServiceConfigured
+      ? `Cooldown skipped: ${summary.skippedCooldown} · Empty skipped: ${summary.skippedEmpty}`
+      : 'Email credentials not configured (dry/awaiting credentials)',
+    actor: 'Moderator',
+  });
+  saveStore(store);
+  return res.json(summary);
+});
+
+app.post('/api/cron/digest', async (req: Request, res: Response, next: NextFunction) => {
+  const cronSecret = process.env.CRON_SECRET?.trim();
+  const authHeader = req.headers.authorization || '';
+  if (cronSecret && authHeader === `Bearer ${cronSecret}`) {
+    const store = getStore();
+    const summary = await runDigestDispatchCycle(store, resolveAppBaseUrl(req), {
+      dryRun: false,
+    });
+    return res.json({ ok: true, ...summary });
+  }
+  return requireAdmin(req, res, async () => {
+    const store = getStore();
+    const summary = await runDigestDispatchCycle(store, resolveAppBaseUrl(req), {
+      dryRun: false,
+    });
+    return res.json({ ok: true, ...summary });
+  });
+});
+
+// Protected Cron endpoint (can be called by Cloud Scheduler / Vercel Cron / GitHub Actions with CRON_SECRET)
+app.post('/api/cron/discovery', async (req: Request, res: Response, next: NextFunction) => {
+  const cronSecret = process.env.CRON_SECRET?.trim();
+  const authHeader = req.headers.authorization || '';
+  if (cronSecret && authHeader === `Bearer ${cronSecret}`) {
+    try {
+      const store = getStore();
+      const run = await runScheduledDiscoveryCycle(store, 'cron_api');
+      return res.json({ ok: true, run });
+    } catch (err) {
+      return res.status(409).json({
+        error: err instanceof Error ? err.message : 'Discovery cycle busy.',
+      });
+    }
+  }
+  return requireAdmin(req, res, async () => {
+    try {
+      const store = getStore();
+      const run = await runScheduledDiscoveryCycle(store, 'cron_api');
+      return res.json({ ok: true, run });
+    } catch (err) {
+      return res.status(409).json({
+        error: err instanceof Error ? err.message : 'Discovery cycle busy.',
+      });
+    }
+  });
 });
 
 // Student Account Registration & Login + Backend Personalisation Persistence
@@ -3178,6 +3925,18 @@ async function startServer() {
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Beyond the Classroom server running on http://localhost:${PORT}`);
   });
+
+  if (process.env.NODE_ENV !== 'test' && process.env.BTC_DISABLE_SCHEDULER !== 'true') {
+    const intervalMs = 30 * 60 * 1000;
+    const timer = setInterval(() => {
+      void runScheduledDiscoveryCycle(getStore(), 'scheduled').catch((err) => {
+        console.error('Background discovery cycle failed:', err instanceof Error ? err.message : err);
+      });
+    }, intervalMs);
+    if (typeof timer.unref === 'function') {
+      timer.unref();
+    }
+  }
 }
 
 startServer().catch((err) => {

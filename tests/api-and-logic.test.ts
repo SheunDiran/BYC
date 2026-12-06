@@ -24,7 +24,26 @@ import {
 } from '../src/lib/personalisation.ts';
 import { computeAdminAnalytics, computeCloudAdminAnalytics } from '../src/lib/adminAnalytics.ts';
 import { deriveInAppUpdates } from '../src/lib/updates.ts';
-import { INITIAL_CATEGORIES, INITIAL_SAMPLE_OPPORTUNITIES } from '../src/server/seedData.ts';
+import {
+  assertSafePublicUrl,
+  canonicalizeUrl,
+  findMultiFactorDuplicates,
+  isPrivateOrReservedIp,
+  parseFeedOrHtmlLinks,
+  runVerificationChecks,
+} from '../src/server/discoveryEngine.ts';
+import {
+  buildDigestEmailHtml,
+  buildDigestEmailText,
+  runDigestDispatchCycle,
+  selectDigestItemsForSubscriber,
+} from '../src/server/digestEngine.ts';
+import {
+  INITIAL_CATEGORIES,
+  INITIAL_SAMPLE_OPPORTUNITIES,
+  INITIAL_SEASONAL_CONFIG,
+  INITIAL_SOURCE_REGISTRY,
+} from '../src/server/seedData.ts';
 import {
   DEFAULT_OPPORTUNITY_CATEGORIES,
   normalizeOpportunityCategory,
@@ -320,9 +339,9 @@ test('CV Readiness checklist contains 5 structured categories A-E and accurate p
   assert.equal(fullProgress.byCategory.D.isComplete, true);
 });
 
-test('Feature 2 supports all 20 canonical categories and legacy alias normalization', () => {
-  assert.equal(DEFAULT_OPPORTUNITY_CATEGORIES.length, 20);
-  assert.equal(INITIAL_CATEGORIES.length, 20);
+test('Feature 2 supports all 22 canonical categories and legacy alias normalization', () => {
+  assert.equal(DEFAULT_OPPORTUNITY_CATEGORIES.length, 22);
+  assert.equal(INITIAL_CATEGORIES.length, 22);
   assert.equal(normalizeOpportunityCategory('Scholarships & Grants'), 'Scholarships');
   assert.equal(normalizeOpportunityCategory('Conferences & Events'), 'Conferences');
   assert.equal(normalizeOpportunityCategory('Career Development'), 'Mentorship Programmes');
@@ -533,12 +552,17 @@ test('Phase 1 institution search covers Nigerian and international schools clean
 });
 
 test('Phase 1 personalization separates physical nearby venues from remote-accessible opportunities and never invents distances', () => {
-  const publishedSamples = INITIAL_SAMPLE_OPPORTUNITIES.filter(
+  assert.equal(
+    INITIAL_SAMPLE_OPPORTUNITIES.some((o) => o.is_sample || o.id.startsWith('sample-')),
+    false
+  );
+
+  const publishedOpps = INITIAL_SAMPLE_OPPORTUNITIES.filter(
     (o) => o.status === 'published'
   );
 
   // Student in an unmapped town in FCT Abuja interested in AI & Data Science
-  const abujaStudentFeed = buildPersonalizedDashboard(publishedSamples, {
+  const abujaStudentFeed = buildPersonalizedDashboard(publishedOpps, {
     interests: ['Artificial intelligence', 'Data science', 'Volunteering'],
     customInterests: ['Civic Innovation'],
     institution: 'Custom Unmapped College Abuja',
@@ -552,23 +576,23 @@ test('Phase 1 personalization separates physical nearby venues from remote-acces
   // Remote AI bootcamp coordinated from Lagos must still appear as recommended + remote for Abuja student
   assert.ok(
     abujaStudentFeed.remote.some(
-      (item) => item.opportunity.id === 'sample-ai-data-remote-bootcamp'
+      (item) => item.opportunity.id === 'opp-idice-digital-creative-bootcamp-2027'
     )
   );
   assert.ok(
     abujaStudentFeed.byInterests.some(
-      (item) => item.opportunity.id === 'sample-ai-data-remote-bootcamp'
+      (item) => item.opportunity.id === 'opp-idice-digital-creative-bootcamp-2027'
     )
   );
 
-  // Abuja physical summit should match Abuja student's nearby list via state match, with null distanceKm when no GPS/city coords exist
+  // Abuja physical/hybrid civic volunteering network should match Abuja student's nearby list via state match, with null distanceKm when no GPS coords exist
   const abujaNearby = abujaStudentFeed.nearby.find(
-    (item) => item.opportunity.id === 'sample-abuja-civic-youth-summit'
+    (item) => item.opportunity.id === 'opp-leap-africa-youth-leadership-abuja'
   );
   assert.ok(abujaNearby);
   assert.equal(abujaNearby.distanceKm, null);
 
-  // Lagos physical events should NOT appear in Abuja student's physical nearby list
+  // Lagos physical/hybrid events should NOT appear in Abuja student's physical nearby list
   assert.equal(
     abujaStudentFeed.nearby.some(
       (item) => item.opportunity.opportunity_location?.state === 'Lagos'
@@ -577,7 +601,7 @@ test('Phase 1 personalization separates physical nearby venues from remote-acces
   );
 
   // When explicit coordinates near Yaba Lagos are passed, distanceKm is computed cleanly
-  const lagosGeoFeed = buildPersonalizedDashboard(publishedSamples, {
+  const lagosGeoFeed = buildPersonalizedDashboard(publishedOpps, {
     interests: ['Software development'],
     institution: 'University of Lagos',
     country: 'Nigeria',
@@ -758,5 +782,280 @@ test('computeCloudAdminAnalytics aggregates Cloud Firestore waitlist & student p
   assert.equal(cloudStats.topInstitutions[0]?.label, 'Obafemi Awolowo University');
   assert.equal(cloudStats.topInstitutions[0]?.total, 2);
 });
+
+test('Discovery engine SSRF protection blocks loopback, private CIDRs, link-local metadata, and localhost', async () => {
+  assert.equal(isPrivateOrReservedIp('127.0.0.1'), true);
+  assert.equal(isPrivateOrReservedIp('169.254.169.254'), true);
+  assert.equal(isPrivateOrReservedIp('10.24.1.5'), true);
+  assert.equal(isPrivateOrReservedIp('192.168.1.20'), true);
+  assert.equal(isPrivateOrReservedIp('::1'), true);
+  assert.equal(isPrivateOrReservedIp('::ffff:127.0.0.1'), true);
+  assert.equal(isPrivateOrReservedIp('8.8.8.8'), false);
+
+  await assert.rejects(() => assertSafePublicUrl('http://localhost:3000/api/opportunities'));
+  await assert.rejects(() => assertSafePublicUrl('http://169.254.169.254/latest/meta-data/'));
+  await assert.rejects(() => assertSafePublicUrl('file:///etc/passwd'));
+  assert.equal(
+    canonicalizeUrl('https://www.example.org/fellowships/?utm_source=x&fbclid=123&cohort=2026/'),
+    'example.org/fellowships?cohort=2026%2F'
+  );
+});
+
+test('Discovery engine parses RSS feeds, detects multi-factor duplicates, and verifies deadline & scam heuristics', async () => {
+  const sampleRss = `<?xml version="1.0" encoding="UTF-8"?>
+    <rss version="2.0"><channel>
+      <item>
+        <title>African Youth Research Grant 2027</title>
+        <link>https://foundation.example.org/grants/youth-research?utm_campaign=rss</link>
+        <description>Open to undergraduate researchers across Africa.</description>
+      </item>
+    </channel></rss>`;
+
+  const parsed = parseFeedOrHtmlLinks(sampleRss, 'https://foundation.example.org/rss.xml', 'application/rss+xml', 'rss');
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0].title, 'African Youth Research Grant 2027');
+
+  const firstOpp = INITIAL_SAMPLE_OPPORTUNITIES[0];
+  const mockStore = {
+    opportunities: INITIAL_SAMPLE_OPPORTUNITIES,
+    submissions: [],
+    reports: [],
+    source_registry: INITIAL_SOURCE_REGISTRY,
+    raw_discoveries: [],
+    discovery_runs: [],
+    seasonal_config: INITIAL_SEASONAL_CONFIG,
+    curated_content: [],
+    categories: INITIAL_CATEGORIES,
+    contributors: [],
+    newsletter: [],
+    waitlist_subscribers: [],
+    users: [],
+    announcements: [],
+    audit_logs: [],
+    admin_credential_hash: null,
+  };
+
+  const dupes = findMultiFactorDuplicates(
+    {
+      title: firstOpp.title,
+      organiser: firstOpp.organiser,
+      raw_url: firstOpp.source_url,
+    },
+    mockStore
+  );
+  assert.ok(dupes.length >= 1);
+  assert.equal(dupes[0].id, firstOpp.id);
+
+  const pastDeadlineRes = await runVerificationChecks(
+    {
+      title: 'Expired Test Scholarship',
+      raw_url: 'https://93.184.216.34/scholarship',
+      deadline_at: '2020-01-01T00:00:00.000Z',
+      raw_text: 'Send processing fee to personal account immediately',
+    },
+    mockStore,
+    { checkNetwork: false }
+  );
+  assert.equal(pastDeadlineRes.recommendedStatus, 'expired');
+  assert.ok(pastDeadlineRes.checks.some((c) => c.check === 'scam_heuristic' && !c.passed));
+});
+
+test('Part 11 newsletterSchema extended fields and deriveInAppUpdates match onboarding interests', () => {
+  const parsed = newsletterSchema.safeParse({
+    first_name: 'Kemi',
+    email: 'kemi@unilag.edu.ng',
+    consent: true,
+    categories: ['Internships', 'Hackathons'],
+    interests: ['Artificial intelligence', 'Civic Innovation'],
+    location: 'Lagos, Nigeria',
+    frequency: 'weekly',
+    notify_matching_opportunities: true,
+    notify_deadlines: true,
+    notify_events: false,
+    notify_saved_updates: true,
+    notify_weekly_digest: true,
+  });
+  assert.equal(parsed.success, true);
+
+  const now = Date.now();
+  const matchingOpp = {
+    ...INITIAL_SAMPLE_OPPORTUNITIES[0],
+    id: 'opp-civic-match',
+    slug: 'opp-civic-match',
+    title: 'West Africa Civic Innovation Lab',
+    category: 'Workshops',
+    status: 'published' as const,
+    published_at: new Date(now - 2 * 60 * 60 * 1000).toISOString(),
+    deadline_at: new Date(now + 20 * 24 * 60 * 60 * 1000).toISOString(),
+    interest_tags: ['Technology'] as typeof INITIAL_SAMPLE_OPPORTUNITIES[0]['interest_tags'],
+    interest_keywords: ['Civic Innovation'],
+  };
+
+  const updates = deriveInAppUpdates([matchingOpp], [], {
+    categories: [],
+    tags: [],
+    interests: ['Artificial intelligence'],
+    customInterests: ['Civic Innovation'],
+    onboardingComplete: true,
+    emailDigestEnabled: true,
+    pushRemindersEnabled: false,
+    reminderIntervals: [7, 3, 1],
+    updatedAt: null,
+  });
+
+  assert.ok(updates.some((u) => u.opportunityId === matchingOpp.id && u.kind === 'match'));
+});
+
+test('Part 11 digestEngine filters by consent, cooldown, deduplication, location, and renders safe unsubscribe links', async () => {
+  const baseNow = Date.parse('2026-12-01T12:00:00.000Z');
+  const openLocal = {
+    ...INITIAL_SAMPLE_OPPORTUNITIES[0],
+    id: 'digest-opp-lagos',
+    slug: 'digest-opp-lagos',
+    title: 'Lagos Engineering & AI Fellowship <Cohort 2>',
+    category: 'Fellowships',
+    mode: 'Physical' as const,
+    location: 'Lagos, Nigeria',
+    status: 'published' as const,
+    deadline_at: '2026-12-12T12:00:00.000Z',
+    interest_keywords: ['Artificial intelligence'],
+  };
+  const openRemote = {
+    ...INITIAL_SAMPLE_OPPORTUNITIES[0],
+    id: 'digest-opp-remote',
+    slug: 'digest-opp-remote',
+    title: 'Global Student Open Source Grant',
+    category: 'Grants',
+    mode: 'Online' as const,
+    eligibility_scope: 'remote' as const,
+    location: 'Remote',
+    status: 'published' as const,
+    deadline_at: '2026-12-18T12:00:00.000Z',
+  };
+  const farPhysical = {
+    ...INITIAL_SAMPLE_OPPORTUNITIES[0],
+    id: 'digest-opp-kano',
+    slug: 'digest-opp-kano',
+    title: 'Kano Campus Physical Meetup',
+    institution: 'Bayero University Kano',
+    category: 'Fellowships',
+    mode: 'Physical' as const,
+    eligibility_scope: 'state_region' as const,
+    location: 'Kano, Nigeria',
+    opportunity_location: { city: 'Kano', state: 'Kano', country: 'Nigeria' },
+    eligible_locations: ['Kano'],
+    status: 'published' as const,
+    deadline_at: '2026-12-10T12:00:00.000Z',
+  };
+
+  const store = {
+    opportunities: [openLocal, openRemote, farPhysical],
+    submissions: [],
+    reports: [],
+    source_registry: INITIAL_SOURCE_REGISTRY,
+    raw_discoveries: [],
+    discovery_runs: [],
+    seasonal_config: INITIAL_SEASONAL_CONFIG,
+    curated_content: [],
+    categories: INITIAL_CATEGORIES,
+    contributors: [],
+    newsletter: [
+      {
+        id: 'sub-active',
+        first_name: 'Dami <Test>',
+        email: 'dami@example.com',
+        consent: true,
+        categories: ['Fellowships', 'Grants'],
+        interests: ['Artificial intelligence'],
+        location: 'Lagos',
+        frequency: 'weekly' as const,
+        notify_matching_opportunities: true,
+        notify_deadlines: true,
+        notify_events: true,
+        notify_saved_updates: true,
+        notify_weekly_digest: true,
+        verified: true,
+        unsubscribe_token: 'tok-active-123',
+        sent_opportunity_ids: ['digest-opp-remote'],
+        last_digest_sent_at: '2026-11-20T12:00:00.000Z',
+        subscribed_at: '2026-11-01T12:00:00.000Z',
+      },
+      {
+        id: 'sub-cooldown',
+        first_name: 'Seyi',
+        email: 'seyi@example.com',
+        consent: true,
+        categories: ['Fellowships'],
+        frequency: 'weekly' as const,
+        notify_matching_opportunities: true,
+        notify_deadlines: true,
+        notify_events: true,
+        notify_saved_updates: true,
+        notify_weekly_digest: true,
+        verified: true,
+        unsubscribe_token: 'tok-cooldown-456',
+        sent_opportunity_ids: [],
+        last_digest_sent_at: '2026-11-29T12:00:00.000Z',
+        subscribed_at: '2026-11-01T12:00:00.000Z',
+      },
+      {
+        id: 'sub-unsub',
+        first_name: 'Bola',
+        email: 'bola@example.com',
+        consent: false,
+        categories: ['Fellowships'],
+        frequency: 'weekly' as const,
+        verified: true,
+        unsubscribe_token: 'tok-unsub-789',
+        subscribed_at: '2026-11-01T12:00:00.000Z',
+      },
+    ],
+    waitlist_subscribers: [],
+    users: [],
+    announcements: [],
+    audit_logs: [],
+    admin_credential_hash: null,
+  };
+
+  // Active subscriber receives Lagos fellowship (deduplicates remote ID & skips Kano physical listing)
+  const activeSelection = selectDigestItemsForSubscriber(store.newsletter[0], store, baseNow);
+  assert.equal(activeSelection.eligible, true);
+  assert.deepEqual(
+    activeSelection.opportunities.map((o) => o.id),
+    ['digest-opp-lagos']
+  );
+
+  // Cooldown blocks weekly digest sent 2 days ago unless ignoreCooldown is set
+  const cooldownBlocked = selectDigestItemsForSubscriber(store.newsletter[1], store, baseNow);
+  assert.equal(cooldownBlocked.eligible, false);
+  assert.ok(cooldownBlocked.reason.includes('Cooldown'));
+  const cooldownBypassed = selectDigestItemsForSubscriber(store.newsletter[1], store, baseNow, {
+    ignoreCooldown: true,
+  });
+  assert.equal(cooldownBypassed.eligible, true);
+
+  // Unsubscribed user is blocked
+  const unsubSelection = selectDigestItemsForSubscriber(store.newsletter[2], store, baseNow);
+  assert.equal(unsubSelection.eligible, false);
+
+  // HTML & text email templates contain escaped strings, preferences link, and 1-click unsubscribe URL
+  const html = buildDigestEmailHtml(store.newsletter[0], activeSelection.opportunities, 'https://btc.example.com/');
+  assert.ok(html.includes('https://btc.example.com/api/newsletter/unsubscribe?token=tok-active-123'));
+  assert.ok(html.includes('https://btc.example.com/notifications#newsletter-card-section'));
+  assert.ok(html.includes('Dami &lt;Test&gt;'));
+  assert.ok(html.includes('Lagos Engineering &amp; AI Fellowship &lt;Cohort 2&gt;'));
+  assert.equal(html.includes('<Cohort 2>'), false);
+
+  const text = buildDigestEmailText(store.newsletter[0], activeSelection.opportunities, 'https://btc.example.com');
+  assert.ok(text.includes('https://btc.example.com/api/newsletter/unsubscribe?token=tok-active-123'));
+
+  // Dry run cycle summarizes counts accurately
+  const drySummary = await runDigestDispatchCycle(store, 'https://btc.example.com', { dryRun: true });
+  assert.equal(drySummary.dryRun, true);
+  assert.equal(drySummary.totalSubscribers, 3);
+  assert.equal(drySummary.skippedConsent, 1);
+});
+
+
 
 

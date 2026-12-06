@@ -17,10 +17,12 @@ import {
 import type { User as FirebaseUser } from 'firebase/auth';
 import { AnimatePresence, motion } from 'motion/react';
 import { AppShell } from '../components/AppShell.tsx';
+import { ChristmasSnowfall } from '../components/ChristmasSnowfall.tsx';
 import {
   InstitutionLocationPicker,
   type InstitutionLocationValue,
 } from '../components/InstitutionLocationPicker.tsx';
+import { useSeasonal } from '../context/SeasonalContext.tsx';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
 import { useAuthSession } from '../hooks/useAuthContext.tsx';
 import {
@@ -60,6 +62,8 @@ export const InterestsPage: React.FC = () => {
     savedIds,
   } = useAppStorage();
   const { studentToken, studentUser, setStudentSession } = useAuthSession();
+  const { config: seasonalConfig } = useSeasonal();
+  const isDecember = seasonalConfig.december_mode_enabled;
 
   const [step, setStep] = useState<number>(() => {
     const savedStep = preferences.onboardingStep || 1;
@@ -359,7 +363,15 @@ export const InterestsPage: React.FC = () => {
 
   return (
     <AppShell pageTitle="Personalise BTC" savedCount={savedIds.length}>
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+      <div className="relative overflow-hidden">
+        {isDecember && (
+          <ChristmasSnowfall
+            variant="winter-wonderland"
+            forceShow
+            className="absolute inset-0 z-0 pointer-events-none opacity-80"
+          />
+        )}
+        <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
         {/* Progress Stepper */}
         <div className="mb-8 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -419,12 +431,17 @@ export const InterestsPage: React.FC = () => {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.22 }}
-            className="rounded-3xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-6 sm:p-9 shadow-xs space-y-6"
+            className="rounded-3xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF]/95 dark:bg-[#1A1E36]/95 backdrop-blur-md p-6 sm:p-9 shadow-xs space-y-6"
           >
             {/* STEP 1: WELCOME */}
             {step === 1 && (
               <div className="space-y-6">
                 <div className="space-y-3 max-w-2xl">
+                  {isDecember && (
+                    <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#B91C1C] dark:text-[#FDE68A]">
+                      Season of Opportunity · Festive Holiday Edition
+                    </p>
+                  )}
                   <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#18181B] dark:text-[#FFFFFF] leading-tight">
                     Welcome to Beyond the Classroom.
                   </h1>
@@ -1065,6 +1082,7 @@ export const InterestsPage: React.FC = () => {
             )}
           </motion.div>
         </AnimatePresence>
+        </div>
       </div>
     </AppShell>
   );

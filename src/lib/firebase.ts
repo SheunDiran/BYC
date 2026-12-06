@@ -11,6 +11,7 @@ import {
 } from 'firebase/auth';
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocFromServer,
@@ -22,9 +23,16 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
-import type { WaitlistStatus } from '../shared/types.ts';
+import type {
+  CuratedContentRecord,
+  Opportunity,
+  SeasonalConfig,
+  SourceRegistryEntry,
+  WaitlistStatus,
+} from '../shared/types.ts';
 
 const isPlaceholderConfig =
   !firebaseConfig?.projectId ||
@@ -400,3 +408,253 @@ export async function fetchAdminFirestoreAnalyticsData(): Promise<{
 
   return { waitlist, profiles };
 }
+
+export async function fetchSeasonalConfigFromFirestore(): Promise<SeasonalConfig | null> {
+  if (isPlaceholderConfig) return null;
+  try {
+    const snap = await getDoc(doc(db, 'seasonal_config', 'december'));
+    if (!snap.exists()) return null;
+    const d = snap.data();
+    const ts = d.updatedAt as { toDate?: () => Date } | undefined;
+    return {
+      december_mode_enabled: Boolean(d.december_mode_enabled),
+      headline: String(d.headline || 'December at Beyond the Classroom'),
+      intro: String(d.intro || ''),
+      show_countdown: d.show_countdown !== false,
+      show_santas_picks: d.show_santas_picks !== false,
+      show_december_events: d.show_december_events !== false,
+      updated_at: ts?.toDate ? ts.toDate().toISOString() : new Date().toISOString(),
+      updated_by: String(d.updatedBy || 'Admin'),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function saveSeasonalConfigToFirestore(cfg: {
+  december_mode_enabled: boolean;
+  headline: string;
+  intro: string;
+  show_countdown: boolean;
+  show_santas_picks: boolean;
+  show_december_events: boolean;
+}): Promise<void> {
+  if (isPlaceholderConfig) return;
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) {
+    throw new Error('Sign in with your verified admin Google account to save cloud settings.');
+  }
+  const path = 'seasonal_config/december';
+  try {
+    await setDoc(doc(db, 'seasonal_config', 'december'), {
+      id: 'december',
+      december_mode_enabled: Boolean(cfg.december_mode_enabled),
+      headline: clampString(cfg.headline, 120) || 'December at Beyond the Classroom',
+      intro: clampString(cfg.intro, 320) || 'Verified student opportunities for December.',
+      show_countdown: Boolean(cfg.show_countdown),
+      show_santas_picks: Boolean(cfg.show_santas_picks),
+      show_december_events: Boolean(cfg.show_december_events),
+      updatedBy: user.uid,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function fetchCloudOpportunitiesFromFirestore(): Promise<Partial<Opportunity>[]> {
+  if (isPlaceholderConfig) return [];
+  try {
+    const q = query(
+      collection(db, 'opportunities'),
+      where('status', '==', 'published'),
+      limit(100)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => {
+        const data = d.data();
+        return {
+          id: String(data.id || d.id),
+          slug: String(data.slug || d.id),
+          title: String(data.title || ''),
+          category: String(data.category || 'Other Opportunities'),
+          organiser: String(data.organiser || ''),
+          institution: String(data.institution || 'Multi-institution / Open'),
+          summary: String(data.summary || ''),
+          mode: (data.mode as Opportunity['mode']) || 'Hybrid',
+          location: String(data.location || ''),
+          status: (data.status as Opportunity['status']) || 'published',
+          featured: Boolean(data.featured),
+          is_santas_pick: Boolean(data.is_santas_pick),
+          is_sample: Boolean(data.is_sample),
+          start_at: typeof data.start_at === 'string' && data.start_at ? data.start_at : null,
+          deadline_at: typeof data.deadline_at === 'string' && data.deadline_at ? data.deadline_at : null,
+          verification_status: data.verification_status as Opportunity['verification_status'],
+          source_url: String(data.source_url || ''),
+          registration_url: String(data.registration_url || ''),
+        };
+      })
+      .filter((item) => !item.is_sample && !item.id.startsWith('sample-'));
+  } catch {
+    return [];
+  }
+}
+
+export async function syncOpportunityToFirestore(opp: Opportunity): Promise<void> {
+  if (isPlaceholderConfig) return;
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) {
+    throw new Error('Sign in with your verified admin Google account to sync cloud listings.');
+  }
+  const docId = sanitizeSafeDocId(opp.id);
+  const path = `opportunities/${docId}`;
+  const validStatus =
+    opp.status === 'published' ||
+    opp.status === 'expired' ||
+    opp.status === 'cancelled' ||
+    opp.status === 'archived'
+      ? opp.status
+      : 'published';
+  try {
+    const ref = doc(db, 'opportunities', docId);
+    const snap = await getDoc(ref);
+    const payload = {
+      id: docId,
+      slug: clampString(opp.slug, 160) || docId,
+      title: clampString(opp.title, 200) || 'Student Opportunity',
+      category: clampString(opp.category, 80) || 'Other Opportunities',
+      organiser: clampString(opp.organiser, 140) || 'Organiser',
+      institution: clampString(opp.institution, 180) || 'Multi-institution / Open',
+      summary: clampString(opp.summary, 500),
+      mode: opp.mode || 'Hybrid',
+      location: clampString(opp.location, 140) || 'Remote',
+      status: validStatus,
+      featured: Boolean(opp.featured),
+      is_santas_pick: Boolean(opp.is_santas_pick),
+      is_sample: Boolean(opp.is_sample),
+      start_at: clampString(opp.start_at || '', 64),
+      deadline_at: clampString(opp.deadline_at || '', 64),
+      verification_status: opp.verification_status || (opp.verified_at ? 'verified' : 'unverified'),
+      source_url: clampString(opp.source_url, 500),
+      registration_url: clampString(opp.registration_url, 500),
+      updatedBy: user.uid,
+      createdAt: snap.exists() ? snap.data().createdAt : serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    await setDoc(ref, payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function fetchCuratedContentFromFirestore(
+  adminAll = false
+): Promise<CuratedContentRecord[]> {
+  if (isPlaceholderConfig) return [];
+  try {
+    const q = adminAll
+      ? query(collection(db, 'curated_content'), limit(100))
+      : query(collection(db, 'curated_content'), where('active', '==', true), limit(50));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      const cTs = data.createdAt as { toDate?: () => Date } | undefined;
+      const uTs = data.updatedAt as { toDate?: () => Date } | undefined;
+      return {
+        id: String(data.id || d.id),
+        kind: (data.kind as CuratedContentRecord['kind']) || 'resource',
+        title: String(data.title || ''),
+        summary: String(data.summary || ''),
+        url: String(data.url || ''),
+        tag: String(data.tag || 'Guide'),
+        published_date: typeof data.published_date === 'string' && data.published_date ? data.published_date : null,
+        active: Boolean(data.active),
+        created_at: cTs?.toDate ? cTs.toDate().toISOString() : new Date().toISOString(),
+        updated_at: uTs?.toDate ? uTs.toDate().toISOString() : new Date().toISOString(),
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function saveCuratedContentToFirestore(input: {
+  id: string;
+  kind: CuratedContentRecord['kind'];
+  title: string;
+  summary: string;
+  url: string;
+  tag: string;
+  published_date?: string | null;
+  active: boolean;
+}): Promise<void> {
+  if (isPlaceholderConfig) return;
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) {
+    throw new Error('Sign in with your verified admin Google account to manage content.');
+  }
+  const docId = sanitizeSafeDocId(input.id);
+  const path = `curated_content/${docId}`;
+  try {
+    const ref = doc(db, 'curated_content', docId);
+    const snap = await getDoc(ref);
+    await setDoc(ref, {
+      id: docId,
+      kind: input.kind,
+      title: clampString(input.title, 160),
+      summary: clampString(input.summary, 500),
+      url: clampString(input.url, 500),
+      tag: clampString(input.tag || 'Guide', 60),
+      published_date: clampString(input.published_date || new Date().toISOString(), 64),
+      active: Boolean(input.active),
+      updatedBy: user.uid,
+      createdAt: snap.exists() ? snap.data().createdAt : serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteCuratedContentFromFirestore(id: string): Promise<void> {
+  if (isPlaceholderConfig) return;
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) {
+    throw new Error('Sign in with your verified admin Google account to delete content.');
+  }
+  const docId = sanitizeSafeDocId(id);
+  const path = `curated_content/${docId}`;
+  try {
+    await deleteDoc(doc(db, 'curated_content', docId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function syncDiscoverySourceToFirestore(source: SourceRegistryEntry): Promise<void> {
+  if (isPlaceholderConfig) return;
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) return;
+  const docId = sanitizeSafeDocId(source.id);
+  const path = `discovery_sources/${docId}`;
+  try {
+    await setDoc(doc(db, 'discovery_sources', docId), {
+      id: docId,
+      name: clampString(source.name, 120),
+      url: clampString(source.url, 500),
+      source_category: source.source_category,
+      organisation: clampString(source.organisation, 120),
+      access_method: source.access_method,
+      reliability: source.reliability,
+      frequency_hours: Math.min(720, Math.max(1, Number(source.frequency_hours) || 24)),
+      status: source.status,
+      active: Boolean(source.active),
+      updatedBy: user.uid,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+

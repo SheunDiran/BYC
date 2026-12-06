@@ -41,11 +41,29 @@ export function deriveInAppUpdates(
     });
   }
 
+  const interestTerms = [
+    ...(preferences.interests || []),
+    ...(preferences.customInterests || []),
+  ]
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+
   for (const opp of opportunities) {
     const isSaved = savedIds.includes(opp.id);
+    const haystack = [
+      opp.title,
+      opp.summary,
+      opp.category,
+      ...(opp.interest_tags || []),
+      ...(opp.interest_keywords || []),
+    ]
+      .join(' ')
+      .toLowerCase();
+
     const matchesInterest =
       preferences.categories.includes(opp.category) ||
-      opp.interest_tags.some((t) => preferences.tags.includes(t));
+      opp.interest_tags.some((t) => preferences.tags.includes(t)) ||
+      interestTerms.some((term) => haystack.includes(term));
 
     // 1. Saved item cancelled or expired
     if (isSaved && (opp.status === 'cancelled' || opp.status === 'expired')) {

@@ -183,8 +183,11 @@ service cloud.firestore {
           'location',
           'status',
           'featured',
+          'is_santas_pick',
           'is_sample',
+          'start_at',
           'deadline_at',
+          'verification_status',
           'source_url',
           'registration_url',
           'updatedBy',
@@ -202,12 +205,135 @@ service cloud.firestore {
         && data.location is string && data.location.size() <= 140
         && data.status is string && data.status in ['published', 'expired', 'cancelled', 'archived']
         && data.featured is bool
+        && (!('is_santas_pick' in data) || data.is_santas_pick is bool)
         && data.is_sample is bool
+        && (!('start_at' in data) || (data.start_at is string && data.start_at.size() <= 64))
         && data.deadline_at is string && data.deadline_at.size() <= 64
+        && (!('verification_status' in data) || (data.verification_status is string && data.verification_status in ['verified', 'under_review', 'unverified', 'expired', 'suspended']))
         && data.source_url is string && data.source_url.size() <= 500
         && data.registration_url is string && data.registration_url.size() <= 500
         && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
         && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: SeasonalConfig
+    function isValidSeasonalConfig(data, configId) {
+      return data.keys().hasAll([
+          'id',
+          'december_mode_enabled',
+          'headline',
+          'intro',
+          'show_countdown',
+          'show_santas_picks',
+          'show_december_events',
+          'updatedBy',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'december_mode_enabled',
+          'headline',
+          'intro',
+          'show_countdown',
+          'show_santas_picks',
+          'show_december_events',
+          'updatedBy',
+          'updatedAt'
+        ])
+        && data.id is string && data.id == configId && data.id.size() <= 64
+        && data.december_mode_enabled is bool
+        && data.headline is string && data.headline.size() >= 3 && data.headline.size() <= 120
+        && data.intro is string && data.intro.size() >= 5 && data.intro.size() <= 320
+        && data.show_countdown is bool
+        && data.show_santas_picks is bool
+        && data.show_december_events is bool
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: CuratedContent
+    function isValidCuratedContent(data, contentId) {
+      return data.keys().hasAll([
+          'id',
+          'kind',
+          'title',
+          'summary',
+          'url',
+          'tag',
+          'published_date',
+          'active',
+          'updatedBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'kind',
+          'title',
+          'summary',
+          'url',
+          'tag',
+          'published_date',
+          'active',
+          'updatedBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string && data.id == contentId
+        && data.kind is string && data.kind in ['article', 'event', 'resource', 'announcement']
+        && data.title is string && data.title.size() >= 4 && data.title.size() <= 160
+        && data.summary is string && data.summary.size() >= 10 && data.summary.size() <= 500
+        && data.url is string && data.url.size() <= 500
+        && data.tag is string && data.tag.size() <= 60
+        && data.published_date is string && data.published_date.size() <= 64
+        && data.active is bool
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: DiscoverySource
+    function isValidDiscoverySource(data, sourceId) {
+      return data.keys().hasAll([
+          'id',
+          'name',
+          'url',
+          'source_category',
+          'organisation',
+          'access_method',
+          'reliability',
+          'frequency_hours',
+          'status',
+          'active',
+          'updatedBy',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'name',
+          'url',
+          'source_category',
+          'organisation',
+          'access_method',
+          'reliability',
+          'frequency_hours',
+          'status',
+          'active',
+          'updatedBy',
+          'updatedAt'
+        ])
+        && data.id is string && data.id == sourceId
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.url is string && data.url.size() <= 500
+        && data.source_category is string && data.source_category in ['official', 'opportunity_platform', 'events_community', 'social_public']
+        && data.organisation is string && data.organisation.size() >= 2 && data.organisation.size() <= 120
+        && data.access_method is string && data.access_method in ['rss', 'atom', 'json_feed', 'html_public', 'manual_submission']
+        && data.reliability is string && data.reliability in ['high', 'medium', 'unverified']
+        && data.frequency_hours is number && data.frequency_hours >= 1 && data.frequency_hours <= 720
+        && data.status is string && data.status in ['active', 'paused', 'error', 'restricted']
+        && data.active is bool
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
         && data.updatedAt is timestamp;
     }
 
@@ -311,6 +437,50 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedBy', 'updatedAt'])
         );
       allow delete: if isValidId(opportunityId) && isAdmin();
+    }
+
+    // Seasonal Showcase Configuration (publicly readable; admin-managed)
+    match /seasonal_config/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if true;
+      allow create, update: if isValidId(configId)
+        && isAdmin()
+        && isValidSeasonalConfig(incoming(), configId)
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Curated Editorial Content (publicly readable ONLY when active; admin-managed)
+    match /curated_content/{contentId} {
+      allow get: if isValidId(contentId) && (existing().active == true || isAdmin());
+      allow list: if existing().active == true || isAdmin();
+      allow create: if isValidId(contentId)
+        && isAdmin()
+        && isValidCuratedContent(incoming(), contentId)
+        && incoming().updatedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(contentId)
+        && isAdmin()
+        && isValidCuratedContent(incoming(), contentId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(contentId) && isAdmin();
+    }
+
+    // Discovery Source Registry (strictly admin-managed)
+    match /discovery_sources/{sourceId} {
+      allow get: if isValidId(sourceId) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isValidId(sourceId)
+        && isAdmin()
+        && isValidDiscoverySource(incoming(), sourceId)
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(sourceId) && isAdmin();
     }
   }
 }

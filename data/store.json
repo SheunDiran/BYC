@@ -1,995 +1,2958 @@
 {
   "opportunities": [
     {
-      "id": "sample-unilag-tech-summit",
-      "slug": "unilag-tech-innovation-summit-sample",
-      "title": "UNILAG Tech & Innovation Summit (Sample Listing)",
-      "summary": "Sample demonstration entry: An illustrative campus student technology symposium featuring engineering panels, product demos, and founder Q&As.",
-      "description": "SAMPLE / DEMO DATA — This listing is an illustrative placeholder adapted from the Beyond the Classroom product mood board to demonstrate event discovery, dates, and official next-step links.\n\nWhen live student union or faculty announcements are submitted and verified by an administrator, verified listings replace sample placeholders with checked source timestamps.\n\nIllustrative Agenda:\n• Morning opening keynote on student-led software and civic tooling in Lagos\n• Afternoon breakout workshops on product design, research, and campus startups\n• Student project showcase tables at the main auditorium foyer.",
-      "category": "Conferences",
-      "organiser": "UNILAG Tech Society (Sample)",
-      "institution": "Multi-institution / Open",
-      "banner_url": "/src/assets/images/hero_tech_summit_1795779547798.jpg",
-      "source_url": "https://unilag.edu.ng",
-      "registration_url": "https://unilag.edu.ng",
-      "eligibility": "All UNILAG undergraduate & postgraduate students",
-      "qualifications": [],
-      "required_skills": [
-        "Curiosity in technology",
-        "Student ID for campus entry"
-      ],
-      "required_documents": [],
-      "benefits": [],
-      "application_instructions": "",
-      "contact_info": "",
-      "opening_at": null,
-      "start_at": "2026-12-06T09:00:00.000Z",
-      "deadline_at": "2026-12-03T22:00:00.000Z",
-      "location": "J.F. Ade Ajayi Auditorium, UNILAG, Akoka",
-      "mode": "Physical",
-      "fee": "Free (Registration required)",
-      "interest_tags": [
-        "Technology",
-        "Design",
-        "Entrepreneurship"
-      ],
-      "opportunity_location": null,
-      "status": "expired",
-      "is_sample": true,
-      "featured": true,
-      "contributor_id": null,
-      "rejection_reason": null,
-      "verified_at": null,
-      "published_at": "2026-11-25T20:25:45.016Z",
-      "created_at": "2026-11-24T20:25:45.016Z",
-      "updated_at": "2026-12-04T06:18:18.525Z"
-    },
-    {
-      "id": "sample-graduate-marketing-intern",
-      "slug": "graduate-intern-marketing-sample",
-      "title": "Graduate Intern — Brand Marketing (Sample Listing)",
-      "summary": "Sample demonstration entry: An illustrative 6-month structured internship track for final-year and recent undergraduates interested in brand strategy.",
-      "description": "SAMPLE / DEMO DATA — This internship record is an illustrative sample adapted from the product mood board. It does NOT represent an active verified vacancy with any named employer.\n\nOnce verified opportunities are submitted through /submit and checked by an administrator against an official careers page, they appear with a Source Checked timestamp.\n\nIllustrative Scope:\n• Assist consumer research, campaign tracking, and campus activation briefs\n• Collaborate across cross-functional commercial teams on a hybrid Lagos schedule.",
-      "category": "Internships",
-      "organiser": "Consumer Goods Brand Team (Sample)",
-      "institution": "Multi-institution / Open",
-      "banner_url": "/src/assets/images/hero_career_internship_1795779548836.jpg",
-      "source_url": "https://unilag.edu.ng",
-      "registration_url": "https://unilag.edu.ng",
-      "eligibility": "300L – Final Year & Recent Graduates",
-      "qualifications": [],
-      "required_skills": [
-        "Communication",
-        "Research & Presentation",
-        "Excel / Docs"
-      ],
-      "required_documents": [],
-      "benefits": [],
-      "application_instructions": "",
-      "contact_info": "",
-      "opening_at": null,
-      "start_at": "2027-01-01T08:00:00.000Z",
-      "deadline_at": "2026-12-09T22:00:00.000Z",
-      "location": "Ilupeju, Lagos (Hybrid)",
-      "mode": "Hybrid",
-      "fee": "Paid Stipend (Illustrative)",
-      "interest_tags": [
-        "Business",
-        "Creative Arts",
-        "Leadership"
-      ],
-      "opportunity_location": null,
-      "status": "published",
-      "is_sample": true,
-      "featured": true,
-      "contributor_id": null,
-      "rejection_reason": null,
-      "verified_at": null,
-      "published_at": "2026-11-23T20:25:45.016Z",
-      "created_at": "2026-11-22T20:25:45.016Z",
-      "updated_at": "2026-11-23T20:25:45.016Z"
-    },
-    {
-      "id": "sample-community-outreach-volunteer",
-      "slug": "community-outreach-literacy-volunteer-sample",
-      "title": "Community Literacy & Book Drive Volunteer (Sample Listing)",
-      "summary": "Sample demonstration entry: Weekend student-led volunteering supporting local primary school reading clubs around Yaba and Akoka.",
-      "description": "SAMPLE / DEMO DATA — Illustrative student volunteering record designed to demonstrate community impact listings, ongoing deadlines, and physical location metadata.\n\nIllustrative Volunteer Commitments:\n• Saturday morning reading sessions (3 hours) at partner neighbourhood schools\n• Sorting donated textbooks and preparing learning kits on campus\n• Certificate of community participation provided at semester close.",
-      "category": "Volunteering",
-      "organiser": "Campus Community Volunteers (Sample)",
-      "institution": "Multi-institution / Open",
-      "banner_url": "/src/assets/images/hero_community_volunteer_1795779549098.jpg",
-      "source_url": "https://unilag.edu.ng",
-      "registration_url": "https://unilag.edu.ng",
-      "eligibility": "Open to all students (100L – 500L)",
-      "qualifications": [],
-      "required_skills": [
-        "Empathy",
-        "Teamwork",
-        "Saturday morning availability"
-      ],
-      "required_documents": [],
-      "benefits": [],
-      "application_instructions": "",
-      "contact_info": "",
-      "opening_at": null,
-      "start_at": "2026-12-01T08:00:00.000Z",
-      "deadline_at": "2026-11-30T17:00:00.000Z",
-      "location": "Moremi Courtyard & Yaba Community Schools",
-      "mode": "Physical",
-      "fee": "Free",
-      "interest_tags": [
-        "Community Development",
-        "Leadership"
-      ],
-      "opportunity_location": {
-        "city": "Akoka / Yaba",
-        "state": "Lagos",
-        "country": "Nigeria",
-        "venue": "Yaba & Akoka Partner Schools",
-        "lat": 6.5158,
-        "lng": 3.3898
-      },
-      "eligibility_scope": "specific_institution",
-      "eligible_institutions": [
-        "University of Lagos",
-        "Yaba College of Technology"
-      ],
-      "eligible_locations": [
-        "Lagos"
-      ],
-      "interest_keywords": [
-        "Volunteering",
-        "Community service",
-        "Youth development",
-        "Social impact"
-      ],
-      "status": "expired",
-      "is_sample": true,
-      "featured": false,
-      "contributor_id": null,
-      "rejection_reason": null,
-      "verified_at": null,
-      "published_at": "2026-11-26T20:25:45.016Z",
-      "created_at": "2026-11-25T20:25:45.016Z",
-      "updated_at": "2026-12-02T05:40:56.489Z"
-    },
-    {
-      "id": "sample-stem-research-scholarship",
-      "slug": "undergraduate-research-merit-grant-sample",
-      "title": "Undergraduate Research & Academic Support Grant (Sample Listing)",
-      "summary": "Sample demonstration entry: Illustrative tuition and research stipend application for students conducting applied science, policy, or design projects.",
-      "description": "SAMPLE / DEMO DATA — Illustrative scholarship and grant listing demonstrating eligibility notes, required academic documents, and deadline tracking.\n\nNever treat sample scholarship deadlines as active real-world grants; submit genuine institutional scholarship URLs via /submit for moderator verification.\n\nIllustrative Application Checklist:\n• 500-word research proposal or academic statement\n• Unofficial faculty transcript and one academic reference contact.",
+      "id": "opp-nnpc-totalenergies-nmss-2026",
+      "slug": "nnpc-totalenergies-national-merit-scholarship-2026",
+      "title": "NNPC Limited / TotalEnergies National Merit Scholarship Scheme (NMSS)",
+      "summary": "Annual national undergraduate scholarship supporting full-time Nigerian university students in 100L and 200L across accredited institutions.",
+      "description": "The NNPC Limited and TotalEnergies Upstream Nigeria National Merit Scholarship Scheme (NMSS) provides annual financial awards toward tuition and academic upkeep for high-achieving Nigerian undergraduates.\n\nProgramme Highlights:\n• Open to full-time 100-level and 200-level students across accredited Nigerian universities\n• Merit-driven selection with annual renewal subject to strong academic standing\n• Applications are completed exclusively through the official TotalEnergies Nigeria CSR scholarship portal.",
       "category": "Scholarships",
-      "organiser": "Academic Excellence Endowment (Sample)",
-      "institution": "Multi-institution / Open",
+      "organiser": "NNPC Limited & TotalEnergies Upstream Nigeria",
+      "institution": "Accredited Nigerian Universities (100L – 200L)",
       "banner_url": "/src/assets/images/hero_scholarship_study_1795779550715.jpg",
-      "source_url": "https://unilag.edu.ng",
-      "registration_url": "https://unilag.edu.ng",
-      "eligibility": "200L – 400L Full-Time Undergraduates (CGPA >= 3.5/5.0)",
-      "qualifications": [],
-      "required_skills": [
-        "Academic Writing",
-        "Project Proposal",
-        "Faculty Reference"
+      "source_url": "https://csr-ngscholarship.totalenergies.com",
+      "registration_url": "https://csr-ngscholarship.totalenergies.com",
+      "official_website": "https://csr-ngscholarship.totalenergies.com",
+      "eligibility": "Full-time 100L & 200L undergraduates in accredited Nigerian universities (excluding scholarship beneficiaries)",
+      "qualifications": [
+        "Admission letter and current proof of 100L or 200L enrollment",
+        "Minimum 5 O-Level credits including English & Mathematics",
+        "Minimum 2.50/5.00 CGPA for 200-level applicants"
       ],
-      "required_documents": [],
-      "benefits": [],
-      "application_instructions": "",
-      "contact_info": "",
-      "opening_at": null,
+      "required_skills": [
+        "Academic Excellence",
+        "Aptitude Test Readiness"
+      ],
+      "required_documents": [
+        "Recent passport photograph",
+        "JAMB/UTME admission letter",
+        "Student ID card & official university statement of results"
+      ],
+      "benefits": [
+        "Annual merit scholarship grant",
+        "Access to corporate scholar network"
+      ],
+      "application_instructions": "Register an account on the official CSR scholarship portal, upload verified academic transcripts/O-Level credentials, and sit the national selection aptitude test when shortlisted.",
+      "contact_info": "https://csr-ngscholarship.totalenergies.com",
+      "opening_at": "2026-11-10T08:00:00.000Z",
       "start_at": null,
-      "deadline_at": "2026-12-18T22:00:00.000Z",
-      "location": "Nigeria (Online Portal)",
+      "deadline_at": "2026-12-07T22:59:00.000Z",
+      "location": "Nigeria (National Online Portal)",
       "mode": "Online",
-      "fee": "Free to apply",
-      "interest_tags": [
-        "Research",
-        "Technology",
-        "Community Development"
-      ],
-      "opportunity_location": null,
-      "eligibility_scope": "national",
-      "eligible_institutions": [
-        "All Accredited Universities"
-      ],
-      "eligible_locations": [
-        "Nigeria",
-        "Remote"
-      ],
-      "interest_keywords": [
-        "Scholarships",
-        "Grants and funding",
-        "Research opportunities",
-        "Writing and publishing"
-      ],
-      "status": "published",
-      "is_sample": true,
-      "featured": true,
-      "contributor_id": null,
-      "rejection_reason": null,
-      "verified_at": null,
-      "published_at": "2026-11-24T20:25:45.016Z",
-      "created_at": "2026-11-23T20:25:45.016Z",
-      "updated_at": "2026-11-24T20:25:45.016Z"
-    },
-    {
-      "id": "sample-product-design-workshop",
-      "slug": "campus-product-design-sprint-workshop-sample",
-      "title": "Applied Product & UX Research Workshop (Sample Listing)",
-      "summary": "Sample demonstration entry: Hands-on Saturday studio workshop covering user interviews, rapid wireframing, and portfolio critique.",
-      "description": "SAMPLE / DEMO DATA — Illustrative campus workshop demonstrating workshop-category discovery, physical/hybrid participation modes, and registration links.\n\nIllustrative Workshop Flow:\n• 90-minute field interview exercise with peers\n• Group synthesis and low-fidelity prototyping session.",
-      "category": "Workshops",
-      "organiser": "Faculty Design Collective (Sample)",
-      "institution": "Multi-institution / Open",
-      "banner_url": "/src/assets/images/welcome_students_workshop_1795779547728.jpg",
-      "source_url": "https://unilag.edu.ng",
-      "registration_url": "https://unilag.edu.ng",
-      "eligibility": "Beginners & intermediate student designers",
-      "qualifications": [],
-      "required_skills": [
-        "Notebook or laptop",
-        "No prior design tool required"
-      ],
-      "required_documents": [],
-      "benefits": [],
-      "application_instructions": "",
-      "contact_info": "",
-      "opening_at": null,
-      "start_at": "2026-12-02T10:00:00.000Z",
-      "deadline_at": "2026-12-01T19:00:00.000Z",
-      "location": "CITS Seminar Room 2, UNILAG",
-      "mode": "Hybrid",
       "fee": "Free",
       "interest_tags": [
-        "Design",
-        "Technology",
-        "Creative Arts"
-      ],
-      "opportunity_location": null,
-      "status": "expired",
-      "is_sample": true,
-      "featured": false,
-      "contributor_id": null,
-      "rejection_reason": null,
-      "verified_at": null,
-      "published_at": "2026-11-26T20:25:45.016Z",
-      "created_at": "2026-11-26T20:25:45.016Z",
-      "updated_at": "2026-12-02T05:40:56.489Z"
-    },
-    {
-      "id": "sample-civic-case-competition",
-      "slug": "lagos-urban-solutions-case-challenge-sample",
-      "title": "Lagos Urban Mobility Student Case Challenge (Sample Listing)",
-      "summary": "Sample demonstration entry: Multidisciplinary student team competition proposing practical campus and transit improvements.",
-      "description": "SAMPLE / DEMO DATA — Illustrative student competition listing showcasing team eligibility, submission timelines, and competition category filtering.\n\nIllustrative Format:\n• Teams of 2–4 undergraduates across Engineering, Business, or Social Sciences\n• Submit a 5-page brief before the closing deadline.",
-      "category": "Competitions",
-      "organiser": "Student Entrepreneurship & Policy Lab (Sample)",
-      "institution": "Multi-institution / Open",
-      "banner_url": "/src/assets/images/hero_career_internship_1795779548836.jpg",
-      "source_url": "https://unilag.edu.ng",
-      "registration_url": "https://unilag.edu.ng",
-      "eligibility": "Teams of 2–4 current university students",
-      "qualifications": [],
-      "required_skills": [
-        "Problem Analysis",
-        "Slide Storytelling",
-        "Team Collaboration"
-      ],
-      "required_documents": [],
-      "benefits": [],
-      "application_instructions": "",
-      "contact_info": "",
-      "opening_at": null,
-      "start_at": "2026-12-15T09:00:00.000Z",
-      "deadline_at": "2026-12-11T22:00:00.000Z",
-      "location": "Lagos & Virtual Pitch",
-      "mode": "Hybrid",
-      "fee": "Free",
-      "interest_tags": [
-        "Entrepreneurship",
-        "Business",
-        "Leadership"
-      ],
-      "opportunity_location": null,
-      "status": "published",
-      "is_sample": true,
-      "featured": false,
-      "contributor_id": null,
-      "rejection_reason": null,
-      "verified_at": null,
-      "published_at": "2026-11-25T20:25:45.016Z",
-      "created_at": "2026-11-25T20:25:45.016Z",
-      "updated_at": "2026-11-25T20:25:45.016Z"
-    },
-    {
-      "id": "sample-past-career-fair",
-      "slug": "unilag-career-fair-2025-sample-expired",
-      "title": "Annual University Career Fair 2025 (Sample Expired Record)",
-      "summary": "Sample expired demonstration entry showing how closed or past-deadline opportunities are clearly marked and filtered out of open feeds.",
-      "description": "SAMPLE / DEMO DATA — This record intentionally carries a past 2025 date to verify that Beyond the Classroom never presents expired events as currently open.",
-      "category": "Conferences",
-      "organiser": "UNILAG Career Centre (Sample)",
-      "institution": "Multi-institution / Open",
-      "banner_url": "/src/assets/images/hero_tech_summit_1795779547798.jpg",
-      "source_url": "https://unilag.edu.ng",
-      "registration_url": "https://unilag.edu.ng",
-      "eligibility": "All UNILAG students",
-      "qualifications": [],
-      "required_skills": [
-        "Updated CV"
-      ],
-      "required_documents": [],
-      "benefits": [],
-      "application_instructions": "",
-      "contact_info": "",
-      "opening_at": null,
-      "start_at": "2025-11-30T09:00:00.000Z",
-      "deadline_at": "2025-11-28T17:00:00.000Z",
-      "location": "Multipurpose Hall, UNILAG",
-      "mode": "Physical",
-      "fee": "Free",
-      "interest_tags": [
-        "Business",
-        "Leadership"
-      ],
-      "opportunity_location": {
-        "city": "Akoka / Yaba",
-        "state": "Lagos",
-        "country": "Nigeria",
-        "lat": 6.5158,
-        "lng": 3.3898
-      },
-      "eligibility_scope": "specific_institution",
-      "eligible_institutions": [
-        "University of Lagos"
-      ],
-      "eligible_locations": [
-        "Lagos"
-      ],
-      "status": "expired",
-      "is_sample": true,
-      "featured": false,
-      "contributor_id": null,
-      "rejection_reason": null,
-      "verified_at": null,
-      "published_at": "2025-11-01T10:00:00.000Z",
-      "created_at": "2025-11-01T10:00:00.000Z",
-      "updated_at": "2025-12-01T10:00:00.000Z"
-    },
-    {
-      "id": "sample-interuniversity-tech-summit",
-      "slug": "inter-university-innovation-careers-summit-sample",
-      "title": "Inter-University Innovation & Careers Summit (Sample Listing)",
-      "summary": "Sample demonstration entry: A multi-campus student technology and careers symposium featuring product demos, alumni panels, and CV clinics.",
-      "description": "SAMPLE / DEMO DATA — This listing demonstrates how multi-institution conferences and events appear in Beyond the Classroom.\n\nWhen live announcements are submitted by registered contributors and approved by moderators, verified listings carry a Source Verified stamp.\n\nIllustrative Agenda:\n• Morning keynote on transitioning from undergraduate coursework to applied industry projects\n• Afternoon breakout clinics covering engineering, design, and research tracks\n• Student project showcase tables open to visiting undergraduates.",
-      "category": "Conferences",
-      "organiser": "Inter-Campus Tech Collective (Sample)",
-      "institution": "University of Lagos & Partner Universities",
-      "banner_url": "/src/assets/images/hero_tech_summit_1795779547798.jpg",
-      "source_url": "https://unilag.edu.ng",
-      "registration_url": "https://unilag.edu.ng",
-      "eligibility": "Open to undergraduates & recent graduates across Nigerian universities",
-      "qualifications": [
-        "Valid student ID card or recent graduation confirmation",
-        "Advance RSVP via the official registration portal"
-      ],
-      "required_skills": [
-        "Curiosity in product or research",
-        "Optional project link for demo tables"
-      ],
-      "required_documents": [],
-      "benefits": [
-        "Live CV feedback from visiting practitioners",
-        "Certificate of attendance and networking directory",
-        "Complimentary summit workbook and snacks"
-      ],
-      "application_instructions": "Complete the online RSVP form, choose your afternoon breakout track, and present your student pass at the auditorium desk.",
-      "contact_info": "",
-      "opening_at": "2026-11-22T05:40:49.892Z",
-      "start_at": "2026-12-11T09:00:00.000Z",
-      "deadline_at": "2026-12-08T22:00:00.000Z",
-      "location": "J.F. Ade Ajayi Auditorium, Akoka, Lagos",
-      "mode": "Physical",
-      "fee": "Free (Registration required)",
-      "interest_tags": [
-        "Technology",
-        "Design",
-        "Entrepreneurship"
-      ],
-      "opportunity_location": {
-        "city": "Akoka / Yaba",
-        "state": "Lagos",
-        "country": "Nigeria",
-        "venue": "J.F. Ade Ajayi Auditorium, Akoka",
-        "lat": 6.5158,
-        "lng": 3.3898
-      },
-      "eligibility_scope": "multiple_institutions",
-      "eligible_institutions": [
-        "University of Lagos",
-        "Lagos State University",
-        "Covenant University",
-        "Yaba College of Technology"
-      ],
-      "eligible_locations": [
-        "Nigeria",
-        "Lagos"
-      ],
-      "interest_keywords": [
-        "Career development programmes",
-        "Software development",
-        "Product design",
-        "Entrepreneurship"
-      ],
-      "status": "published",
-      "is_sample": true,
-      "featured": true,
-      "contributor_id": null,
-      "rejection_reason": null,
-      "verified_at": null,
-      "published_at": "2026-11-30T05:40:49.892Z",
-      "created_at": "2026-11-29T05:40:49.892Z",
-      "updated_at": "2026-11-30T05:40:49.892Z"
-    },
-    {
-      "id": "sample-product-brand-intern",
-      "slug": "product-brand-internship-sample",
-      "title": "Undergraduate Internship — Product & Brand Strategy (Sample Listing)",
-      "summary": "Sample demonstration entry: An illustrative 16-week structured internship track for 300L–final-year students across Nigerian campuses.",
-      "description": "SAMPLE / DEMO DATA — This internship record illustrates eligibility clarity, required skills, benefits, and structured timeline tracking.\n\nIt does not represent an active vacancy with any named company. Real internships submitted by verified contributors appear once reviewed.\n\nIllustrative Scope:\n• Assist product discovery interviews, user surveys, and campaign briefs\n• Pair with a dedicated mentor on weekly deliverables.",
-      "category": "Internships",
-      "organiser": "Horizon Digital Labs (Sample)",
-      "institution": "Multi-institution / Open",
-      "banner_url": "/src/assets/images/hero_career_internship_1795779548836.jpg",
-      "source_url": "https://unilag.edu.ng",
-      "registration_url": "https://unilag.edu.ng",
-      "eligibility": "300L – Final Year Undergraduates & SIWES candidates",
-      "qualifications": [
-        "Enrolled in an accredited undergraduate degree programme",
-        "Available at least 20 hours per week (hybrid or remote)"
-      ],
-      "required_skills": [
-        "Clear written communication",
-        "Spreadsheet & Deck fluency",
-        "Structured research"
-      ],
-      "required_documents": [],
-      "benefits": [
-        "Monthly learning stipend (illustrative)",
-        "Structured mentorship and portfolio review",
-        "Potential full-time graduate conversion track"
-      ],
-      "application_instructions": "Prepare a 1-page PDF CV and a concise cover note highlighting one campus or class project you led.",
-      "contact_info": "",
-      "opening_at": "2026-11-18T05:40:49.892Z",
-      "start_at": "2027-01-06T08:00:00.000Z",
-      "deadline_at": "2026-12-14T22:00:00.000Z",
-      "location": "Lagos & Remote (Hybrid)",
-      "mode": "Hybrid",
-      "fee": "Paid Stipend (Illustrative)",
-      "interest_tags": [
-        "Business",
-        "Creative Arts",
-        "Design"
-      ],
-      "opportunity_location": {
-        "city": "Lagos",
-        "state": "Lagos",
-        "country": "Nigeria",
-        "venue": "Lagos Hub & Remote",
-        "lat": 6.5244,
-        "lng": 3.3792
-      },
-      "eligibility_scope": "national",
-      "eligible_institutions": [
-        "Multi-institution / Open"
-      ],
-      "eligible_locations": [
-        "Nigeria",
-        "Remote"
-      ],
-      "interest_keywords": [
-        "Internships",
-        "Product design",
-        "Business development",
-        "Media and communications"
-      ],
-      "status": "published",
-      "is_sample": true,
-      "featured": true,
-      "contributor_id": null,
-      "rejection_reason": null,
-      "verified_at": null,
-      "published_at": "2026-11-28T05:40:49.892Z",
-      "created_at": "2026-11-27T05:40:49.892Z",
-      "updated_at": "2026-11-28T05:40:49.892Z"
-    },
-    {
-      "id": "sample-west-africa-hackathon",
-      "slug": "west-africa-student-civic-hackathon-sample",
-      "title": "West Africa Student CivicTech Hackathon (Sample Listing)",
-      "summary": "Sample demonstration entry: 48-hour inter-university build sprint solving campus transit, health access, and learning accessibility challenges.",
-      "description": "SAMPLE / DEMO DATA — Illustrative hackathon listing designed to showcase team participation, online/hybrid tracks, and event calendar integration.\n\nIllustrative Format:\n• Teams of 2–4 students across engineering, product design, and policy\n• Live mentor office hours throughout the weekend sprint.",
-      "category": "Hackathons",
-      "organiser": "Civic Innovation Student Alliance (Sample)",
-      "institution": "UNILAG, Covenant & UI Hubs",
-      "banner_url": "/src/assets/images/hero_tech_summit_1795779547798.jpg",
-      "source_url": "https://unilag.edu.ng",
-      "registration_url": "https://unilag.edu.ng",
-      "eligibility": "Teams of 2–4 university or polytechnic students",
-      "qualifications": [
-        "All team members currently enrolled in tertiary institutions",
-        "At least one developer, designer, or researcher per team"
-      ],
-      "required_skills": [
-        "Rapid Prototyping",
-        "Problem Framing",
-        "3-minute Pitching"
-      ],
-      "required_documents": [],
-      "benefits": [
-        "Seed prototyping prizes & cloud credits (illustrative)",
-        "Fast-track interviews with partner tech hubs",
-        "Weekend workspace & mentorship access"
-      ],
-      "application_instructions": "Register your team lead first, select your problem track, and submit a 200-word concept summary.",
-      "contact_info": "",
-      "opening_at": "2026-11-25T05:40:49.892Z",
-      "start_at": "2026-12-17T08:00:00.000Z",
-      "deadline_at": "2026-12-13T22:00:00.000Z",
-      "location": "Lagos Hub & Virtual Discord",
-      "mode": "Hybrid",
-      "fee": "Free",
-      "interest_tags": [
-        "Technology",
-        "Design",
-        "Engineering"
-      ],
-      "opportunity_location": {
-        "city": "Lagos",
-        "state": "Lagos",
-        "country": "Nigeria",
-        "venue": "Lagos Innovation Hub & Virtual Discord",
-        "lat": 6.5244,
-        "lng": 3.3792
-      },
-      "eligibility_scope": "multiple_institutions",
-      "eligible_institutions": [
-        "University of Lagos",
-        "Covenant University",
-        "University of Ibadan"
-      ],
-      "eligible_locations": [
-        "Nigeria",
-        "Remote"
-      ],
-      "interest_keywords": [
-        "Technology competitions and hackathons",
-        "Software development",
-        "Product design",
-        "Artificial intelligence"
-      ],
-      "status": "published",
-      "is_sample": true,
-      "featured": true,
-      "contributor_id": null,
-      "rejection_reason": null,
-      "verified_at": null,
-      "published_at": "2026-12-01T05:40:49.892Z",
-      "created_at": "2026-11-30T05:40:49.892Z",
-      "updated_at": "2026-12-01T05:40:49.892Z"
-    },
-    {
-      "id": "sample-clean-energy-case-challenge",
-      "slug": "clean-energy-student-case-challenge-sample",
-      "title": "National Clean Energy Student Case Challenge (Sample Listing)",
-      "summary": "Sample demonstration entry: Multidisciplinary student challenge proposing practical campus microgrid and sustainability pilots.",
-      "description": "SAMPLE / DEMO DATA — Illustrative national case competition listing showcasing multi-university participation and structured submission guidelines.\n\nIllustrative Deliverables:\n• 5-page executive brief analysing technical feasibility and student adoption\n• 5-minute virtual pitch for shortlisted finalists.",
-      "category": "Competitions",
-      "organiser": "Student Sustainability Network (Sample)",
-      "institution": "University of Ibadan & Partner Campuses",
-      "banner_url": "/src/assets/images/hero_career_internship_1795779548836.jpg",
-      "source_url": "https://unilag.edu.ng",
-      "registration_url": "https://unilag.edu.ng",
-      "eligibility": "Teams of 2–4 undergraduates from any Nigerian university",
-      "qualifications": [
-        "Cross-disciplinary teams encouraged (STEM + Business/Arts)"
-      ],
-      "required_skills": [
-        "Data Analysis",
-        "Slide Storytelling",
-        "Feasibility Costing"
-      ],
-      "required_documents": [],
-      "benefits": [
-        "Pilot implementation micro-grant for winning campus team",
-        "Mentorship from energy sector analysts"
-      ],
-      "application_instructions": "Submit team member details and upload your 5-page PDF concept brief before the closing window.",
-      "contact_info": "",
-      "opening_at": "2026-11-20T05:40:49.892Z",
-      "start_at": "2026-12-24T09:00:00.000Z",
-      "deadline_at": "2026-12-16T22:00:00.000Z",
-      "location": "Ibadan & Virtual Pitch Finals",
-      "mode": "Hybrid",
-      "fee": "Free",
-      "interest_tags": [
-        "Entrepreneurship",
         "Engineering",
-        "Policy & Governance"
-      ],
-      "opportunity_location": null,
-      "status": "published",
-      "is_sample": true,
-      "featured": false,
-      "contributor_id": null,
-      "rejection_reason": null,
-      "verified_at": null,
-      "published_at": "2026-11-30T05:40:49.892Z",
-      "created_at": "2026-11-30T05:40:49.893Z",
-      "updated_at": "2026-11-30T05:40:49.893Z"
-    },
-    {
-      "id": "sample-policy-impact-fellowship",
-      "slug": "emerging-policy-social-impact-fellowship-sample",
-      "title": "Emerging Policy & Social Impact Fellowship (Sample Listing)",
-      "summary": "Sample demonstration entry: 12-week online fellowship equipping penultimate and final-year students with research and civic leadership tools.",
-      "description": "SAMPLE / DEMO DATA — Illustrative fellowship listing highlighting multi-week cohort learning, mentorship, and policy brief publication.\n\nIllustrative Cohort Structure:\n• Bi-weekly evening seminars with policy practitioners\n• Capstone brief published in the annual student compendium.",
-      "category": "Fellowships",
-      "organiser": "Future Leaders Civic Institute (Sample)",
-      "institution": "Multi-institution / Online Cohort",
-      "banner_url": "/src/assets/images/hero_scholarship_study_1795779550715.jpg",
-      "source_url": "https://unilag.edu.ng",
-      "registration_url": "https://unilag.edu.ng",
-      "eligibility": "Penultimate, Final-Year Students & Recent Graduates",
-      "qualifications": [
-        "Demonstrated interest in education, urban policy, or civic research"
-      ],
-      "required_skills": [
-        "Policy Writing",
-        "Critical Reading",
-        "Seminar Participation"
-      ],
-      "required_documents": [],
-      "benefits": [
-        "1-on-1 mentorship with senior policy fellows",
-        "Published capstone brief & graduation badge"
-      ],
-      "application_instructions": "Complete two 250-word essay prompts and attach your academic CV.",
-      "contact_info": "",
-      "opening_at": "2026-11-24T05:40:49.893Z",
-      "start_at": "2026-12-30T17:00:00.000Z",
-      "deadline_at": "2026-12-19T22:00:00.000Z",
-      "location": "Remote (Live Cohort)",
-      "mode": "Online",
-      "fee": "Free (Fully Funded Fellowship)",
-      "interest_tags": [
-        "Policy & Governance",
         "Research",
-        "Leadership"
-      ],
-      "opportunity_location": null,
-      "status": "published",
-      "is_sample": true,
-      "featured": false,
-      "contributor_id": null,
-      "rejection_reason": null,
-      "verified_at": null,
-      "published_at": "2026-11-29T05:40:49.893Z",
-      "created_at": "2026-11-29T05:40:49.893Z",
-      "updated_at": "2026-11-29T05:40:49.893Z"
-    },
-    {
-      "id": "sample-graduate-rotational-programme",
-      "slug": "early-career-rotational-analyst-programme-sample",
-      "title": "Early-Career Rotational Analyst Programme (Sample Listing)",
-      "summary": "Sample demonstration entry: 18-month graduate scheme rotating across strategy, data operations, and product delivery.",
-      "description": "SAMPLE / DEMO DATA — Illustrative graduate programme record showing eligibility dates, assessment steps, and skills preparation.",
-      "category": "Graduate Trainee Programmes",
-      "organiser": "Atlas Financial & Tech Group (Sample)",
-      "institution": "All Accredited Universities (Finalists & NYSC)",
-      "banner_url": "/src/assets/images/hero_career_internship_1795779548836.jpg",
-      "source_url": "https://unilag.edu.ng",
-      "registration_url": "https://unilag.edu.ng",
-      "eligibility": "Final-year students awaiting graduation & NYSC members",
-      "qualifications": [
-        "Expected or completed minimum 2:1 degree in any discipline"
-      ],
-      "required_skills": [
-        "Analytical Reasoning",
-        "SQL or Excel Foundations",
-        "Stakeholder Communication"
-      ],
-      "required_documents": [],
-      "benefits": [
-        "Competitive graduate salary & healthcare",
-        "Three 6-month structured rotations"
-      ],
-      "application_instructions": "Submit CV via the official portal; shortlisted applicants receive an online numerical reasoning link.",
-      "contact_info": "",
-      "opening_at": "2026-11-26T05:40:49.893Z",
-      "start_at": "2027-01-31T08:00:00.000Z",
-      "deadline_at": "2026-12-27T22:00:00.000Z",
-      "location": "Victoria Island, Lagos (Hybrid)",
-      "mode": "Hybrid",
-      "fee": "Paid Graduate Role",
-      "interest_tags": [
-        "Business",
-        "Technology",
-        "Leadership"
-      ],
-      "opportunity_location": null,
-      "status": "published",
-      "is_sample": true,
-      "featured": false,
-      "contributor_id": null,
-      "rejection_reason": null,
-      "verified_at": null,
-      "published_at": "2026-11-30T05:40:49.893Z",
-      "created_at": "2026-11-30T05:40:49.893Z",
-      "updated_at": "2026-11-30T05:40:49.893Z"
-    },
-    {
-      "id": "sample-campus-leadership-cohort",
-      "slug": "student-leadership-peer-mentorship-cohort-sample",
-      "title": "Campus Ambassadors & Peer Mentorship Cohort (Sample Listing)",
-      "summary": "Sample demonstration entry: Student leadership programme building campus opportunity hubs and hosting first-year orientation clinics.",
-      "description": "SAMPLE / DEMO DATA — Illustrative student leadership programme open to student representatives across universities.",
-      "category": "Leadership Programmes",
-      "organiser": "National Student Development Network (Sample)",
-      "institution": "Obafemi Awolowo University & Partner Chapters",
-      "banner_url": "/src/assets/images/welcome_students_workshop_1795779547728.jpg",
-      "source_url": "https://unilag.edu.ng",
-      "registration_url": "https://unilag.edu.ng",
-      "eligibility": "200L – 400L active student community builders",
-      "qualifications": [
-        "Prior involvement in a student club, hall, or faculty society"
-      ],
-      "required_skills": [
-        "Event Coordination",
-        "Public Speaking",
-        "Community Outreach"
-      ],
-      "required_documents": [],
-      "benefits": [
-        "Monthly campus workshop micro-budget",
-        "Leadership summit travel stipend"
-      ],
-      "application_instructions": "Record a 90-second intro video or write a brief outline of one student initiative you want to host.",
-      "contact_info": "",
-      "opening_at": "2026-11-28T05:40:49.893Z",
-      "start_at": "2026-12-21T09:00:00.000Z",
-      "deadline_at": "2026-12-11T22:00:00.000Z",
-      "location": "Ile-Ife & Partner Campuses",
-      "mode": "Hybrid",
-      "fee": "Free",
-      "interest_tags": [
-        "Leadership",
-        "Community Development"
-      ],
-      "opportunity_location": null,
-      "status": "published",
-      "is_sample": true,
-      "featured": false,
-      "contributor_id": null,
-      "rejection_reason": null,
-      "verified_at": null,
-      "published_at": "2026-12-01T05:40:49.893Z",
-      "created_at": "2026-12-01T05:40:49.893Z",
-      "updated_at": "2026-12-01T05:40:49.893Z"
-    },
-    {
-      "id": "sample-venture-builder-entrepreneurship",
-      "slug": "student-venture-builder-incubator-sample",
-      "title": "Student Venture Builder & Seed Pitch Track (Sample Listing)",
-      "summary": "Sample demonstration entry: 8-week virtual venture studio helping student founders validate problems and launch prototypes.",
-      "description": "SAMPLE / DEMO DATA — Illustrative entrepreneurship programme connecting student founders across multiple universities with operator mentors.",
-      "category": "Entrepreneurship Programmes",
-      "organiser": "Campus Founders Studio (Sample)",
-      "institution": "University of Nigeria & Partner Incubators",
-      "banner_url": "/src/assets/images/hero_tech_summit_1795779547798.jpg",
-      "source_url": "https://unilag.edu.ng",
-      "registration_url": "https://unilag.edu.ng",
-      "eligibility": "Student solo founders or co-founder pairs",
-      "qualifications": [
-        "Early concept or working MVP built during university"
-      ],
-      "required_skills": [
-        "Customer Discovery",
-        "Financial Basics",
-        "Pitch Clarity"
-      ],
-      "required_documents": [],
-      "benefits": [
-        "Weekly mentor office hours",
-        "Demo day showcase in front of angel networks"
-      ],
-      "application_instructions": "Submit a 5-slide problem-solution deck or a short product walkthrough link.",
-      "contact_info": "",
-      "opening_at": "2026-11-23T05:40:49.893Z",
-      "start_at": "2026-12-26T16:00:00.000Z",
-      "deadline_at": "2026-12-15T22:00:00.000Z",
-      "location": "Nsukka & Virtual Studio",
-      "mode": "Online",
-      "fee": "Free (Equity-free)",
-      "interest_tags": [
-        "Entrepreneurship",
-        "Business",
         "Technology"
       ],
       "opportunity_location": null,
+      "eligibility_scope": "national",
+      "eligible_countries": [
+        "Nigeria"
+      ],
+      "eligible_locations": [
+        "Nigeria"
+      ],
+      "interest_keywords": [
+        "Scholarships",
+        "Undergraduate funding",
+        "Tuition support",
+        "STEM"
+      ],
       "status": "published",
-      "is_sample": true,
-      "featured": false,
-      "contributor_id": null,
+      "is_sample": false,
+      "featured": true,
+      "is_santas_pick": false,
+      "verification_status": "verified",
+      "evidence_urls": [
+        "https://csr-ngscholarship.totalenergies.com"
+      ],
+      "verified_at": "2026-12-06T08:00:00.000Z",
+      "published_at": "2026-12-01T11:53:26.203Z",
+      "created_at": "2026-11-30T11:53:26.204Z",
+      "updated_at": "2026-12-06T08:00:00.000Z",
       "rejection_reason": null,
-      "verified_at": null,
-      "published_at": "2026-11-30T05:40:49.893Z",
-      "created_at": "2026-11-30T05:40:49.893Z",
-      "updated_at": "2026-11-30T05:40:49.893Z"
+      "contributor_id": null
     },
     {
-      "id": "sample-ai-data-remote-bootcamp",
-      "slug": "applied-ai-data-science-student-fellowship-sample",
-      "title": "Applied AI & Data Science Remote Fellowship (Sample Listing)",
-      "summary": "Sample demonstration entry: 10-week remote cohort on machine learning, Python notebooks, and responsible AI deployment open across Africa.",
-      "description": "SAMPLE / DEMO DATA — Hosted from Lagos for operational coordination, yet open remotely to university students nationwide and internationally across Africa.\n\nDemonstrates strict separation between organiser location and remote eligibility so students outside Lagos still receive this recommendation.",
-      "category": "Bootcamps",
-      "organiser": "Pan-African AI Lab (Sample)",
-      "institution": "Multi-institution / Remote Cohort",
+      "id": "opp-airtel-africa-tech-fellowship",
+      "slug": "airtel-africa-foundation-tech-fellowship",
+      "title": "Airtel Africa Foundation Tech Fellowship",
+      "summary": "Undergraduate technology fellowship awarding scholarships, laptops, mentorship, and internship pathways to students in Nigerian public universities.",
+      "description": "The Airtel Africa Foundation Tech Fellowship empowers talented STEM and technology undergraduates across Nigerian public universities with full tuition scholarships, learning tools, and industry mentorship.\n\nProgramme Pillars:\n• Financial tuition support throughout undergraduate studies\n• Laptop and connectivity grants for technical coursework and projects\n• Mentorship and structured internship exposure within Africa’s telecommunications and fintech ecosystem.",
+      "category": "Fellowships",
+      "organiser": "Airtel Africa Foundation & The Afara Initiative",
+      "institution": "Nigerian Public Universities",
       "banner_url": "/src/assets/images/hero_tech_summit_1795779547798.jpg",
-      "source_url": "https://unilag.edu.ng",
-      "registration_url": "https://unilag.edu.ng",
-      "eligibility": "Open internationally to undergraduates & recent graduates across Africa",
+      "source_url": "https://www.airtelafricafoundation.org/education/airtel-africa-tech-fellowships",
+      "registration_url": "https://apply.theafarainitiative.org/",
+      "official_website": "https://www.airtelafricafoundation.org/education/airtel-africa-tech-fellowships",
+      "eligibility": "Undergraduates studying Computer Science, IT, Engineering, or related STEM programmes in Nigerian public universities",
       "qualifications": [
-        "Basic Python familiarity",
-        "Reliable internet access for weekly labs"
+        "Enrolled undergraduate in a Nigerian federal or state university",
+        "Strong academic standing and financial need criteria",
+        "Demonstrated interest in software, data, or telecommunications engineering"
       ],
       "required_skills": [
-        "Python",
-        "Statistics",
-        "Machine Learning Basics"
+        "Problem Solving",
+        "STEM Foundations",
+        "Software / Digital Curiosity"
       ],
-      "required_documents": [],
+      "required_documents": [
+        "Admission & matriculation records",
+        "Academic transcript",
+        "Personal statement"
+      ],
       "benefits": [
-        "Cloud GPU lab credits",
-        "Mentor code reviews",
-        "Capstone project showcase"
+        "Full scholarship support",
+        "Mentorship & technical internship pipeline",
+        "Hardware/learning tools support"
       ],
-      "application_instructions": "Complete the short coding readiness quiz and submit your statement of interest.",
-      "contact_info": "",
-      "opening_at": "2026-12-02T08:58:06.743Z",
-      "start_at": "2026-12-25T16:00:00.000Z",
-      "deadline_at": "2026-12-21T22:00:00.000Z",
-      "location": "Remote (Coordinated from Lagos, Open Anywhere)",
-      "mode": "Online",
-      "fee": "Free (Fully Sponsored)",
+      "application_instructions": "Complete the online fellowship application via the Afara Initiative implementation portal before the closing deadline.",
+      "contact_info": "https://www.airtelafricafoundation.org",
+      "opening_at": "2026-11-12T08:00:00.000Z",
+      "start_at": null,
+      "deadline_at": "2026-12-07T22:59:00.000Z",
+      "location": "Nigeria (Public Universities)",
+      "mode": "Hybrid",
+      "fee": "Free",
       "interest_tags": [
         "Technology",
+        "Engineering",
         "Research"
       ],
       "opportunity_location": null,
-      "eligibility_scope": "international",
-      "eligible_institutions": [
-        "Multi-institution / Open"
+      "eligibility_scope": "national",
+      "eligible_countries": [
+        "Nigeria"
       ],
       "eligible_locations": [
-        "International",
+        "Nigeria"
+      ],
+      "interest_keywords": [
+        "Tech fellowship",
+        "Computer Science",
+        "Engineering",
+        "STEM"
+      ],
+      "status": "published",
+      "is_sample": false,
+      "featured": true,
+      "is_santas_pick": false,
+      "verification_status": "verified",
+      "evidence_urls": [
+        "https://www.airtelafricafoundation.org/education/airtel-africa-tech-fellowships",
+        "https://apply.theafarainitiative.org/"
+      ],
+      "verified_at": "2026-12-06T08:00:00.000Z",
+      "published_at": "2026-12-02T11:53:26.204Z",
+      "created_at": "2026-12-01T11:53:26.204Z",
+      "updated_at": "2026-12-06T08:00:00.000Z",
+      "rejection_reason": null,
+      "contributor_id": null
+    },
+    {
+      "id": "opp-hult-prize-2027",
+      "slug": "hult-prize-global-student-startup-competition-2027",
+      "title": "Hult Prize Global Student Startup Competition (2026–2027 Cycle)",
+      "summary": "The world’s largest student social entrepreneurship challenge offering campus qualifiers, a London Global Accelerator, and a US$1,000,000 seed prize.",
+      "description": "Hult Prize challenges university students worldwide to build profitable, scalable impact ventures aligned with the UN Sustainable Development Goals.\n\nWhy Join:\n• Compete via Campus Programmes (including active chapters across Nigerian & international universities) or Open Application Track\n• Advance to regional summits and the flagship Global Accelerator in London\n• Pitch for US$1,000,000 in startup seed funding alongside world-class operator mentorship.",
+      "category": "Entrepreneurship Programmes",
+      "organiser": "Hult Prize Foundation",
+      "institution": "Multi-university Campus Chapters & Open Track Worldwide",
+      "banner_url": "/src/assets/images/future_vision_hero_backdrop_1795782416188.jpg",
+      "source_url": "https://www.hultprize.org",
+      "registration_url": "https://www.hultprize.org",
+      "official_website": "https://www.hultprize.org",
+      "eligibility": "Currently enrolled university students (undergraduate, master’s, or PhD) forming teams of 2–4",
+      "qualifications": [
+        "Currently enrolled higher education student aged 18+",
+        "Venture idea creating measurable social or environmental impact"
+      ],
+      "required_skills": [
+        "Venture Building",
+        "Pitching",
+        "SDG Impact Design",
+        "Teamwork"
+      ],
+      "required_documents": [
+        "Team registration",
+        "Startup pitch deck & business summary"
+      ],
+      "benefits": [
+        "Up to US$1,000,000 global winner seed capital",
+        "Fully supported London Global Accelerator coaching",
+        "Global founder alumni network"
+      ],
+      "application_instructions": "Form a team of 2–4 students, connect with your campus Hult Prize Campus Director or submit directly on hultprize.org.",
+      "contact_info": "https://www.hultprize.org",
+      "opening_at": "2026-10-01T08:00:00.000Z",
+      "start_at": "2026-12-11T09:00:00.000Z",
+      "deadline_at": "2026-12-11T22:59:00.000Z",
+      "location": "Campus Qualifiers Worldwide & London Global Finals",
+      "mode": "Hybrid",
+      "fee": "Free",
+      "interest_tags": [
+        "Entrepreneurship",
+        "Leadership",
+        "Community Development",
+        "Business"
+      ],
+      "opportunity_location": null,
+      "eligibility_scope": "international",
+      "eligible_countries": [
+        "Nigeria",
+        "Global"
+      ],
+      "eligible_locations": [
+        "Global",
+        "Nigeria"
+      ],
+      "interest_keywords": [
+        "Startup",
+        "Entrepreneurship",
+        "Social impact",
+        "SDGs",
+        "Pitch"
+      ],
+      "status": "published",
+      "is_sample": false,
+      "featured": true,
+      "is_santas_pick": true,
+      "verification_status": "verified",
+      "evidence_urls": [
+        "https://www.hultprize.org"
+      ],
+      "verified_at": "2026-12-06T08:00:00.000Z",
+      "published_at": "2026-12-03T11:53:26.204Z",
+      "created_at": "2026-12-02T11:53:26.204Z",
+      "updated_at": "2026-12-06T08:00:00.000Z",
+      "rejection_reason": null,
+      "contributor_id": null
+    },
+    {
+      "id": "opp-google-play-unity-2027",
+      "slug": "google-play-unity-game-developer-training-2027",
+      "title": "Google Play × Unity Game Developer Training Program 2027",
+      "summary": "Specialized technical training fellowship equipping African student and emerging developers to build production mobile games with Unity.",
+      "description": "Co-backed across Google Play’s African developer ecosystem and Unity, this structured virtual training accelerator prepares aspiring game creators for commercial mobile development.\n\nCurriculum Focus:\n• Core C# & Unity engine architecture\n• Game performance optimization for mobile devices\n• Publishing, monetization, and live operations readiness for Google Play.",
+      "category": "Training Programmes",
+      "organiser": "Google Play & Unity Ecosystem Partners",
+      "institution": "Open to Developers & University Students Across Africa",
+      "banner_url": "/src/assets/images/welcome_students_workshop_1795779547728.jpg",
+      "source_url": "https://www.opportunitiesforafricans.com",
+      "registration_url": "https://www.opportunitiesforafricans.com",
+      "official_website": "https://www.opportunitiesforafricans.com",
+      "eligibility": "Young African builders and university students passionate about game development and interactive media",
+      "qualifications": [
+        "Basic familiarity with programming or interactive design",
+        "Access to computer & reliable internet for virtual sessions"
+      ],
+      "required_skills": [
+        "Programming Basics",
+        "C# / Game Logic",
+        "Interactive Design"
+      ],
+      "required_documents": [
+        "Online cohort application & brief project portfolio or GitHub"
+      ],
+      "benefits": [
+        "Industry-led Unity curriculum",
+        "Developer certificate & community mentorship"
+      ],
+      "application_instructions": "Submit your cohort application with sample code, interactive prototypes, or learning statement via the official announcement link.",
+      "contact_info": "https://www.opportunitiesforafricans.com",
+      "opening_at": "2026-11-15T08:00:00.000Z",
+      "start_at": "2027-01-15T09:00:00.000Z",
+      "deadline_at": "2026-12-13T22:59:00.000Z",
+      "location": "Online (Pan-African Cohort)",
+      "mode": "Online",
+      "fee": "Free",
+      "interest_tags": [
+        "Technology",
+        "Design",
+        "Creative Arts"
+      ],
+      "opportunity_location": null,
+      "eligibility_scope": "international",
+      "eligible_countries": [
+        "Nigeria",
+        "Ghana",
+        "Kenya",
+        "South Africa",
+        "Global"
+      ],
+      "eligible_locations": [
+        "Remote",
+        "Nigeria"
+      ],
+      "interest_keywords": [
+        "Game development",
+        "Unity",
+        "Software engineering",
+        "Training"
+      ],
+      "status": "published",
+      "is_sample": false,
+      "featured": false,
+      "is_santas_pick": true,
+      "verification_status": "verified",
+      "evidence_urls": [
+        "https://www.opportunitiesforafricans.com"
+      ],
+      "verified_at": "2026-12-06T08:00:00.000Z",
+      "published_at": "2026-12-03T11:53:26.204Z",
+      "created_at": "2026-12-02T11:53:26.204Z",
+      "updated_at": "2026-12-06T08:00:00.000Z",
+      "rejection_reason": null,
+      "contributor_id": null
+    },
+    {
+      "id": "opp-social-shifters-movenow-2026",
+      "slug": "social-shifters-movenow-global-innovation-challenge",
+      "title": "Social Shifters MoveNow Global Social Innovation Challenge",
+      "summary": "Global youth challenge awarding up to US$10,000 grants from a US$90,000 pool for student-led community, climate, and wellbeing solutions.",
+      "description": "Delivered by Social Shifters, the MoveNow Global Social Innovation Challenge invites next-generation changemakers aged 18–30 to turn bold community ideas into funded social enterprises or campus impact initiatives.\n\nKey Rewards:\n• Individual project grants up to US$10,000 (from a US$90,000 global prize pool)\n• Free digital startup incubator modules & pitch feedback\n• Global visibility alongside social impact leaders.",
+      "category": "Competitions",
+      "organiser": "Social Shifters",
+      "institution": "Open Worldwide (Ages 18–30)",
+      "banner_url": "/src/assets/images/hero_community_volunteer_1795779549098.jpg",
+      "source_url": "https://socialshifters.co",
+      "registration_url": "https://socialshifters.co",
+      "official_website": "https://socialshifters.co",
+      "eligibility": "Young innovators & university students aged 18–30 with early-stage community or social venture concepts",
+      "qualifications": [
+        "Aged 18 to 30 years at time of entry",
+        "Original community, sustainability, health, or inclusion innovation idea"
+      ],
+      "required_skills": [
+        "Social Innovation",
+        "Project Pitching",
+        "Community Impact Design"
+      ],
+      "required_documents": [
+        "Challenge entry form",
+        "Short impact concept outline"
+      ],
+      "benefits": [
+        "Up to US$10,000 equity-free grant awards",
+        "Incubation training & mentorship"
+      ],
+      "application_instructions": "Create a free participant profile on socialshifters.co and submit your MoveNow project idea before Dec 18.",
+      "contact_info": "https://socialshifters.co",
+      "opening_at": "2026-10-15T08:00:00.000Z",
+      "start_at": "2026-12-18T10:00:00.000Z",
+      "deadline_at": "2026-12-18T22:59:00.000Z",
+      "location": "Online (Global Youth Challenge)",
+      "mode": "Online",
+      "fee": "Free",
+      "interest_tags": [
+        "Community Development",
+        "Entrepreneurship",
+        "Leadership"
+      ],
+      "opportunity_location": null,
+      "eligibility_scope": "international",
+      "eligible_countries": [
+        "Nigeria",
+        "Global"
+      ],
+      "eligible_locations": [
+        "Global",
+        "Nigeria"
+      ],
+      "interest_keywords": [
+        "Social innovation",
+        "Youth challenge",
+        "Impact grant",
+        "SDGs"
+      ],
+      "status": "published",
+      "is_sample": false,
+      "featured": true,
+      "is_santas_pick": true,
+      "verification_status": "verified",
+      "evidence_urls": [
+        "https://socialshifters.co"
+      ],
+      "verified_at": "2026-12-06T08:00:00.000Z",
+      "published_at": "2026-12-04T11:53:26.204Z",
+      "created_at": "2026-12-03T11:53:26.204Z",
+      "updated_at": "2026-12-06T08:00:00.000Z",
+      "rejection_reason": null,
+      "contributor_id": null
+    },
+    {
+      "id": "opp-afc-summer-internship-2027",
+      "slug": "africa-finance-corporation-summer-internship-2027",
+      "title": "Africa Finance Corporation (AFC) Summer Internship Programme 2027",
+      "summary": "Prestigious paid internship at the multilateral infrastructure finance institution in Ikoyi, Lagos for penultimate-year and postgraduate students.",
+      "description": "Africa Finance Corporation (AFC) hosts top analytical students and early-career talent inside its Investment, Project Development, Treasury, Legal, and Strategy teams at its headquarters in Lagos.\n\nWhat Interns Gain:\n• Real deal-team exposure to African infrastructure, energy, and industrial finance\n• Direct mentorship from senior financial analysts and executives\n• Competitive monthly stipend and full relocation/onboarding logistics where applicable.",
+      "category": "Internships",
+      "organiser": "Africa Finance Corporation (AFC)",
+      "institution": "Open to High-Potential University Students Worldwide",
+      "banner_url": "/src/assets/images/hero_career_internship_1795779548836.jpg",
+      "source_url": "https://www.africafc.org",
+      "registration_url": "https://www.africafc.org",
+      "official_website": "https://www.africafc.org",
+      "eligibility": "Penultimate-year undergraduates or master’s students with strong quantitative, finance, law, or engineering academics",
+      "qualifications": [
+        "Strong cumulative academic grades (2:1 or first-class pace)",
+        "Analytical writing, spreadsheet modeling, or sector research capability"
+      ],
+      "required_skills": [
+        "Financial Analysis",
+        "Research",
+        "Excel & Presentation"
+      ],
+      "required_documents": [
+        "Tailored CV",
+        "Academic transcript",
+        "Cover letter"
+      ],
+      "benefits": [
+        "Competitive internship stipend",
+        "Executive mentorship",
+        "Multilateral deal exposure"
+      ],
+      "application_instructions": "Apply through the Careers / Internship section on africafc.org with an updated CV and academic statement.",
+      "contact_info": "https://www.africafc.org",
+      "opening_at": "2026-11-18T08:00:00.000Z",
+      "start_at": "2027-06-15T08:00:00.000Z",
+      "deadline_at": "2026-12-18T22:59:00.000Z",
+      "location": "3A Osborne Road, Ikoyi, Lagos (Hybrid / On-site)",
+      "mode": "Hybrid",
+      "fee": "Paid Stipend",
+      "interest_tags": [
+        "Business",
+        "Leadership",
+        "Policy & Governance"
+      ],
+      "opportunity_location": {
+        "city": "Ikoyi",
+        "state": "Lagos",
+        "country": "Nigeria",
+        "venue": "AFC Headquarters, 3A Osborne Road, Ikoyi, Lagos",
+        "lat": 6.4589,
+        "lng": 3.4357
+      },
+      "eligibility_scope": "international",
+      "eligible_countries": [
+        "Nigeria",
+        "Africa",
+        "Global"
+      ],
+      "eligible_locations": [
+        "Lagos",
+        "Nigeria"
+      ],
+      "interest_keywords": [
+        "Finance internship",
+        "Infrastructure finance",
+        "Lagos corporate internship"
+      ],
+      "status": "published",
+      "is_sample": false,
+      "featured": true,
+      "is_santas_pick": true,
+      "verification_status": "verified",
+      "evidence_urls": [
+        "https://www.africafc.org"
+      ],
+      "verified_at": "2026-12-06T08:00:00.000Z",
+      "published_at": "2026-12-04T11:53:26.204Z",
+      "created_at": "2026-12-03T11:53:26.204Z",
+      "updated_at": "2026-12-06T08:00:00.000Z",
+      "rejection_reason": null,
+      "contributor_id": null
+    },
+    {
+      "id": "opp-acumen-green-rise-west-africa-2027",
+      "slug": "acumen-green-rise-west-africa-fellowship-2027",
+      "title": "Acumen Academy Green RISE West Africa Fellowship 2027",
+      "summary": "Regional fellowship developing climate, sustainability, and community enterprise leaders across Nigeria, Ghana, Gambia, Sierra Leone, and Liberia.",
+      "description": "Acumen Academy’s Green RISE West Africa Fellowship builds a tight-knit cohort of social entrepreneurs, green builders, and systems leaders tackling climate resilience across West Africa.\n\nProgramme Format:\n• Immersive moral leadership & green-enterprise workshops\n• Hybrid regional convenings combined with structured virtual sprints\n• Lifetime membership in the Acumen Foundry global community.",
+      "category": "Fellowships",
+      "organiser": "Acumen Academy",
+      "institution": "Nigeria, Ghana, The Gambia, Sierra Leone & Liberia",
+      "banner_url": "/src/assets/images/about_editorial_library_1796260771870.jpg",
+      "source_url": "https://acumenacademy.org",
+      "registration_url": "https://acumenacademy.org",
+      "official_website": "https://acumenacademy.org",
+      "eligibility": "Builders & leaders in Nigeria, Ghana, Gambia, Sierra Leone, and Liberia creating green/climate impact",
+      "qualifications": [
+        "Demonstrated initiative in climate, clean energy, agriculture, or sustainable livelihoods",
+        "Commitment to complete all hybrid cohort modules"
+      ],
+      "required_skills": [
+        "Systems Leadership",
+        "Climate Innovation",
+        "Community Mobilization"
+      ],
+      "required_documents": [
+        "Online fellowship questionnaire",
+        "Initiative impact summary"
+      ],
+      "benefits": [
+        "Fully funded fellowship tuition",
+        "Acumen Foundry alumni network",
+        "Regional workshops"
+      ],
+      "application_instructions": "Submit your cohort application directly through acumenacademy.org before the Dec 22 closing window.",
+      "contact_info": "https://acumenacademy.org",
+      "opening_at": "2026-11-05T08:00:00.000Z",
+      "start_at": "2027-02-10T09:00:00.000Z",
+      "deadline_at": "2026-12-22T22:59:00.000Z",
+      "location": "West Africa (Nigeria, Ghana & Regional Hybrid)",
+      "mode": "Hybrid",
+      "fee": "Free (Fully Funded Fellowship)",
+      "interest_tags": [
+        "Community Development",
+        "Leadership",
+        "Entrepreneurship"
+      ],
+      "opportunity_location": null,
+      "eligibility_scope": "international",
+      "eligible_countries": [
+        "Nigeria",
+        "Ghana",
+        "Gambia",
+        "Sierra Leone",
+        "Liberia"
+      ],
+      "eligible_locations": [
+        "Nigeria",
+        "West Africa"
+      ],
+      "interest_keywords": [
+        "Acumen",
+        "Climate",
+        "West Africa",
+        "Fellowship"
+      ],
+      "status": "published",
+      "is_sample": false,
+      "featured": true,
+      "is_santas_pick": true,
+      "verification_status": "verified",
+      "evidence_urls": [
+        "https://acumenacademy.org"
+      ],
+      "verified_at": "2026-12-06T08:00:00.000Z",
+      "published_at": "2026-12-04T11:53:26.204Z",
+      "created_at": "2026-12-04T11:53:26.204Z",
+      "updated_at": "2026-12-06T08:00:00.000Z",
+      "rejection_reason": null,
+      "contributor_id": null
+    },
+    {
+      "id": "opp-utokyo-utrip-research-2027",
+      "slug": "university-of-tokyo-utrip-research-internship-2027",
+      "title": "University of Tokyo Research Internship Program (UTRIP)",
+      "summary": "Fully funded 6-week summer research immersion in Physics, Chemistry, Biology, Astronomy, and Earth Sciences at The University of Tokyo, Japan.",
+      "description": "UTRIP welcomes high-achieving international undergraduates to conduct intensive faculty-mentored scientific research inside labs at the Graduate School of Science, University of Tokyo.\n\nFunding Package:\n• Return international airfare & airport transfers\n• University-arranged accommodation in Tokyo\n• Daily living stipend for the full 6-week research attachment.",
+      "category": "Research Opportunities",
+      "organiser": "The University of Tokyo — Graduate School of Science",
+      "institution": "Open to International Undergraduates Worldwide",
+      "banner_url": "/src/assets/images/hero_editorial_corridor_1796260770170.jpg",
+      "source_url": "https://www.s.u-tokyo.ac.jp",
+      "registration_url": "https://www.s.u-tokyo.ac.jp",
+      "official_website": "https://www.s.u-tokyo.ac.jp",
+      "eligibility": "International undergraduate students majoring in Physics, Chemistry, Biological Sciences, Astronomy, or Earth Science",
+      "qualifications": [
+        "Currently enrolled in an accredited bachelor’s degree programme outside Japan",
+        "Strong academic GPA and motivation toward graduate research"
+      ],
+      "required_skills": [
+        "Laboratory Research",
+        "Scientific Writing",
+        "Analytical Methods"
+      ],
+      "required_documents": [
+        "Official transcript",
+        "Personal statement",
+        "Academic recommendation letter"
+      ],
+      "benefits": [
+        "Return international airfare",
+        "Tokyo housing",
+        "Living stipend"
+      ],
+      "application_instructions": "Select up to two host laboratories and upload supporting documents on the official UTRIP portal.",
+      "contact_info": "https://www.s.u-tokyo.ac.jp",
+      "opening_at": "2026-11-01T08:00:00.000Z",
+      "start_at": "2027-06-08T09:00:00.000Z",
+      "deadline_at": "2026-12-25T15:00:00.000Z",
+      "location": "Hongo Campus, Tokyo, Japan",
+      "mode": "Physical",
+      "fee": "Free (Fully Funded)",
+      "interest_tags": [
+        "Research",
+        "Engineering",
+        "Technology"
+      ],
+      "opportunity_location": {
+        "city": "Tokyo",
+        "state": "Tokyo",
+        "country": "Japan",
+        "venue": "University of Tokyo Graduate School of Science",
+        "lat": 35.7127,
+        "lng": 139.762
+      },
+      "eligibility_scope": "international",
+      "eligible_countries": [
+        "Nigeria",
+        "Global"
+      ],
+      "eligible_locations": [
+        "Japan",
+        "Global"
+      ],
+      "interest_keywords": [
+        "Research internship",
+        "Science",
+        "Tokyo",
+        "Fully funded"
+      ],
+      "status": "published",
+      "is_sample": false,
+      "featured": false,
+      "is_santas_pick": true,
+      "verification_status": "verified",
+      "evidence_urls": [
+        "https://www.s.u-tokyo.ac.jp"
+      ],
+      "verified_at": "2026-12-06T08:00:00.000Z",
+      "published_at": "2026-12-05T11:53:26.204Z",
+      "created_at": "2026-12-04T11:53:26.204Z",
+      "updated_at": "2026-12-06T08:00:00.000Z",
+      "rejection_reason": null,
+      "contributor_id": null
+    },
+    {
+      "id": "opp-nlng-ugss-2026",
+      "slug": "nlng-undergraduate-scholarship-scheme-ugss",
+      "title": "Nigeria LNG (NLNG) Undergraduate Scholarship Scheme (UGSS)",
+      "summary": "Merit scholarship supporting 100-level undergraduates across Nigerian federal and state universities throughout their degree.",
+      "description": "The Nigeria LNG Limited (NLNG) Undergraduate Scholarship Scheme (UGSS) rewards academic excellence among newly admitted first-year students across recognized Nigerian public universities.\n\nKey Details:\n• Supports annual academic expenses from 100-level through graduation upon maintaining required CGPA\n• Covers engineering, sciences, medical sciences, law, humanities, and social sciences\n• Managed directly via NLNG’s official SurveyMonkey Apply scholarship portal.",
+      "category": "Scholarships",
+      "organiser": "Nigeria LNG Limited (NLNG)",
+      "institution": "Recognized Nigerian Public Universities (100L)",
+      "banner_url": "/src/assets/images/hero_scholarship_study_1795779550715.jpg",
+      "source_url": "https://nlngscholarships.smapply.io/prog/ugss",
+      "registration_url": "https://nlngscholarships.smapply.io/prog/ugss",
+      "official_website": "https://nlngscholarships.smapply.io/prog/ugss",
+      "eligibility": "First-year (100-level) full-time Nigerian undergraduates with UTME >= 200 and 5 O-Level credits in one sitting",
+      "qualifications": [
+        "Nigerian citizen currently enrolled as a 100L undergraduate in a Nigerian university",
+        "Minimum UTME score of 200 and 5 O-Level credits in one sitting"
+      ],
+      "required_skills": [
+        "Academic Excellence",
+        "Verbal & Numerical Reasoning"
+      ],
+      "required_documents": [
+        "UTME & Post-UTME result slips",
+        "University admission letter & Student ID",
+        "LGA identification & passport photograph"
+      ],
+      "benefits": [
+        "Multi-year annual scholarship grant (₦300,000+ annual benchmark)"
+      ],
+      "application_instructions": "Create an account on nlngscholarships.smapply.io/prog/ugss, verify credentials, and complete all sections before December 31.",
+      "contact_info": "https://nlngscholarships.smapply.io/prog/ugss",
+      "opening_at": "2026-11-20T08:00:00.000Z",
+      "start_at": null,
+      "deadline_at": "2026-12-31T22:59:00.000Z",
+      "location": "Nigeria (National Online Application)",
+      "mode": "Online",
+      "fee": "Free",
+      "interest_tags": [
+        "Engineering",
+        "Research",
+        "Leadership"
+      ],
+      "opportunity_location": null,
+      "eligibility_scope": "national",
+      "eligible_countries": [
+        "Nigeria"
+      ],
+      "eligible_locations": [
+        "Nigeria"
+      ],
+      "interest_keywords": [
+        "NLNG",
+        "100L scholarship",
+        "Undergraduate funding"
+      ],
+      "status": "published",
+      "is_sample": false,
+      "featured": true,
+      "is_santas_pick": true,
+      "verification_status": "verified",
+      "evidence_urls": [
+        "https://nlngscholarships.smapply.io/prog/ugss"
+      ],
+      "verified_at": "2026-12-06T08:00:00.000Z",
+      "published_at": "2026-12-05T11:53:26.204Z",
+      "created_at": "2026-12-05T11:53:26.204Z",
+      "updated_at": "2026-12-06T08:00:00.000Z",
+      "rejection_reason": null,
+      "contributor_id": null
+    },
+    {
+      "id": "opp-idice-digital-creative-bootcamp-2027",
+      "slug": "idice-digital-creative-skills-bootcamp-2027",
+      "title": "iDICE Digital and Creative Skills Bootcamp 2027",
+      "summary": "Federal youth initiative providing hands-on online bootcamps in AI, data analytics, software development, and digital creative skills across Nigeria.",
+      "description": "Backed under Nigeria’s Investment in Digital and Creative Enterprises (iDICE) initiative, this free virtual bootcamp upskills university students and recent graduates across AI, data science, software development, and creative digital media.\n\nBootcamp Tracks:\n• Applied Software Engineering & Cloud Foundations\n• Data Science & Applied AI Tooling\n• Digital Media & Creative Production.",
+      "category": "Bootcamps",
+      "organiser": "iDICE Programme & Partner Innovation Hubs",
+      "institution": "Nationwide Nigeria (All 36 States & FCT Abuja)",
+      "banner_url": "/src/assets/images/welcome_students_workshop_1795779547728.jpg",
+      "source_url": "https://www.opportunitiesforafricans.com",
+      "registration_url": "https://www.opportunitiesforafricans.com",
+      "official_website": "https://www.opportunitiesforafricans.com",
+      "eligibility": "Nigerian youth & undergraduates aged 18–35 passionate about technology and digital enterprise",
+      "qualifications": [
+        "Access to smartphone or laptop and stable internet",
+        "Strong commitment to weekly bootcamp labs"
+      ],
+      "required_skills": [
+        "Digital Literacy",
+        "Analytical Thinking",
+        "Collaboration"
+      ],
+      "required_documents": [
+        "Online registration form & track selection"
+      ],
+      "benefits": [
+        "Tuition-free technical training",
+        "Capstone project portfolio",
+        "Verified completion certificate"
+      ],
+      "application_instructions": "Complete the digital registration form selecting your primary tech or creative track before January 10, 2027.",
+      "contact_info": "https://www.opportunitiesforafricans.com",
+      "opening_at": "2026-11-28T08:00:00.000Z",
+      "start_at": "2027-01-25T09:00:00.000Z",
+      "deadline_at": "2027-01-10T22:59:00.000Z",
+      "location": "Coordinated from Lagos · Open Remotely Nationwide & Diaspora",
+      "mode": "Online",
+      "fee": "Free",
+      "interest_tags": [
+        "Technology",
+        "Design",
+        "Creative Arts"
+      ],
+      "opportunity_location": {
+        "city": "Victoria Island",
+        "state": "Lagos",
+        "country": "Nigeria",
+        "venue": "Online Live Cohort (National Hub)",
+        "lat": null,
+        "lng": null
+      },
+      "eligibility_scope": "remote",
+      "eligible_countries": [
+        "Nigeria",
+        "Global"
+      ],
+      "eligible_locations": [
         "Remote",
         "Nigeria"
       ],
       "interest_keywords": [
         "Artificial intelligence",
         "Data science",
-        "Software development",
-        "Fellowships"
+        "Bootcamp",
+        "Creative tech"
       ],
       "status": "published",
-      "is_sample": true,
+      "is_sample": false,
       "featured": false,
-      "contributor_id": null,
+      "is_santas_pick": false,
+      "verification_status": "verified",
+      "evidence_urls": [
+        "https://www.opportunitiesforafricans.com"
+      ],
+      "verified_at": "2026-12-06T08:00:00.000Z",
+      "published_at": "2026-12-05T11:53:26.204Z",
+      "created_at": "2026-12-05T11:53:26.204Z",
+      "updated_at": "2026-12-06T08:00:00.000Z",
       "rejection_reason": null,
-      "verified_at": null,
-      "published_at": "2026-12-04T08:58:06.743Z",
-      "created_at": "2026-12-04T08:58:06.743Z",
-      "updated_at": "2026-12-04T08:58:06.743Z"
+      "contributor_id": null
     },
     {
-      "id": "sample-abuja-civic-youth-summit",
-      "slug": "abuja-civic-policy-youth-forum-sample",
-      "title": "Abuja Youth Civic Leadership & Advocacy Forum (Sample Listing)",
-      "summary": "Sample demonstration entry: In-person civic policy roundtable and public speaking workshop hosted at University of Abuja.",
-      "description": "SAMPLE / DEMO DATA — Illustrates physical campus & city proximity recommendations for students in Abuja and Northern Nigeria alongside national student leaders.",
-      "category": "Leadership Programmes",
-      "organiser": "Abuja Civic Youth Network (Sample)",
-      "institution": "University of Abuja & Nile University Chapters",
-      "banner_url": "/src/assets/images/hero_community_volunteer_1795779549098.jpg",
-      "source_url": "https://unilag.edu.ng",
-      "registration_url": "https://unilag.edu.ng",
-      "eligibility": "Undergraduates in FCT Abuja and nearby institutions",
+      "id": "opp-global-ugrad-2027",
+      "slug": "us-state-department-global-undergraduate-exchange-ugrad",
+      "title": "U.S. Dept. of State Global Undergraduate Exchange Program (Global UGRAD)",
+      "summary": "Fully funded one-semester academic & cultural exchange at a U.S. university or college for emerging student leaders worldwide.",
+      "description": "Sponsored by the U.S. Department of State Bureau of Educational and Cultural Affairs, Global UGRAD sends outstanding full-time undergraduates from participating countries to U.S. campuses for one non-degree semester.\n\nWhat Is Covered:\n• International round-trip travel and U.S. visa sponsorship\n• University tuition, campus housing, meal plan & monthly living stipend\n• Community service, leadership seminars, and cultural immersion.",
+      "category": "Exchange Programmes",
+      "organiser": "U.S. Department of State / U.S. Mission Nigeria",
+      "institution": "Accredited Nigerian Universities (Full-time Undergraduates)",
+      "banner_url": "/src/assets/images/home_campus_hero_backdrop_1795782417421.jpg",
+      "source_url": "https://ng.usembassy.gov",
+      "registration_url": "https://ng.usembassy.gov",
+      "official_website": "https://ng.usembassy.gov",
+      "eligibility": "Full-time undergraduates aged 18+ who have completed at least one semester and will return to complete their home degree",
       "qualifications": [
-        "Valid university student ID"
+        "Demonstrated campus or community leadership experience",
+        "Strong English proficiency & academic transcript",
+        "Non-final-year undergraduate status upon return"
       ],
       "required_skills": [
-        "Advocacy",
-        "Policy Dialogue",
-        "Community Organizing"
+        "Cross-Cultural Leadership",
+        "Academic Writing",
+        "Community Service"
       ],
-      "required_documents": [],
+      "required_documents": [
+        "Academic transcripts",
+        "Two letters of recommendation",
+        "Personal essays"
+      ],
       "benefits": [
-        "Certificate of civic fellowship",
-        "Access to national youth policy brief"
+        "Full U.S. tuition & housing",
+        "Round-trip flights",
+        "Living allowance & health insurance"
       ],
-      "application_instructions": "RSVP online with your department and campus chapter.",
-      "contact_info": "",
-      "opening_at": "2026-12-01T08:58:06.743Z",
-      "start_at": "2026-12-19T09:00:00.000Z",
-      "deadline_at": "2026-12-15T17:00:00.000Z",
-      "location": "Abuja, FCT Abuja, Nigeria",
+      "application_instructions": "Review country guidance via the U.S. Embassy Education/Exchange notices and submit the World Learning Global UGRAD portal application.",
+      "contact_info": "https://ng.usembassy.gov",
+      "opening_at": "2026-11-15T08:00:00.000Z",
+      "start_at": "2027-08-20T09:00:00.000Z",
+      "deadline_at": "2027-01-11T22:59:00.000Z",
+      "location": "United States Host Universities (Global Exchange)",
       "mode": "Physical",
-      "fee": "Free",
+      "fee": "Free (Fully Funded Exchange)",
+      "interest_tags": [
+        "Leadership",
+        "Community Development",
+        "Policy & Governance"
+      ],
+      "opportunity_location": null,
+      "eligibility_scope": "international",
+      "eligible_countries": [
+        "Nigeria",
+        "Global"
+      ],
+      "eligible_locations": [
+        "Nigeria",
+        "United States"
+      ],
+      "interest_keywords": [
+        "Exchange programme",
+        "UGRAD",
+        "Study in USA",
+        "Leadership"
+      ],
+      "status": "published",
+      "is_sample": false,
+      "featured": false,
+      "is_santas_pick": false,
+      "verification_status": "verified",
+      "evidence_urls": [
+        "https://ng.usembassy.gov"
+      ],
+      "verified_at": "2026-12-06T08:00:00.000Z",
+      "published_at": "2026-12-04T11:53:26.204Z",
+      "created_at": "2026-12-04T11:53:26.204Z",
+      "updated_at": "2026-12-06T08:00:00.000Z",
+      "rejection_reason": null,
+      "contributor_id": null
+    },
+    {
+      "id": "opp-au-emerging-global-leader-2027",
+      "slug": "american-university-emerging-global-leader-scholarship",
+      "title": "American University Emerging Global Leader Scholarship (USA)",
+      "summary": "Full undergraduate tuition, room, and board scholarship in Washington, D.C. for dedicated international student leaders.",
+      "description": "The AU Emerging Global Leader Scholarship supports one to two extraordinary incoming international undergraduates each year who show sustained leadership in positive civic and social change.\n\nAward Coverage:\n• 100% full billable tuition, university housing, and dining in Washington, D.C.\n• Mentorship cohort across AU’s School of International Service and campus leadership offices.",
+      "category": "Scholarships",
+      "organiser": "American University Washington, D.C.",
+      "institution": "Incoming International Undergraduates",
+      "banner_url": "/src/assets/images/hero_scholarship_study_1795779550715.jpg",
+      "source_url": "https://www.american.edu",
+      "registration_url": "https://www.american.edu",
+      "official_website": "https://www.american.edu",
+      "eligibility": "International secondary school graduates demonstrating civic leadership, minimum 3.8 GPA equivalent, and strong English scores",
+      "qualifications": [
+        "Non-U.S. citizen entering as a first-year undergraduate student",
+        "Minimum 3.8 GPA equivalent & standardized English proficiency"
+      ],
+      "required_skills": [
+        "Civic Leadership",
+        "Academic Rigour",
+        "Community Impact"
+      ],
+      "required_documents": [
+        "Common App / AU application",
+        "AU EGLS essay & bank certification",
+        "Transcripts"
+      ],
+      "benefits": [
+        "Full tuition, room & board for 4 years (renewable)"
+      ],
+      "application_instructions": "Submit your undergraduate admissions application and dedicated AU Emerging Global Leader essay by January 15, 2027.",
+      "contact_info": "https://www.american.edu",
+      "opening_at": "2026-10-01T08:00:00.000Z",
+      "start_at": "2027-08-25T09:00:00.000Z",
+      "deadline_at": "2027-01-15T22:59:00.000Z",
+      "location": "Washington, D.C., United States",
+      "mode": "Physical",
+      "fee": "Full Scholarship",
+      "interest_tags": [
+        "Leadership",
+        "Community Development",
+        "Policy & Governance"
+      ],
+      "opportunity_location": {
+        "city": "Washington, D.C.",
+        "state": "DC",
+        "country": "United States",
+        "venue": "American University Campus",
+        "lat": 38.9375,
+        "lng": -77.0867
+      },
+      "eligibility_scope": "international",
+      "eligible_countries": [
+        "Nigeria",
+        "Global"
+      ],
+      "eligible_locations": [
+        "United States",
+        "Global"
+      ],
+      "interest_keywords": [
+        "Full undergraduate scholarship",
+        "USA",
+        "Global leader"
+      ],
+      "status": "published",
+      "is_sample": false,
+      "featured": false,
+      "is_santas_pick": false,
+      "verification_status": "verified",
+      "evidence_urls": [
+        "https://www.american.edu"
+      ],
+      "verified_at": "2026-12-06T08:00:00.000Z",
+      "published_at": "2026-12-04T11:53:26.204Z",
+      "created_at": "2026-12-04T11:53:26.204Z",
+      "updated_at": "2026-12-06T08:00:00.000Z",
+      "rejection_reason": null,
+      "contributor_id": null
+    },
+    {
+      "id": "opp-iyld-manchester-2027",
+      "slug": "international-youth-leadership-dialogue-manchester-2027",
+      "title": "International Youth Leadership Dialogue (IYLD) 2027 — Manchester, UK",
+      "summary": "4-day global leadership conference in Manchester uniting young delegates (ages 16–45) with 30 fully funded and 40 partially funded seats.",
+      "description": "Hosted by Global Future Network in Manchester, UK (April 2027), IYLD gathers student leaders, researchers, policy thinkers, and social entrepreneurs for keynote dialogues, leadership labs, and global networking.\n\nDelegate Seats:\n• 30 Fully Funded Seats (airfare, Manchester hotel accommodation, meals & conference pass)\n• 40 Partially Funded Seats for emerging delegates.",
+      "category": "Conferences",
+      "organiser": "Global Future Network",
+      "institution": "Open to Students & Young Leaders Worldwide (Ages 16–45)",
+      "banner_url": "/src/assets/images/hero_tech_summit_1795779547798.jpg",
+      "source_url": "https://globalfuturenetwork.com",
+      "registration_url": "https://globalfuturenetwork.com",
+      "official_website": "https://globalfuturenetwork.com",
+      "eligibility": "Young leaders, university students, and advocates aged 16–45 across any discipline",
+      "qualifications": [
+        "Demonstrated community or academic leadership",
+        "Clear motivation for cross-border policy collaboration"
+      ],
+      "required_skills": [
+        "Public Speaking",
+        "Policy Dialogue",
+        "Leadership"
+      ],
+      "required_documents": [
+        "Online delegate form",
+        "Motivation statement"
+      ],
+      "benefits": [
+        "Fully funded airfare + accommodation tier available",
+        "Global leadership certificate"
+      ],
+      "application_instructions": "Complete the delegate application on globalfuturenetwork.com and select scholarship funding consideration before Jan 15, 2027.",
+      "contact_info": "https://globalfuturenetwork.com",
+      "opening_at": "2026-11-10T08:00:00.000Z",
+      "start_at": "2027-04-14T09:00:00.000Z",
+      "deadline_at": "2027-01-15T22:59:00.000Z",
+      "location": "Manchester, United Kingdom",
+      "mode": "Physical",
+      "fee": "Fully / Partially Funded Tracks Available",
       "interest_tags": [
         "Leadership",
         "Policy & Governance",
         "Community Development"
       ],
       "opportunity_location": {
-        "city": "Abuja",
+        "city": "Manchester",
+        "state": "Greater Manchester",
+        "country": "United Kingdom",
+        "venue": "Manchester Conference Centre",
+        "lat": 53.4808,
+        "lng": -2.2426
+      },
+      "eligibility_scope": "international",
+      "eligible_countries": [
+        "Nigeria",
+        "Global"
+      ],
+      "eligible_locations": [
+        "United Kingdom",
+        "Global"
+      ],
+      "interest_keywords": [
+        "Youth conference",
+        "Manchester",
+        "Leadership summit",
+        "Fully funded"
+      ],
+      "status": "published",
+      "is_sample": false,
+      "featured": false,
+      "is_santas_pick": false,
+      "verification_status": "verified",
+      "evidence_urls": [
+        "https://globalfuturenetwork.com"
+      ],
+      "verified_at": "2026-12-06T08:00:00.000Z",
+      "published_at": "2026-12-05T11:53:26.204Z",
+      "created_at": "2026-12-04T11:53:26.204Z",
+      "updated_at": "2026-12-06T08:00:00.000Z",
+      "rejection_reason": null,
+      "contributor_id": null
+    },
+    {
+      "id": "opp-first-ibam-graduate-trainee-2027",
+      "slug": "first-ibam-group-graduate-trainee-programme-2027",
+      "title": "First HoldCo / First IBAM Group Graduate Trainee Programme (2026/2027)",
+      "summary": "Rotational graduate analyst track across investment banking, asset management, and capital markets within First HoldCo Plc.",
+      "description": "First HoldCo Plc’s Investment Banking and Asset Management (IBAM) Group recruits driven young Nigerian graduates into a high-impact rotational analyst academy.\n\nKey Eligibility:\n• Bachelor’s degree with minimum Second Class Upper (2:1)\n• Completed NYSC discharge or exemption certificate\n• Aged 26 years or younger at entry.",
+      "category": "Graduate Trainee Programmes",
+      "organiser": "First HoldCo Plc (First IBAM Group)",
+      "institution": "Nigerian University Graduates (Min. 2:1)",
+      "banner_url": "/src/assets/images/career_hub_editorial_1796265433568.jpg",
+      "source_url": "https://www.firstholdco.com",
+      "registration_url": "https://www.firstholdco.com",
+      "official_website": "https://www.firstholdco.com",
+      "eligibility": "Graduates aged 26 or under with at least a 2:1 Honours degree and completed NYSC",
+      "qualifications": [
+        "Minimum Second Class Upper (2:1) degree in any relevant discipline",
+        "NYSC discharge/exemption certificate"
+      ],
+      "required_skills": [
+        "Quantitative Reasoning",
+        "Corporate Finance Basics",
+        "Communication"
+      ],
+      "required_documents": [
+        "CV",
+        "Degree & NYSC certificates"
+      ],
+      "benefits": [
+        "Competitive graduate salary",
+        "Multi-desk investment banking rotation",
+        "Executive mentorship"
+      ],
+      "application_instructions": "Submit your application via First HoldCo’s official careers portal before the January cohort close.",
+      "contact_info": "https://www.firstholdco.com",
+      "opening_at": "2026-11-25T08:00:00.000Z",
+      "start_at": "2027-03-03T08:00:00.000Z",
+      "deadline_at": "2027-01-20T22:59:00.000Z",
+      "location": "Marina, Lagos, Nigeria (Hybrid)",
+      "mode": "Hybrid",
+      "fee": "Paid Employment",
+      "interest_tags": [
+        "Business",
+        "Leadership"
+      ],
+      "opportunity_location": {
+        "city": "Lagos Island / Marina",
+        "state": "Lagos",
+        "country": "Nigeria",
+        "venue": "Samuel Asabia House, Marina, Lagos",
+        "lat": 6.4531,
+        "lng": 3.3896
+      },
+      "eligibility_scope": "national",
+      "eligible_countries": [
+        "Nigeria"
+      ],
+      "eligible_locations": [
+        "Lagos",
+        "Nigeria"
+      ],
+      "interest_keywords": [
+        "Graduate trainee",
+        "Investment banking",
+        "Finance",
+        "Lagos"
+      ],
+      "status": "published",
+      "is_sample": false,
+      "featured": false,
+      "is_santas_pick": false,
+      "verification_status": "verified",
+      "evidence_urls": [
+        "https://www.firstholdco.com"
+      ],
+      "verified_at": "2026-12-06T08:00:00.000Z",
+      "published_at": "2026-12-05T11:53:26.204Z",
+      "created_at": "2026-12-05T11:53:26.204Z",
+      "updated_at": "2026-12-06T08:00:00.000Z",
+      "rejection_reason": null,
+      "contributor_id": null
+    },
+    {
+      "id": "opp-merck-innovation-cup-2027",
+      "slug": "merck-group-innovation-cup-2027-germany",
+      "title": "Merck Group Innovation Cup 2027 (Darmstadt + €25,000 Prize)",
+      "summary": "Fully funded summer R&D innovation camp in Germany for graduate students in life sciences, chemistry, engineering, and data/AI.",
+      "description": "Hosted at Merck Group headquarters in Darmstadt, Germany, the Innovation Cup brings together talented postgraduates and MBA/STEM scholars to solve real pharmaceutical, AI/computational, and materials innovation briefs alongside Merck scientists.\n\nRewards:\n• Full travel, accommodation, and camp costs in Germany covered\n• €20,000 winning team prize + €5,000 runner-up award (€25,000 prize pool).",
+      "category": "Research Opportunities",
+      "organiser": "Merck KGaA, Darmstadt",
+      "institution": "Graduate & Postgraduate Students Worldwide",
+      "banner_url": "/src/assets/images/hero_editorial_corridor_1796260770170.jpg",
+      "source_url": "https://innovationcup.merckgroup.com",
+      "registration_url": "https://innovationcup.merckgroup.com",
+      "official_website": "https://innovationcup.merckgroup.com",
+      "eligibility": "Graduate students (MSc/PhD) in Life Sciences, Computational Biology, Chemistry, AI, Engineering, or MBA programmes",
+      "qualifications": [
+        "Currently pursuing postgraduate study or recent PhD/MSc research track",
+        "Strong scientific problem-solving and team collaboration ability"
+      ],
+      "required_skills": [
+        "R&D Prototyping",
+        "Data Science / Life Sciences",
+        "Executive Pitching"
+      ],
+      "required_documents": [
+        "CV & publication/research highlight",
+        "Track proposal essay"
+      ],
+      "benefits": [
+        "Fully funded trip to Darmstadt, Germany",
+        "€25,000 team prize pool",
+        "Fast-track R&D interviews"
+      ],
+      "application_instructions": "Apply on innovationcup.merckgroup.com choosing your R&D track (AI, Oncology, Sustainability, or Digital Health).",
+      "contact_info": "https://innovationcup.merckgroup.com",
+      "opening_at": "2026-11-01T08:00:00.000Z",
+      "start_at": "2027-07-18T09:00:00.000Z",
+      "deadline_at": "2027-01-31T22:59:00.000Z",
+      "location": "Darmstadt, Germany (Fully Funded Travel)",
+      "mode": "Physical",
+      "fee": "Free (Fully Funded)",
+      "interest_tags": [
+        "Research",
+        "Technology",
+        "Engineering"
+      ],
+      "opportunity_location": {
+        "city": "Darmstadt",
+        "state": "Hesse",
+        "country": "Germany",
+        "venue": "Merck Group Innovation Center",
+        "lat": 49.8951,
+        "lng": 8.6512
+      },
+      "eligibility_scope": "international",
+      "eligible_countries": [
+        "Nigeria",
+        "Global"
+      ],
+      "eligible_locations": [
+        "Germany",
+        "Global"
+      ],
+      "interest_keywords": [
+        "Merck",
+        "Germany",
+        "Innovation cup",
+        "Research"
+      ],
+      "status": "published",
+      "is_sample": false,
+      "featured": false,
+      "is_santas_pick": false,
+      "verification_status": "verified",
+      "evidence_urls": [
+        "https://innovationcup.merckgroup.com"
+      ],
+      "verified_at": "2026-12-06T08:00:00.000Z",
+      "published_at": "2026-12-05T11:53:26.204Z",
+      "created_at": "2026-12-04T11:53:26.204Z",
+      "updated_at": "2026-12-06T08:00:00.000Z",
+      "rejection_reason": null,
+      "contributor_id": null
+    },
+    {
+      "id": "opp-if-design-student-award-2027",
+      "slug": "if-design-student-award-2027",
+      "title": "iF Design Student Award 2027 (€50,000 Global Prize Pool)",
+      "summary": "Free international design award open to university students & recent graduates tackling UN Sustainable Development Goals through design.",
+      "description": "One of the world’s most respected student design competitions, the iF Design Student Award rewards impactful product, digital, UX, architecture, and service design projects aligned with the UN SDGs.\n\nKey Highlights:\n• Zero entry fee for eligible university students\n• €50,000 total prize pool shared among top winning concepts\n• International exhibition in the iF Design ranking index.",
+      "category": "Awards",
+      "organiser": "iF Design Foundation",
+      "institution": "Students & Recent Design Graduates Worldwide",
+      "banner_url": "/src/assets/images/about_editorial_library_1796260771870.jpg",
+      "source_url": "https://ifdesign.com",
+      "registration_url": "https://ifdesign.com",
+      "official_website": "https://ifdesign.com",
+      "eligibility": "Students & graduates (up to 2 years post-graduation) across design, engineering, architecture, and HCI",
+      "qualifications": [
+        "Original design project addressing one or more UN SDGs"
+      ],
+      "required_skills": [
+        "Product Design",
+        "UX/UI Design",
+        "Visual Storytelling"
+      ],
+      "required_documents": [
+        "Digital concept boards",
+        "Project SDG brief"
+      ],
+      "benefits": [
+        "Share of €50,000 prize pool",
+        "Global iF Design winner recognition"
+      ],
+      "application_instructions": "Register free on ifdesign.com and upload high-resolution concept panels before February 3, 2027.",
+      "contact_info": "https://ifdesign.com",
+      "opening_at": "2026-11-01T08:00:00.000Z",
+      "start_at": null,
+      "deadline_at": "2027-02-03T22:59:00.000Z",
+      "location": "Online Submissions (Global Award)",
+      "mode": "Online",
+      "fee": "Free",
+      "interest_tags": [
+        "Design",
+        "Creative Arts",
+        "Community Development"
+      ],
+      "opportunity_location": null,
+      "eligibility_scope": "international",
+      "eligible_countries": [
+        "Nigeria",
+        "Global"
+      ],
+      "eligible_locations": [
+        "Remote",
+        "Global"
+      ],
+      "interest_keywords": [
+        "Design award",
+        "UX/UI",
+        "Architecture",
+        "SDGs"
+      ],
+      "status": "published",
+      "is_sample": false,
+      "featured": false,
+      "is_santas_pick": false,
+      "verification_status": "verified",
+      "evidence_urls": [
+        "https://ifdesign.com"
+      ],
+      "verified_at": "2026-12-06T08:00:00.000Z",
+      "published_at": "2026-12-05T11:53:26.204Z",
+      "created_at": "2026-12-05T11:53:26.204Z",
+      "updated_at": "2026-12-06T08:00:00.000Z",
+      "rejection_reason": null,
+      "contributor_id": null
+    },
+    {
+      "id": "opp-smartchain-innovation-hackathon-2027",
+      "slug": "smartchain-innovation-hackathon-unilag-2027",
+      "title": "SmartChain Innovation Hackathon 2027 (UNILAG Finals)",
+      "summary": "National student hackathon building real-world digital & civic solutions with online qualifiers leading to in-person finals at University of Lagos.",
+      "description": "Organised by SmartChain Limited, the 2027 Innovation Hackathon brings together solo builders and student teams (up to 5 members) from universities across Nigeria.\n\nFormat:\n• Online ideation and prototype qualifiers\n• In-person Pitchathon Grand Finals hosted at University of Lagos, Akoka in March 2027.",
+      "category": "Hackathons",
+      "organiser": "SmartChain Limited",
+      "institution": "University of Lagos (Finals Host) & Nigerian Universities",
+      "banner_url": "/src/assets/images/hero_tech_summit_1795779547798.jpg",
+      "source_url": "https://www.smartchainlimited.com",
+      "registration_url": "https://www.smartchainlimited.com",
+      "official_website": "https://www.smartchainlimited.com",
+      "eligibility": "Current Nigerian university students and recent graduates within 12 months (solo or teams up to 5)",
+      "qualifications": [
+        "Valid university student ID or recent graduation proof"
+      ],
+      "required_skills": [
+        "Software development",
+        "Product Design",
+        "Live Demo Pitching"
+      ],
+      "required_documents": [
+        "Team registration & working prototype repository"
+      ],
+      "benefits": [
+        "Cash prizes for top student teams",
+        "Finals exposure at UNILAG Akoka",
+        "Founder & engineering mentorship"
+      ],
+      "application_instructions": "Register your solo or 2–5 member team via smartchainlimited.com ahead of the February prototype sprint.",
+      "contact_info": "https://www.smartchainlimited.com",
+      "opening_at": "2026-12-01T08:00:00.000Z",
+      "start_at": "2027-03-14T09:00:00.000Z",
+      "deadline_at": "2027-02-15T22:59:00.000Z",
+      "location": "University of Lagos, Akoka, Lagos & Online Qualifiers",
+      "mode": "Hybrid",
+      "fee": "Free",
+      "interest_tags": [
+        "Technology",
+        "Engineering",
+        "Entrepreneurship",
+        "Design"
+      ],
+      "opportunity_location": {
+        "city": "Akoka / Yaba",
+        "state": "Lagos",
+        "country": "Nigeria",
+        "venue": "University of Lagos, Akoka Campus",
+        "lat": 6.5158,
+        "lng": 3.3898
+      },
+      "eligibility_scope": "national",
+      "eligible_countries": [
+        "Nigeria"
+      ],
+      "eligible_locations": [
+        "Lagos",
+        "Nigeria"
+      ],
+      "interest_keywords": [
+        "Hackathon",
+        "UNILAG",
+        "Software engineering",
+        "FinTech"
+      ],
+      "status": "published",
+      "is_sample": false,
+      "featured": true,
+      "is_santas_pick": false,
+      "verification_status": "verified",
+      "evidence_urls": [
+        "https://www.smartchainlimited.com"
+      ],
+      "verified_at": "2026-12-06T08:00:00.000Z",
+      "published_at": "2026-12-05T11:53:26.204Z",
+      "created_at": "2026-12-05T11:53:26.204Z",
+      "updated_at": "2026-12-06T08:00:00.000Z",
+      "rejection_reason": null,
+      "contributor_id": null
+    },
+    {
+      "id": "opp-leap-africa-youth-leadership-abuja",
+      "slug": "leap-africa-youth-leadership-civic-volunteering",
+      "title": "LEAP Africa Youth Leadership & Civic Volunteering Network (Abuja & National)",
+      "summary": "Continuous youth civic action, SDG community volunteering, and campus leadership development hosted across Abuja and Nigerian regional hubs.",
+      "description": "LEAP Africa equips secondary and university youth leaders across Nigeria—including active chapters and civic labs in FCT Abuja and Lagos—to execute measurable Sustainable Development Goals projects in their communities.\n\nWays Students Participate:\n• Campus & community SDG volunteering projects (e.g., Youth Day of Service)\n• Leadership training labs, mentorship, and impact micro-grants.",
+      "category": "Volunteering",
+      "organiser": "LEAP Africa",
+      "institution": "University & Community Youth Chapters (Abuja, Lagos & Nationwide)",
+      "banner_url": "/src/assets/images/hero_community_volunteer_1795779549098.jpg",
+      "source_url": "https://leapafrica.org",
+      "registration_url": "https://leapafrica.org",
+      "official_website": "https://leapafrica.org",
+      "eligibility": "Young leaders and undergraduates committed to ethical leadership and grassroots SDG volunteering",
+      "qualifications": [
+        "Passion for community service & local impact projects"
+      ],
+      "required_skills": [
+        "Community Leadership",
+        "Volunteering",
+        "Team Coordination"
+      ],
+      "required_documents": [
+        "Volunteer / cohort interest registration"
+      ],
+      "benefits": [
+        "Leadership certification",
+        "National civic volunteer network",
+        "SDG impact toolkit"
+      ],
+      "application_instructions": "Explore open youth programmes and volunteer mobilizations at leapafrica.org.",
+      "contact_info": "https://leapafrica.org",
+      "opening_at": "2026-11-01T08:00:00.000Z",
+      "start_at": "2027-01-24T09:00:00.000Z",
+      "deadline_at": "2027-02-28T22:59:00.000Z",
+      "location": "Wuse II, Abuja & Partner Campus Hubs Nationwide",
+      "mode": "Hybrid",
+      "fee": "Free",
+      "interest_tags": [
+        "Community Development",
+        "Leadership",
+        "Policy & Governance"
+      ],
+      "opportunity_location": {
+        "city": "Wuse II",
         "state": "FCT Abuja",
         "country": "Nigeria",
-        "venue": "Central Campus Auditorium, Abuja",
-        "lat": 9.0765,
-        "lng": 7.3986
+        "venue": "Abuja Regional Youth Civic Hub",
+        "lat": null,
+        "lng": null
       },
-      "eligibility_scope": "multiple_institutions",
-      "eligible_institutions": [
-        "University of Abuja",
-        "Nile University of Nigeria"
+      "eligibility_scope": "national",
+      "eligible_countries": [
+        "Nigeria"
       ],
       "eligible_locations": [
         "FCT Abuja",
         "Nigeria"
       ],
       "interest_keywords": [
-        "Leadership programmes",
-        "Advocacy",
+        "Volunteering",
+        "Civic leadership",
+        "Abuja",
         "Youth development",
-        "Social impact"
+        "SDGs"
       ],
       "status": "published",
-      "is_sample": true,
+      "is_sample": false,
       "featured": false,
-      "contributor_id": null,
+      "is_santas_pick": false,
+      "verification_status": "verified",
+      "evidence_urls": [
+        "https://leapafrica.org"
+      ],
+      "verified_at": "2026-12-06T08:00:00.000Z",
+      "published_at": "2026-12-05T11:53:26.204Z",
+      "created_at": "2026-12-05T11:53:26.204Z",
+      "updated_at": "2026-12-06T08:00:00.000Z",
       "rejection_reason": null,
-      "verified_at": null,
-      "published_at": "2026-12-04T08:58:06.743Z",
-      "created_at": "2026-12-04T08:58:06.743Z",
-      "updated_at": "2026-12-04T08:58:06.743Z"
+      "contributor_id": null
+    },
+    {
+      "id": "opp-chevening-uk-closed-cycle",
+      "slug": "chevening-uk-government-scholarships-closed-cycle",
+      "title": "Chevening UK Government Scholarships (2025/2026 Closed Cycle)",
+      "summary": "Historical record of the closed 2025/2026 Chevening cycle retained to verify closed-opportunity transparency while awaiting the next opening.",
+      "description": "Chevening Scholarships enable emerging leaders worldwide to pursue a one-year Master’s degree in the UK.\n\nThis past cycle closed on November 5, 2025. Beyond the Classroom preserves verified past-cycle pages strictly in archive/expired state so students never apply to closed portals by mistake.",
+      "category": "Study Abroad Opportunities",
+      "organiser": "UK Foreign, Commonwealth & Development Office (FCDO)",
+      "institution": "UK Partner Universities",
+      "banner_url": "/src/assets/images/about_editorial_library_1796260771870.jpg",
+      "source_url": "https://www.chevening.org/scholarships/",
+      "registration_url": "https://www.chevening.org/scholarships/",
+      "official_website": "https://www.chevening.org/scholarships/",
+      "eligibility": "Graduates with at least 2 years of work experience",
+      "qualifications": [
+        "Undergraduate degree & 2+ years leadership experience"
+      ],
+      "required_skills": [
+        "Leadership",
+        "Public Policy / Career Vision"
+      ],
+      "required_documents": [
+        "Past cycle archive"
+      ],
+      "benefits": [
+        "Full UK Master’s tuition, living stipend & flights"
+      ],
+      "application_instructions": "This cycle has closed. Monitor chevening.org for future annual openings.",
+      "contact_info": "https://www.chevening.org",
+      "opening_at": "2025-08-05T12:00:00.000Z",
+      "start_at": "2026-09-15T09:00:00.000Z",
+      "deadline_at": "2025-11-05T12:00:00.000Z",
+      "location": "United Kingdom Universities",
+      "mode": "Physical",
+      "fee": "Free (Fully Funded)",
+      "interest_tags": [
+        "Policy & Governance",
+        "Leadership",
+        "Research"
+      ],
+      "opportunity_location": null,
+      "eligibility_scope": "international",
+      "eligible_countries": [
+        "Nigeria",
+        "Global"
+      ],
+      "eligible_locations": [
+        "United Kingdom",
+        "Global"
+      ],
+      "interest_keywords": [
+        "Chevening",
+        "UK Masters",
+        "Study abroad"
+      ],
+      "status": "expired",
+      "is_sample": false,
+      "featured": false,
+      "is_santas_pick": false,
+      "verification_status": "verified",
+      "evidence_urls": [
+        "https://www.chevening.org/scholarships/"
+      ],
+      "verified_at": "2026-12-06T08:00:00.000Z",
+      "published_at": "2025-08-06T09:00:00.000Z",
+      "created_at": "2025-08-06T09:00:00.000Z",
+      "updated_at": "2026-12-06T08:00:00.000Z",
+      "rejection_reason": null,
+      "contributor_id": null
     }
   ],
   "submissions": [],
   "reports": [],
   "source_registry": [
     {
-      "id": "src-unilag-news",
-      "name": "University of Lagos Official Announcements",
-      "url": "https://unilag.edu.ng",
-      "kind": "Official University Notice",
-      "cadence": "Future 7:00 AM WAT check (Roadmap)",
-      "active": false,
-      "roadmap_only": true
+      "id": "src-opportunity-desk",
+      "name": "Opportunity Desk Global RSS",
+      "url": "https://opportunitydesk.org/feed/",
+      "source_category": "opportunity_platform",
+      "organisation": "Opportunity Desk",
+      "access_method": "rss",
+      "reliability": "high",
+      "frequency_hours": 12,
+      "last_checked_at": "2026-12-06T11:45:49.564Z",
+      "last_success_at": "2026-12-06T11:45:49.564Z",
+      "status": "active",
+      "last_error": null,
+      "active": true,
+      "notes": "Public RSS feed for global youth scholarships, fellowships, and competitions."
     },
     {
-      "id": "src-unilag-career",
-      "name": "UNILAG Career Development Services",
-      "url": "https://unilag.edu.ng",
-      "kind": "Official University Notice",
-      "cadence": "Future 7:00 AM WAT check (Roadmap)",
+      "id": "src-opportunities-for-youth",
+      "name": "Opportunities for Youth Feed",
+      "url": "https://opportunitiesforyouth.org/feed/",
+      "source_category": "opportunity_platform",
+      "organisation": "Opportunities for Youth",
+      "access_method": "rss",
+      "reliability": "medium",
+      "frequency_hours": 12,
+      "last_checked_at": "2026-12-06T11:47:32.952Z",
+      "last_success_at": "2026-12-06T11:47:32.952Z",
+      "status": "active",
+      "last_error": null,
+      "active": true,
+      "notes": "Public RSS feed covering grants, conferences, internships, and exchange programmes."
+    },
+    {
+      "id": "src-devpost-hackathons",
+      "name": "Devpost Public Hackathons RSS",
+      "url": "https://devpost.com/discover/rss",
+      "source_category": "events_community",
+      "organisation": "Devpost",
+      "access_method": "rss",
+      "reliability": "high",
+      "frequency_hours": 24,
+      "last_checked_at": "2026-12-06T11:48:30.651Z",
+      "last_success_at": null,
+      "status": "error",
+      "last_error": "HTTP 403",
+      "active": true,
+      "notes": "Public hackathon announcement feed for online and student build sprints."
+    },
+    {
+      "id": "src-unilag-notices",
+      "name": "University of Lagos Official Notices",
+      "url": "https://unilag.edu.ng/feed/",
+      "source_category": "official",
+      "organisation": "University of Lagos",
+      "access_method": "rss",
+      "reliability": "high",
+      "frequency_hours": 24,
+      "last_checked_at": null,
+      "last_success_at": null,
+      "status": "paused",
+      "last_error": null,
       "active": false,
-      "roadmap_only": true
+      "notes": "Official university noticeboard feed — activate when ready to ingest institutional bulletins."
+    },
+    {
+      "id": "src-social-manual-intake",
+      "name": "Public Social Announcements (Manual / Forwarded Intake)",
+      "url": "https://beyondtheclassroom.local/intake",
+      "source_category": "social_public",
+      "organisation": "Community Submissions & Official Handles",
+      "access_method": "manual_submission",
+      "reliability": "unverified",
+      "frequency_hours": 168,
+      "last_checked_at": null,
+      "last_success_at": null,
+      "status": "restricted",
+      "last_error": null,
+      "active": false,
+      "notes": "Instagram, X, LinkedIn, and WhatsApp announcements require lawful manual forwarding or contributor submission rather than unauthorized scraping."
     }
   ],
+  "raw_discoveries": [
+    {
+      "id": "disc-f96b6262-5",
+      "source_id": "src-opportunities-for-youth",
+      "source_name": "Opportunities for Youth Feed",
+      "raw_url": "https://opportunitiesforyouth.org/2026/12/03/fully-funded-ghent-university-doctoral-scholarships-2027-for-global-south-students-in-belgium-48-month-phd-funding-opportunity/",
+      "canonical_url": "opportunitiesforyouth.org/2026/12/03/fully-funded-ghent-university-doctoral-scholarships-2027-for-global-south-students-in-belgium-48-month-phd-funding-opportunity",
+      "raw_title": "Fully Funded Ghent University Doctoral Scholarships 2027 for Global South Students in Belgium: 48-Month PhD Funding Opportunity",
+      "raw_excerpt": "Ghent University in Belgium is inviting applications for its prestigious Special Research Fund (BOF) Doctoral Scholarships for Candidates from the Global South 2027. This competitive funding opportunity is designed to support promising doctoral researchers from eligible developing countries who wish to pursue international research collaborations and obtain a PhD degree through a unique partnership between Ghent University and a university or research institution in their home country. Through this doctoral scholarship initiative, Ghent University awards 15 PhD sandwich scholarships annually to outstanding candidates from selected Global South countries. The program offers an opportunity for researchers to conduct part of their doctoral research in Belgium while completing the remaining research period at a partner university or research center in their home country. The scholarship provides 24 months of funding for research conducted at Ghent University, while the remaining 24 months ",
+      "discovered_at": "2026-12-06T11:47:32.952Z",
+      "pipeline_status": "under_review",
+      "extractor_mode": "gemini-structured",
+      "extracted_fields": {
+        "title": "Fully Funded Ghent University Doctoral Scholarships 2027 for Global South Students in Belgium",
+        "category": "Scholarships",
+        "organiser": "Ghent University",
+        "institution": "Ghent University",
+        "summary": "Ghent University offers 15 annual Special Research Fund (BOF) PhD sandwich scholarships for 2027 to doctoral researchers from selected Global South countries for a 48-month collaborative PhD program split between Belgium and a home country partner institution.",
+        "description": "Ghent University in Belgium invites applications for its Special Research Fund (BOF) Doctoral Scholarships for Candidates from the Global South 2027. The program awards 15 PhD sandwich scholarships annually to outstanding doctoral researchers from selected Global South countries. It offers a structured four-year doctoral research experience involving joint supervision, knowledge exchange, and international academic collaboration between Ghent University and a partner university or research center in the candidate's home country.",
+        "source_url": "https://opportunitiesforyouth.org/2026/12/03/fully-funded-ghent-university-doctoral-scholarships-2027-for-global-south-students-in-belgium-48-month-phd-funding-opportunity/",
+        "registration_url": "https://opportunitiesforyouth.org/2026/12/03/fully-funded-ghent-university-doctoral-scholarships-2027-for-global-south-students-in-belgium-48-month-phd-funding-opportunity/",
+        "official_website": "https://opportunitiesforyouth.org",
+        "location": "Belgium and candidate's home country",
+        "mode": "Physical",
+        "eligibility": "Promising doctoral researchers from eligible developing countries (selected Global South countries) who wish to pursue international research collaborations and obtain a PhD degree through a partnership between Ghent University and a univer",
+        "eligible_countries": [],
+        "academic_level": "Doctoral / PhD",
+        "eligible_courses": [],
+        "age_requirements": "",
+        "benefits_coverage": "Provides 24 months of funding from Ghent University for research conducted in Belgium, while the remaining 24 months must be fully funded by a partner institution in the Global South.",
+        "fee": "",
+        "deadline_at": null,
+        "event_duration": "48 months (24 months at Ghent University and 24 months at a partner institution in the home country",
+        "required_documents": [],
+        "application_instructions": "",
+        "interest_tags": [
+          "Research"
+        ],
+        "missing_fields": [
+          "age_requirements",
+          "application_instructions",
+          "deadline_iso",
+          "eligible_countries",
+          "eligible_courses",
+          "fee",
+          "official_website",
+          "registration_url",
+          "required_documents"
+        ]
+      },
+      "verification_checks": [
+        {
+          "check": "url_ssrf_safety",
+          "passed": true,
+          "severity": "info",
+          "detail": "Source URL points to a public non-reserved host."
+        },
+        {
+          "check": "deadline_validity",
+          "passed": true,
+          "severity": "info",
+          "detail": "Deadline not explicitly stated; verify before publishing."
+        },
+        {
+          "check": "scam_heuristic",
+          "passed": true,
+          "severity": "info",
+          "detail": "No suspicious payment-trap phrases detected."
+        },
+        {
+          "check": "duplicate_check",
+          "passed": true,
+          "severity": "info",
+          "detail": "No duplicate match found in catalog or moderation queue."
+        }
+      ],
+      "duplicate_matches": [],
+      "evidence_urls": [
+        "https://opportunitiesforyouth.org/2026/12/03/fully-funded-ghent-university-doctoral-scholarships-2027-for-global-south-students-in-belgium-48-month-phd-funding-opportunity/",
+        "https://opportunitiesforyouth.org/feed/"
+      ],
+      "confidence_score": 80,
+      "review_note": "Awaiting human moderator review.",
+      "opportunity_id": null,
+      "updated_at": "2026-12-06T11:47:32.952Z"
+    },
+    {
+      "id": "disc-3cec7ba1-3",
+      "source_id": "src-opportunities-for-youth",
+      "source_name": "Opportunities for Youth Feed",
+      "raw_url": "https://opportunitiesforyouth.org/2026/12/04/ohchr-minorities-fellowship-programme-2027-fully-funded-united-nations-fellowship-opportunity-for-minority-human-rights-defenders-worldwide/",
+      "canonical_url": "opportunitiesforyouth.org/2026/12/04/ohchr-minorities-fellowship-programme-2027-fully-funded-united-nations-fellowship-opportunity-for-minority-human-rights-defenders-worldwide",
+      "raw_title": "OHCHR Minorities Fellowship Programme 2027: Fully Funded United Nations Fellowship Opportunity for Minority Human Rights Defenders Worldwide",
+      "raw_excerpt": "The Office of the United Nations High Commissioner for Human Rights (OHCHR) is inviting applications from qualified individuals belonging to national, ethnic, religious, and linguistic minority communities worldwide for the 2027 OHCHR Minorities Fellowship Programme (MFP) . This international fellowship provides an important opportunity for minority human rights defenders, community activists, and representatives of minority-focused organisations to receive specialised training in international human rights, strengthen their advocacy skills, and acquire the knowledge needed to promote and protect minority rights within their communities. Launched in 2005, the OHCHR Minorities Fellowship Programme is one of the United Nations&#8217; most comprehensive training initiatives designed specifically for human rights defenders from minority backgrounds. The programme seeks to address the challenges faced by minority communities by equipping individuals with a better understanding of internatio",
+      "discovered_at": "2026-12-06T11:47:32.952Z",
+      "pipeline_status": "under_review",
+      "extractor_mode": "gemini-structured",
+      "extracted_fields": {
+        "title": "OHCHR Minorities Fellowship Programme 2027",
+        "category": "Fellowships",
+        "organiser": "Office of the United Nations High Commissioner for Human Rights (OHCHR)",
+        "institution": "Office of the United Nations High Commissioner for Human Rights (OHCHR)",
+        "summary": "A fully funded United Nations fellowship in Geneva, Switzerland for minority human rights defenders, community activists, and representatives of minority-focused organisations worldwide to receive specialised training in international human rights.",
+        "description": "The 2027 OHCHR Minorities Fellowship Programme (MFP) is a United Nations training initiative launched in 2005 by the Office of the United Nations High Commissioner for Human Rights (OHCHR). Conducted in English in Geneva, Switzerland, it equips minority human rights defenders, community activists, and representatives of minority-focused organisations with knowledge of international human rights standards, UN institutions, legal instruments, and mechanisms for protecting minority rights.",
+        "source_url": "https://opportunitiesforyouth.org/2026/12/04/ohchr-minorities-fellowship-programme-2027-fully-funded-united-nations-fellowship-opportunity-for-minority-human-rights-defenders-worldwide/",
+        "registration_url": "https://opportunitiesforyouth.org/2026/12/04/ohchr-minorities-fellowship-programme-2027-fully-funded-united-nations-fellowship-opportunity-for-minority-human-rights-defenders-worldwide/",
+        "official_website": "https://opportunitiesforyouth.org",
+        "location": "Geneva, Switzerland",
+        "mode": "Physical",
+        "eligibility": "Qualified individuals belonging to national, ethnic, religious, and linguistic minority communities worldwide, including minority human rights defenders, community activists, and representatives of minority-focused organisations.",
+        "eligible_countries": [
+          "Worldwide"
+        ],
+        "academic_level": "",
+        "eligible_courses": [],
+        "age_requirements": "",
+        "benefits_coverage": "Fully funded; provides specialised training in international human rights, advocacy skill building, and opportunities to interact with human rights experts, United Nations representatives, activists, and organisations.",
+        "fee": "",
+        "deadline_at": null,
+        "event_duration": "",
+        "required_documents": [],
+        "application_instructions": "",
+        "interest_tags": [
+          "Community Development",
+          "Policy & Governance",
+          "Leadership"
+        ],
+        "missing_fields": [
+          "academic_level",
+          "age_requirements",
+          "application_instructions",
+          "deadline_iso",
+          "eligible_courses",
+          "event_duration",
+          "fee",
+          "official_website",
+          "registration_url",
+          "required_documents"
+        ]
+      },
+      "verification_checks": [
+        {
+          "check": "url_ssrf_safety",
+          "passed": true,
+          "severity": "info",
+          "detail": "Source URL points to a public non-reserved host."
+        },
+        {
+          "check": "deadline_validity",
+          "passed": true,
+          "severity": "info",
+          "detail": "Deadline not explicitly stated; verify before publishing."
+        },
+        {
+          "check": "scam_heuristic",
+          "passed": true,
+          "severity": "info",
+          "detail": "No suspicious payment-trap phrases detected."
+        },
+        {
+          "check": "duplicate_check",
+          "passed": true,
+          "severity": "info",
+          "detail": "No duplicate match found in catalog or moderation queue."
+        }
+      ],
+      "duplicate_matches": [],
+      "evidence_urls": [
+        "https://opportunitiesforyouth.org/2026/12/04/ohchr-minorities-fellowship-programme-2027-fully-funded-united-nations-fellowship-opportunity-for-minority-human-rights-defenders-worldwide/",
+        "https://opportunitiesforyouth.org/feed/"
+      ],
+      "confidence_score": 80,
+      "review_note": "Awaiting human moderator review.",
+      "opportunity_id": null,
+      "updated_at": "2026-12-06T11:47:32.952Z"
+    },
+    {
+      "id": "disc-06d480e0-5",
+      "source_id": "src-opportunities-for-youth",
+      "source_name": "Opportunities for Youth Feed",
+      "raw_url": "https://opportunitiesforyouth.org/2026/12/05/wipo-young-experts-program-2027-2028-eligibility-benefits-and-how-to-apply/",
+      "canonical_url": "opportunitiesforyouth.org/2026/12/05/wipo-young-experts-program-2027-2028-eligibility-benefits-and-how-to-apply",
+      "raw_title": "WIPO Young Experts Program 2027–2028: Eligibility, Benefits and How to Apply",
+      "raw_excerpt": "Key Details Program: WIPO Young Experts Program (YEP), 2027–2028 cohort Location: Geneva, Switzerland Duration: 24 months Monthly stipend: CHF 5,000 Application deadline: December 17, 2026 Program start date: May 1, 2027 Age requirement: No more than 30 years old when applying Relevant experience: At least two years The WIPO Young Experts Program (YEP) supports early-career professionals who are passionate about intellectual property (IP) and its role in driving innovation and sustainable development worldwide. Through this competitive two-year program, a select group of young professionals will work firsthand on WIPO initiatives. Participants gain exposure to technical and strategic aspects of IP, building skills and knowledge that can contribute to the future economic growth of their countries and regions. This is a unique learning opportunity—not only about IP, but also about collaboration, multilateralism and global impact. Please note: The YEP is not intended as a vehicle for recr",
+      "discovered_at": "2026-12-06T11:47:32.952Z",
+      "pipeline_status": "verified",
+      "extractor_mode": "gemini-structured",
+      "extracted_fields": {
+        "title": "WIPO Young Experts Program 2027-2028",
+        "category": "Fellowships",
+        "organiser": "WIPO",
+        "institution": "Multi-institution / Open",
+        "summary": "A 24-month program by WIPO in Geneva, Switzerland, offering early-career professionals aged 30 or under with at least two years of experience a CHF 5,000 monthly stipend to gain technical and strategic exposure to intellectual property.",
+        "description": "The WIPO Young Experts Program (YEP), 2027-2028 cohort, is a competitive 24-month program in Geneva, Switzerland, starting May 1, 2027. It supports early-career professionals passionate about intellectual property (IP) and its role in driving innovation and sustainable development worldwide. Participants work firsthand on WIPO initiatives, gaining exposure to technical and strategic aspects of IP, collaboration, multilateralism, and global impact. The program is designed for professional growth rather than recruitment into WIPO, and participants cannot apply for WIPO jobs during the program or for one year after it ends.",
+        "source_url": "https://opportunitiesforyouth.org/2026/12/05/wipo-young-experts-program-2027-2028-eligibility-benefits-and-how-to-apply/",
+        "registration_url": "https://opportunitiesforyouth.org/2026/12/05/wipo-young-experts-program-2027-2028-eligibility-benefits-and-how-to-apply/",
+        "official_website": "https://opportunitiesforyouth.org",
+        "location": "Geneva, Switzerland",
+        "mode": "Physical",
+        "eligibility": "Early-career professionals passionate about intellectual property (IP), no more than 30 years old when applying, with at least two years of relevant experience.",
+        "eligible_countries": [],
+        "academic_level": "",
+        "eligible_courses": [],
+        "age_requirements": "No more than 30 years old when applying",
+        "benefits_coverage": "Monthly stipend: CHF 5,000",
+        "fee": "",
+        "deadline_at": "2026-12-17T00:00:00.000Z",
+        "event_duration": "24 months (starting May 1, 2027)",
+        "required_documents": [],
+        "application_instructions": "",
+        "interest_tags": [
+          "Policy & Governance",
+          "Business",
+          "Technology",
+          "Leadership"
+        ],
+        "missing_fields": [
+          "academic_level",
+          "application_instructions",
+          "eligible_countries",
+          "eligible_courses",
+          "fee",
+          "institution",
+          "official_website",
+          "registration_url",
+          "required_documents"
+        ]
+      },
+      "verification_checks": [
+        {
+          "check": "url_ssrf_safety",
+          "passed": true,
+          "severity": "info",
+          "detail": "Source URL points to a public non-reserved host."
+        },
+        {
+          "check": "deadline_validity",
+          "passed": true,
+          "severity": "info",
+          "detail": "Application deadline is in the future."
+        },
+        {
+          "check": "scam_heuristic",
+          "passed": true,
+          "severity": "info",
+          "detail": "No suspicious payment-trap phrases detected."
+        },
+        {
+          "check": "duplicate_check",
+          "passed": true,
+          "severity": "info",
+          "detail": "No duplicate match found in catalog or moderation queue."
+        }
+      ],
+      "duplicate_matches": [],
+      "evidence_urls": [
+        "https://opportunitiesforyouth.org/2026/12/05/wipo-young-experts-program-2027-2028-eligibility-benefits-and-how-to-apply/",
+        "https://opportunitiesforyouth.org/feed/"
+      ],
+      "confidence_score": 95,
+      "review_note": "Awaiting human moderator review.",
+      "opportunity_id": null,
+      "updated_at": "2026-12-06T11:47:32.952Z"
+    },
+    {
+      "id": "disc-4d7070b8-1",
+      "source_id": "src-opportunities-for-youth",
+      "source_name": "Opportunities for Youth Feed",
+      "raw_url": "https://opportunitiesforyouth.org/2026/12/05/study-in-europe-with-23-fully-funded-scholarships-erasmus-mundus-globed-masters-in-education-policies-for-global-development-2027-2029/",
+      "canonical_url": "opportunitiesforyouth.org/2026/12/05/study-in-europe-with-23-fully-funded-scholarships-erasmus-mundus-globed-masters-in-education-policies-for-global-development-2027-2029",
+      "raw_title": "Study in Europe with 23 Fully Funded Scholarships: Erasmus Mundus GLOBED Master&#8217;s in Education Policies for Global Development 2027–2029",
+      "raw_excerpt": "Are you passionate about education, international development, social justice and creating meaningful change through global education policies? The Erasmus Mundus Joint Master in Education Policies for Global Development (GLOBED) is offering an exciting opportunity for international graduates to pursue an advanced postgraduate degree across four leading European universities, with 23 fully funded Erasmus Mundus scholarships available for the 2027–2029 edition . Designed for academically motivated graduates interested in understanding the relationship between education and global development, GLOBED provides a unique international learning experience that combines academic research, professional internships, regional specialisation and practical engagement with international organisations and non-governmental organisations (NGOs). The two-year programme brings together four partner universities: Universitat Autònoma de Barcelona in Spain, the University of Glasgow in the United Kingdom,",
+      "discovered_at": "2026-12-06T11:47:32.952Z",
+      "pipeline_status": "under_review",
+      "extractor_mode": "gemini-structured",
+      "extracted_fields": {
+        "title": "Erasmus Mundus GLOBED Master's in Education Policies for Global Development 2027–2029",
+        "category": "Scholarships",
+        "organiser": "Erasmus Mundus Joint Master in Education Policies for Global Development (GLOBED)",
+        "institution": "Universitat Autònoma de Barcelona, University of Glasgow, University of Cyprus, University of Bremen",
+        "summary": "23 fully funded Erasmus Mundus scholarships are available for international graduates to pursue the two-year GLOBED Master's in Education Policies for Global Development (2027–2029) across four European partner universities.",
+        "description": "The Erasmus Mundus Joint Master in Education Policies for Global Development (GLOBED) is a two-year postgraduate programme offered across four European universities: Universitat Autònoma de Barcelona (Spain), University of Glasgow (United Kingdom), University of Cyprus, and University of Bremen (Germany). It combines academic research, professional internships with associate partners, fieldwork, regional specialisation, and practical engagement with international organisations and NGOs.",
+        "source_url": "https://opportunitiesforyouth.org/2026/12/05/study-in-europe-with-23-fully-funded-scholarships-erasmus-mundus-globed-masters-in-education-policies-for-global-development-2027-2029/",
+        "registration_url": "https://opportunitiesforyouth.org/2026/12/05/study-in-europe-with-23-fully-funded-scholarships-erasmus-mundus-globed-masters-in-education-policies-for-global-development-2027-2029/",
+        "official_website": "https://opportunitiesforyouth.org",
+        "location": "Spain, United Kingdom, Cyprus, Germany",
+        "mode": "Physical",
+        "eligibility": "Academically motivated international graduates interested in understanding the relationship between education and global development.",
+        "eligible_countries": [],
+        "academic_level": "Postgraduate / Master's",
+        "eligible_courses": [
+          "Education Policies for Global Development"
+        ],
+        "age_requirements": "",
+        "benefits_coverage": "23 fully funded Erasmus Mundus scholarships available for the 2027–2029 edition",
+        "fee": "",
+        "deadline_at": null,
+        "event_duration": "Two-year programme (2027–2029)",
+        "required_documents": [],
+        "application_instructions": "",
+        "interest_tags": [
+          "Research",
+          "Policy & Governance"
+        ],
+        "missing_fields": [
+          "age_requirements",
+          "application_instructions",
+          "deadline_iso",
+          "eligible_countries",
+          "fee",
+          "official_website",
+          "registration_url",
+          "required_documents"
+        ]
+      },
+      "verification_checks": [
+        {
+          "check": "url_ssrf_safety",
+          "passed": true,
+          "severity": "info",
+          "detail": "Source URL points to a public non-reserved host."
+        },
+        {
+          "check": "deadline_validity",
+          "passed": true,
+          "severity": "info",
+          "detail": "Deadline not explicitly stated; verify before publishing."
+        },
+        {
+          "check": "scam_heuristic",
+          "passed": true,
+          "severity": "info",
+          "detail": "No suspicious payment-trap phrases detected."
+        },
+        {
+          "check": "duplicate_check",
+          "passed": true,
+          "severity": "info",
+          "detail": "No duplicate match found in catalog or moderation queue."
+        }
+      ],
+      "duplicate_matches": [],
+      "evidence_urls": [
+        "https://opportunitiesforyouth.org/2026/12/05/study-in-europe-with-23-fully-funded-scholarships-erasmus-mundus-globed-masters-in-education-policies-for-global-development-2027-2029/",
+        "https://opportunitiesforyouth.org/feed/"
+      ],
+      "confidence_score": 80,
+      "review_note": "Awaiting human moderator review.",
+      "opportunity_id": null,
+      "updated_at": "2026-12-06T11:47:32.952Z"
+    },
+    {
+      "id": "disc-38c57660-6",
+      "source_id": "src-opportunities-for-youth",
+      "source_name": "Opportunities for Youth Feed",
+      "raw_url": "https://opportunitiesforyouth.org/2026/12/05/call-for-applications-fully-funded-african-migration-health-policy-dialogue-and-training-workshop-addis-ababa-march-2027/",
+      "canonical_url": "opportunitiesforyouth.org/2026/12/05/call-for-applications-fully-funded-african-migration-health-policy-dialogue-and-training-workshop-addis-ababa-march-2027",
+      "raw_title": "Call for applications (fully funded): African Migration &#038; Health Policy Dialogue and Training Workshop, Addis Ababa, March 2027",
+      "raw_excerpt": "Application deadline: 30 December 2026. Late applications will not be considered. Early career researchers working on migration and health in Africa are invited to apply for a five-day, in-person workshop at Addis Ababa University, Ethiopia, from 15–19 March 2027 . At a glance Workshop: Bridging Research and Policy: African Policy Dialogue and Training Workshop on Evidence-Informed Policymaking in Migration and Health Location: Addis Ababa University, Ethiopia Dates: 15–19 March 2027 (arrival on 14 March; departure on 19 or 20 March) Places: Around 20 researchers will be selected Costs covered for successful applicants: Return flights to Addis Ababa from within Africa, accommodation, travel insurance, airport transfers and all meals About the workshop Following the 2025 Winter School and the 2026 Spring School , the CoRE-MH is organising this African migration and health policy dialogue and training workshop with Uppsala University and Addis Ababa University. The workshop is co-hosted ",
+      "discovered_at": "2026-12-06T11:47:32.952Z",
+      "pipeline_status": "verified",
+      "extractor_mode": "gemini-structured",
+      "extracted_fields": {
+        "title": "Bridging Research and Policy: African Policy Dialogue and Training Workshop on Evidence-Informed Policymaking in Migration and Health",
+        "category": "Workshops",
+        "organiser": "CoRE-MH, Uppsala University, and Addis Ababa University (co-hosted by WHO CC and UNU Global Health)",
+        "institution": "Addis Ababa University",
+        "summary": "Fully funded five-day in-person workshop in Addis Ababa, Ethiopia (15–19 March 2027) for around 20 early career researchers working on migration and health in Africa.",
+        "description": "A five-day, in-person policy dialogue and training workshop on evidence-informed policymaking in migration and health. Organised by CoRE-MH with Uppsala University and Addis Ababa University, and co-hosted by the WHO Collaborating Centre on Migration and Health Data and Evidence (WHO CC) and the United Nations University International Institute for Global Health (UNU Global Health), with partners including ACSRM, IOM, ACMS at Wits University, and WHO. Around 20 early career researchers working on migration and health in Africa will be selected.",
+        "source_url": "https://opportunitiesforyouth.org/2026/12/05/call-for-applications-fully-funded-african-migration-health-policy-dialogue-and-training-workshop-addis-ababa-march-2027/",
+        "registration_url": "https://opportunitiesforyouth.org/2026/12/05/call-for-applications-fully-funded-african-migration-health-policy-dialogue-and-training-workshop-addis-ababa-march-2027/",
+        "official_website": "https://opportunitiesforyouth.org",
+        "location": "Addis Ababa University, Ethiopia",
+        "mode": "Physical",
+        "eligibility": "Early career researchers working on migration and health in Africa.",
+        "eligible_countries": [],
+        "academic_level": "Early career researchers",
+        "eligible_courses": [],
+        "age_requirements": "",
+        "benefits_coverage": "Fully funded: Return flights to Addis Ababa from within Africa, accommodation, travel insurance, airport transfers, and all meals.",
+        "fee": "",
+        "deadline_at": "2026-12-30T00:00:00.000Z",
+        "event_duration": "5 days (15–19 March 2027; arrival on 14 March and departure on 19 or 20 March)",
+        "required_documents": [],
+        "application_instructions": "",
+        "interest_tags": [
+          "Research",
+          "Policy & Governance"
+        ],
+        "missing_fields": [
+          "age_requirements",
+          "application_instructions",
+          "eligible_countries",
+          "eligible_courses",
+          "fee",
+          "official_website",
+          "registration_url",
+          "required_documents"
+        ]
+      },
+      "verification_checks": [
+        {
+          "check": "url_ssrf_safety",
+          "passed": true,
+          "severity": "info",
+          "detail": "Source URL points to a public non-reserved host."
+        },
+        {
+          "check": "deadline_validity",
+          "passed": true,
+          "severity": "info",
+          "detail": "Application deadline is in the future."
+        },
+        {
+          "check": "scam_heuristic",
+          "passed": true,
+          "severity": "info",
+          "detail": "No suspicious payment-trap phrases detected."
+        },
+        {
+          "check": "duplicate_check",
+          "passed": true,
+          "severity": "info",
+          "detail": "No duplicate match found in catalog or moderation queue."
+        }
+      ],
+      "duplicate_matches": [],
+      "evidence_urls": [
+        "https://opportunitiesforyouth.org/2026/12/05/call-for-applications-fully-funded-african-migration-health-policy-dialogue-and-training-workshop-addis-ababa-march-2027/",
+        "https://opportunitiesforyouth.org/feed/"
+      ],
+      "confidence_score": 95,
+      "review_note": "Awaiting human moderator review.",
+      "opportunity_id": null,
+      "updated_at": "2026-12-06T11:47:32.952Z"
+    },
+    {
+      "id": "disc-e41ab919-d",
+      "source_id": "src-opportunities-for-youth",
+      "source_name": "Opportunities for Youth Feed",
+      "raw_url": "https://opportunitiesforyouth.org/2026/12/05/european-solidarity-corps-volunteering-local-projects-and-humanitarian-aid-fully-funded/",
+      "canonical_url": "opportunitiesforyouth.org/2026/12/05/european-solidarity-corps-volunteering-local-projects-and-humanitarian-aid-fully-funded",
+      "raw_title": "European Solidarity Corps: Volunteering, Local Projects and Humanitarian Aid (Fully-funded)",
+      "raw_excerpt": "Are you aged 18 to 30 and looking for a meaningful way to support communities in Europe or beyond? The European Solidarity Corps (ESC) helps young people take part in projects that benefit communities, either abroad or in their own country. Through volunteering and local Solidarity Projects, you can make a positive difference, gain practical skills and experience new cultures. Humanitarian Aid Volunteering also offers eligible participants aged up to 35 the chance to support humanitarian work in countries outside the EU. What can you do through the European Solidarity Corps? The main opportunities include: Volunteering activities Local Solidarity Projects Humanitarian Aid Volunteering Projects may cover areas such as education and training, democratic participation, the environment, migration, culture and humanitarian aid. European Solidarity Corps volunteering activities Volunteering lets you contribute to a community, build skills, spend time abroad and make memories. You can choose ",
+      "discovered_at": "2026-12-06T11:47:32.952Z",
+      "pipeline_status": "under_review",
+      "extractor_mode": "gemini-structured",
+      "extracted_fields": {
+        "title": "European Solidarity Corps: Volunteering, Local Projects and Humanitarian Aid (Fully-funded)",
+        "category": "Volunteering",
+        "organiser": "European Solidarity Corps (ESC)",
+        "institution": "Multi-institution / Open",
+        "summary": "Fully-funded volunteering, local solidarity projects, and humanitarian aid opportunities through the European Solidarity Corps for young people aged 18 to 30 (and up to 35 for humanitarian aid).",
+        "description": "The European Solidarity Corps (ESC) helps young people take part in projects that benefit communities in Europe or beyond, either abroad or in their home country. Opportunities include Volunteering activities (individual volunteering and team volunteering), Local Solidarity Projects, and Humanitarian Aid Volunteering in countries outside the EU. Projects cover areas such as education and training, democratic participation, the environment, migration, culture, and humanitarian aid.",
+        "source_url": "https://opportunitiesforyouth.org/2026/12/05/european-solidarity-corps-volunteering-local-projects-and-humanitarian-aid-fully-funded/",
+        "registration_url": "https://opportunitiesforyouth.org/2026/12/05/european-solidarity-corps-volunteering-local-projects-and-humanitarian-aid-fully-funded/",
+        "official_website": "https://opportunitiesforyouth.org",
+        "location": "Europe, home country, or countries outside the EU (for Humanitarian Aid Volunteering)",
+        "mode": "Physical",
+        "eligibility": "Young people aged 18 to 30; eligible participants aged up to 35 for Humanitarian Aid Volunteering.",
+        "eligible_countries": [],
+        "academic_level": "",
+        "eligible_courses": [],
+        "age_requirements": "18 to 30 years old (up to 35 years old for Humanitarian Aid Volunteering)",
+        "benefits_coverage": "Fully-funded",
+        "fee": "",
+        "deadline_at": null,
+        "event_duration": "Individual volunteering: 2 weeks to 12 months (30 to 38 hours per week); Team volunteering: 2 weeks to 2 months (30 to 38 hours per week)",
+        "required_documents": [],
+        "application_instructions": "",
+        "interest_tags": [
+          "Community Development",
+          "Policy & Governance"
+        ],
+        "missing_fields": [
+          "academic_level",
+          "application_instructions",
+          "deadline_iso",
+          "eligible_countries",
+          "eligible_courses",
+          "fee",
+          "institution",
+          "official_website",
+          "registration_url",
+          "required_documents"
+        ]
+      },
+      "verification_checks": [
+        {
+          "check": "url_ssrf_safety",
+          "passed": true,
+          "severity": "info",
+          "detail": "Source URL points to a public non-reserved host."
+        },
+        {
+          "check": "deadline_validity",
+          "passed": true,
+          "severity": "info",
+          "detail": "Deadline not explicitly stated; verify before publishing."
+        },
+        {
+          "check": "scam_heuristic",
+          "passed": true,
+          "severity": "info",
+          "detail": "No suspicious payment-trap phrases detected."
+        },
+        {
+          "check": "duplicate_check",
+          "passed": true,
+          "severity": "info",
+          "detail": "No duplicate match found in catalog or moderation queue."
+        }
+      ],
+      "duplicate_matches": [],
+      "evidence_urls": [
+        "https://opportunitiesforyouth.org/2026/12/05/european-solidarity-corps-volunteering-local-projects-and-humanitarian-aid-fully-funded/",
+        "https://opportunitiesforyouth.org/feed/"
+      ],
+      "confidence_score": 80,
+      "review_note": "Awaiting human moderator review.",
+      "opportunity_id": null,
+      "updated_at": "2026-12-06T11:47:32.952Z"
+    },
+    {
+      "id": "disc-db787ede-1",
+      "source_id": "src-opportunities-for-youth",
+      "source_name": "Opportunities for Youth Feed",
+      "raw_url": "https://opportunitiesforyouth.org/2026/12/06/smithsonian-science-education-leadership-summit-2027-apply-by-december-6-to-build-a-k-12-stem-teacher-recruitment-and-retention-coalition/",
+      "canonical_url": "opportunitiesforyouth.org/2026/12/06/smithsonian-science-education-leadership-summit-2027-apply-by-december-6-to-build-a-k-12-stem-teacher-recruitment-and-retention-coalition",
+      "raw_title": "Smithsonian Science Education Leadership Summit 2027: Apply by December 6 to Build a K-12 STEM Teacher Recruitment and Retention Coalition.",
+      "raw_excerpt": "The Smithsonian Science Education Center is inviting school, district, and state leadership teams across the United States and its territories to its annual Science Education Leadership Summit , held from Friday, February 26, 2027, to Sunday, February 28, 2027, in Washington, DC . The summit helps education systems tackle one of the most persistent challenges in schooling: recruiting, retaining, and supporting skilled K-12 STEM teachers. Team applications are due Sunday, December 6, 2026, at 11:59 p.m. ET . Quick Facts Event: Smithsonian Science Education Leadership Summit: Building a Coalition for Recruiting, Retaining, and Supporting Skilled K-12 STEM Teachers Host: Smithsonian Science Education Center Summit dates: Friday, February 26, 2027, to Sunday, February 28, 2027 Location: Washington, DC Who applies: School, district, or state leadership teams based in the United States or its territories Team applications opened: Monday, October 19, 2026 Team application deadline: Sunday, De",
+      "discovered_at": "2026-12-06T11:47:32.952Z",
+      "pipeline_status": "expired",
+      "extractor_mode": "gemini-structured",
+      "extracted_fields": {
+        "title": "Smithsonian Science Education Leadership Summit 2027: Building a Coalition for Recruiting, Retaining, and Supporting Skilled K-12 STEM Teach",
+        "category": "Conferences",
+        "organiser": "Smithsonian Science Education Center",
+        "institution": "Smithsonian Science Education Center",
+        "summary": "An annual summit hosted by the Smithsonian Science Education Center in Washington, DC for US school, district, and state leadership teams to build a coalition and action plans for recruiting, retaining, and supporting K-12 STEM teachers.",
+        "description": "The Smithsonian Science Education Center is inviting school, district, and state leadership teams across the United States and its territories to its annual Science Education Leadership Summit, held from Friday, February 26, 2027, to Sunday, February 28, 2027, in Washington, DC. The summit is an annual, highly interactive experience for leadership teams that want to address practice problems related to recruiting, retaining, and supporting skilled STEM educators in K-12 classrooms, giving education systems the tools to develop district-specific action plans supported by mentors, coaches, and advisors.",
+        "source_url": "https://opportunitiesforyouth.org/2026/12/06/smithsonian-science-education-leadership-summit-2027-apply-by-december-6-to-build-a-k-12-stem-teacher-recruitment-and-retention-coalition/",
+        "registration_url": "https://opportunitiesforyouth.org/2026/12/06/smithsonian-science-education-leadership-summit-2027-apply-by-december-6-to-build-a-k-12-stem-teacher-recruitment-and-retention-coalition/",
+        "official_website": "https://opportunitiesforyouth.org",
+        "location": "Washington, DC",
+        "mode": "Physical",
+        "eligibility": "School, district, or state leadership teams based in the United States or its territories.",
+        "eligible_countries": [
+          "United States"
+        ],
+        "academic_level": "",
+        "eligible_courses": [],
+        "age_requirements": "",
+        "benefits_coverage": "",
+        "fee": "",
+        "deadline_at": "2026-12-06T00:00:00.000Z",
+        "event_duration": "Friday, February 26, 2027, to Sunday, February 28, 2027",
+        "required_documents": [],
+        "application_instructions": "",
+        "interest_tags": [
+          "Leadership"
+        ],
+        "missing_fields": [
+          "academic_level",
+          "age_requirements",
+          "application_instructions",
+          "benefits_coverage",
+          "eligible_courses",
+          "fee",
+          "official_website",
+          "registration_url",
+          "required_documents"
+        ]
+      },
+      "verification_checks": [
+        {
+          "check": "url_ssrf_safety",
+          "passed": true,
+          "severity": "info",
+          "detail": "Source URL points to a public non-reserved host."
+        },
+        {
+          "check": "deadline_validity",
+          "passed": false,
+          "severity": "warning",
+          "detail": "Stated application deadline has already passed."
+        },
+        {
+          "check": "scam_heuristic",
+          "passed": true,
+          "severity": "info",
+          "detail": "No suspicious payment-trap phrases detected."
+        },
+        {
+          "check": "duplicate_check",
+          "passed": true,
+          "severity": "info",
+          "detail": "No duplicate match found in catalog or moderation queue."
+        }
+      ],
+      "duplicate_matches": [],
+      "evidence_urls": [
+        "https://opportunitiesforyouth.org/2026/12/06/smithsonian-science-education-leadership-summit-2027-apply-by-december-6-to-build-a-k-12-stem-teacher-recruitment-and-retention-coalition/",
+        "https://opportunitiesforyouth.org/feed/"
+      ],
+      "confidence_score": 60,
+      "review_note": "Awaiting human moderator review.",
+      "opportunity_id": null,
+      "updated_at": "2026-12-06T11:47:32.952Z"
+    },
+    {
+      "id": "disc-453fa714-e",
+      "source_id": "src-opportunities-for-youth",
+      "source_name": "Opportunities for Youth Feed",
+      "raw_url": "https://opportunitiesforyouth.org/2026/12/06/fully-funded-university-of-oxford-dphil-studentship-in-public-policy-2027-research-organisational-learning-and-adult-social-care-improvement/",
+      "canonical_url": "opportunitiesforyouth.org/2026/12/06/fully-funded-university-of-oxford-dphil-studentship-in-public-policy-2027-research-organisational-learning-and-adult-social-care-improvement",
+      "raw_title": "Fully Funded University of Oxford DPhil Studentship in Public Policy 2027: Research Organisational Learning and Adult Social Care Improvement",
+      "raw_excerpt": "Introduction Are you a postgraduate researcher with a strong quantitative research background and a passion for public policy, organisational learning, public administration, social policy, and evidence-based service improvement? The University of Oxford is inviting applications for a funded DPhil studentship in Public Policy focusing on the role of external inspection in shaping organisational learning and performance improvement in public services. The DPhil research opportunity, titled “Improvement through Inspection,” is being offered in partnership with the Care Quality Commission (CQC), the independent regulator of health and adult social care services in England. The studentship is funded by the Economic and Social Research Council (ESRC) through the Grand Union Doctoral Training Partnership (DTP). The research will investigate how external inspection influences organisational learning and performance improvement, with a particular focus on local authority adult social care serv",
+      "discovered_at": "2026-12-06T11:47:32.952Z",
+      "pipeline_status": "under_review",
+      "extractor_mode": "gemini-structured",
+      "extracted_fields": {
+        "title": "Fully Funded University of Oxford DPhil Studentship in Public Policy 2027: Research Organisational Learning and Adult Social Care Improvemen",
+        "category": "Scholarships",
+        "organiser": "University of Oxford, Care Quality Commission (CQC), Economic and Social Research Council (ESRC) Grand Union Doctoral Tr",
+        "institution": "University of Oxford",
+        "summary": "Fully funded DPhil studentship in Public Policy at the University of Oxford for 2027, offered in partnership with the Care Quality Commission and funded by the ESRC Grand Union DTP to research organisational learning and adult social care improvement in Englan",
+        "description": "The University of Oxford is inviting applications for a fully funded DPhil studentship in Public Policy titled Improvement through Inspection, offered in partnership with the Care Quality Commission (CQC) and funded by the Economic and Social Research Council (ESRC) through the Grand Union Doctoral Training Partnership (DTP). The research investigates how external inspection influences organisational learning, feedback response, performance improvement, and service delivery, focusing on local authority adult social care services in England.",
+        "source_url": "https://opportunitiesforyouth.org/2026/12/06/fully-funded-university-of-oxford-dphil-studentship-in-public-policy-2027-research-organisational-learning-and-adult-social-care-improvement/",
+        "registration_url": "https://opportunitiesforyouth.org/2026/12/06/fully-funded-university-of-oxford-dphil-studentship-in-public-policy-2027-research-organisational-learning-and-adult-social-care-improvement/",
+        "official_website": "https://opportunitiesforyouth.org",
+        "location": "Online / Remote",
+        "mode": "Physical",
+        "eligibility": "Postgraduate researcher with a strong quantitative research background and a passion for public policy, organisational learning, public administration, social policy, and evidence-based service improvement.",
+        "eligible_countries": [],
+        "academic_level": "Doctoral / Postgraduate",
+        "eligible_courses": [
+          "Public Policy"
+        ],
+        "age_requirements": "",
+        "benefits_coverage": "Fully funded DPhil studentship funded by the Economic and Social Research Council (ESRC) through the Grand Union Doctoral Training Partnership (DTP).",
+        "fee": "",
+        "deadline_at": null,
+        "event_duration": "",
+        "required_documents": [],
+        "application_instructions": "",
+        "interest_tags": [
+          "Research",
+          "Policy & Governance"
+        ],
+        "missing_fields": [
+          "age_requirements",
+          "application_instructions",
+          "deadline_iso",
+          "eligible_countries",
+          "event_duration",
+          "fee",
+          "location",
+          "official_website",
+          "registration_url",
+          "required_documents"
+        ]
+      },
+      "verification_checks": [
+        {
+          "check": "url_ssrf_safety",
+          "passed": true,
+          "severity": "info",
+          "detail": "Source URL points to a public non-reserved host."
+        },
+        {
+          "check": "deadline_validity",
+          "passed": true,
+          "severity": "info",
+          "detail": "Deadline not explicitly stated; verify before publishing."
+        },
+        {
+          "check": "scam_heuristic",
+          "passed": true,
+          "severity": "info",
+          "detail": "No suspicious payment-trap phrases detected."
+        },
+        {
+          "check": "duplicate_check",
+          "passed": true,
+          "severity": "info",
+          "detail": "No duplicate match found in catalog or moderation queue."
+        }
+      ],
+      "duplicate_matches": [],
+      "evidence_urls": [
+        "https://opportunitiesforyouth.org/2026/12/06/fully-funded-university-of-oxford-dphil-studentship-in-public-policy-2027-research-organisational-learning-and-adult-social-care-improvement/",
+        "https://opportunitiesforyouth.org/feed/"
+      ],
+      "confidence_score": 80,
+      "review_note": "Awaiting human moderator review.",
+      "opportunity_id": null,
+      "updated_at": "2026-12-06T11:47:32.952Z"
+    },
+    {
+      "id": "disc-55509573-3",
+      "source_id": "src-opportunity-desk",
+      "source_name": "Opportunity Desk Global RSS",
+      "raw_url": "https://opportunitydesk.org/2026/12/04/global-undergraduate-exchange-program-2027-2028/",
+      "canonical_url": "opportunitydesk.org/2026/12/04/global-undergraduate-exchange-program-2027-2028",
+      "raw_title": "U.S. Department of State Global Undergraduate Exchange Program (Global UGRAD) 2027-2028",
+      "raw_excerpt": "Deadline: January 11, 2027 Applications are open for the U.S. Department of State Global Undergraduate Exchange Program (Global UGRAD) 2027-2028. Sponsored by the U.S. Department of State’s Bureau of Educational and Cultural Affairs, the Global Undergraduate Exchange Program (Global UGRAD) brings exceptional undergraduate student leaders from over 50 countries to U.S. colleges and universities for [...]",
+      "discovered_at": "2026-12-06T11:45:49.564Z",
+      "pipeline_status": "verified",
+      "extractor_mode": "gemini-structured",
+      "extracted_fields": {
+        "title": "U.S. Department of State Global Undergraduate Exchange Program (Global UGRAD) 2027-2028",
+        "category": "Exchange Programmes",
+        "organiser": "U.S. Department of State's Bureau of Educational and Cultural Affairs",
+        "institution": "U.S. colleges and universities",
+        "summary": "The U.S. Department of State Global Undergraduate Exchange Program (Global UGRAD) 2027-2028 brings exceptional undergraduate student leaders from over 50 countries to U.S. colleges and universities.",
+        "description": "Applications are open for the U.S. Department of State Global Undergraduate Exchange Program (Global UGRAD) 2027-2028. Sponsored by the U.S. Department of State's Bureau of Educational and Cultural Affairs, the Global Undergraduate Exchange Program (Global UGRAD) brings exceptional undergraduate student leaders from over 50 countries to U.S. colleges and universities.",
+        "source_url": "https://opportunitydesk.org/2026/12/04/global-undergraduate-exchange-program-2027-2028/",
+        "registration_url": "https://opportunitydesk.org/2026/12/04/global-undergraduate-exchange-program-2027-2028/",
+        "official_website": "https://opportunitydesk.org",
+        "location": "United States",
+        "mode": "Physical",
+        "eligibility": "Exceptional undergraduate student leaders from over 50 countries",
+        "eligible_countries": [],
+        "academic_level": "Undergraduate",
+        "eligible_courses": [],
+        "age_requirements": "",
+        "benefits_coverage": "",
+        "fee": "",
+        "deadline_at": "2027-01-11T00:00:00.000Z",
+        "event_duration": "",
+        "required_documents": [],
+        "application_instructions": "",
+        "interest_tags": [
+          "Leadership"
+        ],
+        "missing_fields": [
+          "age_requirements",
+          "application_instructions",
+          "benefits_coverage",
+          "eligible_countries",
+          "eligible_courses",
+          "event_duration",
+          "fee",
+          "official_website",
+          "registration_url",
+          "required_documents"
+        ]
+      },
+      "verification_checks": [
+        {
+          "check": "url_ssrf_safety",
+          "passed": true,
+          "severity": "info",
+          "detail": "Source URL points to a public non-reserved host."
+        },
+        {
+          "check": "deadline_validity",
+          "passed": true,
+          "severity": "info",
+          "detail": "Application deadline is in the future."
+        },
+        {
+          "check": "scam_heuristic",
+          "passed": true,
+          "severity": "info",
+          "detail": "No suspicious payment-trap phrases detected."
+        },
+        {
+          "check": "duplicate_check",
+          "passed": true,
+          "severity": "info",
+          "detail": "No duplicate match found in catalog or moderation queue."
+        }
+      ],
+      "duplicate_matches": [],
+      "evidence_urls": [
+        "https://opportunitydesk.org/2026/12/04/global-undergraduate-exchange-program-2027-2028/",
+        "https://opportunitydesk.org/feed/"
+      ],
+      "confidence_score": 95,
+      "review_note": "High-reliability source checks passed; ready for moderator publish.",
+      "opportunity_id": null,
+      "updated_at": "2026-12-06T11:45:49.564Z"
+    },
+    {
+      "id": "disc-82be0994-f",
+      "source_id": "src-opportunity-desk",
+      "source_name": "Opportunity Desk Global RSS",
+      "raw_url": "https://opportunitydesk.org/2026/12/04/qualcomm-make-in-africa-startup-mentorship-program-2027/",
+      "canonical_url": "opportunitydesk.org/2026/12/04/qualcomm-make-in-africa-startup-mentorship-program-2027",
+      "raw_title": "Qualcomm® Make in Africa Startup Mentorship Program 2027",
+      "raw_excerpt": "Deadline: January 24, 2027 Applications are open for the Qualcomm® Make in Africa Startup Mentorship Program 2027. As the first initiative of its kind in Africa, this equity-free mentorship program will identify promising early-stage startups keen on applying advanced connectivity and processing technologies to innovative end-to-end systems solutions, including hardware, and provide these companies with [...]",
+      "discovered_at": "2026-12-06T11:45:49.564Z",
+      "pipeline_status": "verified",
+      "extractor_mode": "gemini-structured",
+      "extracted_fields": {
+        "title": "Qualcomm® Make in Africa Startup Mentorship Program 2027",
+        "category": "Mentorship Programmes",
+        "organiser": "Qualcomm",
+        "institution": "Multi-institution / Open",
+        "summary": "An equity-free mentorship program by Qualcomm identifying early-stage startups in Africa applying advanced connectivity and processing technologies to end-to-end systems solutions, including hardware.",
+        "description": "Applications are open for the Qualcomm® Make in Africa Startup Mentorship Program 2027. As the first initiative of its kind in Africa, this equity-free mentorship program will identify promising early-stage startups keen on applying advanced connectivity and processing technologies to innovative end-to-end systems solutions, including hardware.",
+        "source_url": "https://opportunitydesk.org/2026/12/04/qualcomm-make-in-africa-startup-mentorship-program-2027/",
+        "registration_url": "https://opportunitydesk.org/2026/12/04/qualcomm-make-in-africa-startup-mentorship-program-2027/",
+        "official_website": "https://opportunitydesk.org",
+        "location": "Africa",
+        "mode": "Online",
+        "eligibility": "Promising early-stage startups keen on applying advanced connectivity and processing technologies to innovative end-to-end systems solutions, including hardware.",
+        "eligible_countries": [],
+        "academic_level": "",
+        "eligible_courses": [],
+        "age_requirements": "",
+        "benefits_coverage": "Equity-free mentorship",
+        "fee": "Free",
+        "deadline_at": "2027-01-24T00:00:00.000Z",
+        "event_duration": "",
+        "required_documents": [],
+        "application_instructions": "",
+        "interest_tags": [
+          "Technology",
+          "Entrepreneurship",
+          "Engineering"
+        ],
+        "missing_fields": [
+          "academic_level",
+          "age_requirements",
+          "application_instructions",
+          "eligible_countries",
+          "eligible_courses",
+          "event_duration",
+          "fee",
+          "institution",
+          "mode",
+          "official_website",
+          "registration_url",
+          "required_documents"
+        ]
+      },
+      "verification_checks": [
+        {
+          "check": "url_ssrf_safety",
+          "passed": true,
+          "severity": "info",
+          "detail": "Source URL points to a public non-reserved host."
+        },
+        {
+          "check": "deadline_validity",
+          "passed": true,
+          "severity": "info",
+          "detail": "Application deadline is in the future."
+        },
+        {
+          "check": "scam_heuristic",
+          "passed": true,
+          "severity": "info",
+          "detail": "No suspicious payment-trap phrases detected."
+        },
+        {
+          "check": "duplicate_check",
+          "passed": true,
+          "severity": "info",
+          "detail": "No duplicate match found in catalog or moderation queue."
+        }
+      ],
+      "duplicate_matches": [],
+      "evidence_urls": [
+        "https://opportunitydesk.org/2026/12/04/qualcomm-make-in-africa-startup-mentorship-program-2027/",
+        "https://opportunitydesk.org/feed/"
+      ],
+      "confidence_score": 95,
+      "review_note": "High-reliability source checks passed; ready for moderator publish.",
+      "opportunity_id": null,
+      "updated_at": "2026-12-06T11:45:49.564Z"
+    },
+    {
+      "id": "disc-0cde3a2b-2",
+      "source_id": "src-opportunity-desk",
+      "source_name": "Opportunity Desk Global RSS",
+      "raw_url": "https://opportunitydesk.org/2026/12/04/cornell-tech-digital-life-initiative-postdoc-fellowship-2027-2028/",
+      "canonical_url": "opportunitydesk.org/2026/12/04/cornell-tech-digital-life-initiative-postdoc-fellowship-2027-2028",
+      "raw_title": "Cornell Tech Digital Life Initiative Postdoc Fellowship 2027-2028",
+      "raw_excerpt": "Deadline: Unspecified Applications are open for the Cornell Tech Digital Life Initiative Postdoc Fellowship 2027-2028. The Digital Life Initiative (DLI) is pleased to invite applications for its 2027-28 postdoctoral research fellowship supporting research in ethics, politics, and quality of life in digital societies, on topics such as privacy, bias and unfair discrimination, AI ethics and [...]",
+      "discovered_at": "2026-12-06T11:45:49.564Z",
+      "pipeline_status": "under_review",
+      "extractor_mode": "gemini-structured",
+      "extracted_fields": {
+        "title": "Cornell Tech Digital Life Initiative Postdoc Fellowship 2027-2028",
+        "category": "Fellowships",
+        "organiser": "Digital Life Initiative (DLI), Cornell Tech",
+        "institution": "Cornell Tech",
+        "summary": "A 2027-2028 postdoctoral research fellowship offered by Cornell Tech's Digital Life Initiative focusing on ethics, politics, privacy, bias, and AI ethics in digital societies.",
+        "description": "Applications are open for the Cornell Tech Digital Life Initiative Postdoc Fellowship 2027-2028. The Digital Life Initiative (DLI) invites applications for its 2027-28 postdoctoral research fellowship supporting research in ethics, politics, and quality of life in digital societies, on topics such as privacy, bias and unfair discrimination, and AI ethics.",
+        "source_url": "https://opportunitydesk.org/2026/12/04/cornell-tech-digital-life-initiative-postdoc-fellowship-2027-2028/",
+        "registration_url": "https://opportunitydesk.org/2026/12/04/cornell-tech-digital-life-initiative-postdoc-fellowship-2027-2028/",
+        "official_website": "https://opportunitydesk.org",
+        "location": "Online / Remote",
+        "mode": "Online",
+        "eligibility": "Check official source eligibility criteria",
+        "eligible_countries": [],
+        "academic_level": "Postdoctoral",
+        "eligible_courses": [],
+        "age_requirements": "",
+        "benefits_coverage": "",
+        "fee": "",
+        "deadline_at": null,
+        "event_duration": "",
+        "required_documents": [],
+        "application_instructions": "",
+        "interest_tags": [
+          "Research",
+          "Technology",
+          "Policy & Governance"
+        ],
+        "missing_fields": [
+          "age_requirements",
+          "application_instructions",
+          "benefits_coverage",
+          "deadline_iso",
+          "eligibility",
+          "eligible_countries",
+          "eligible_courses",
+          "event_duration",
+          "fee",
+          "location",
+          "mode",
+          "official_website",
+          "registration_url",
+          "required_documents"
+        ]
+      },
+      "verification_checks": [
+        {
+          "check": "url_ssrf_safety",
+          "passed": true,
+          "severity": "info",
+          "detail": "Source URL points to a public non-reserved host."
+        },
+        {
+          "check": "deadline_validity",
+          "passed": true,
+          "severity": "info",
+          "detail": "Deadline not explicitly stated; verify before publishing."
+        },
+        {
+          "check": "scam_heuristic",
+          "passed": true,
+          "severity": "info",
+          "detail": "No suspicious payment-trap phrases detected."
+        },
+        {
+          "check": "duplicate_check",
+          "passed": true,
+          "severity": "info",
+          "detail": "No duplicate match found in catalog or moderation queue."
+        }
+      ],
+      "duplicate_matches": [],
+      "evidence_urls": [
+        "https://opportunitydesk.org/2026/12/04/cornell-tech-digital-life-initiative-postdoc-fellowship-2027-2028/",
+        "https://opportunitydesk.org/feed/"
+      ],
+      "confidence_score": 80,
+      "review_note": "Awaiting human moderator review.",
+      "opportunity_id": null,
+      "updated_at": "2026-12-06T11:45:49.564Z"
+    },
+    {
+      "id": "disc-82c3e625-b",
+      "source_id": "src-opportunity-desk",
+      "source_name": "Opportunity Desk Global RSS",
+      "raw_url": "https://opportunitydesk.org/2026/12/04/africa-disrupt-csw71-facilitator/",
+      "canonical_url": "opportunitydesk.org/2026/12/04/africa-disrupt-csw71-facilitator",
+      "raw_title": "Hot Job: Africa Disrupt CSW71-Facilitator",
+      "raw_excerpt": "Deadline: December 11, 2026 Apply for the Africa Disrupt CSW71-Facilitator role. The Africa Disrupt CSW initiative is part of the collective efforts of African women to strengthen the meaningful participation of women and girls from the continent in the Commission on the Status of Women (CSW). Launched in 2022, it was created to address barriers [...]",
+      "discovered_at": "2026-12-06T11:45:49.564Z",
+      "pipeline_status": "verified",
+      "extractor_mode": "heuristic-fallback",
+      "extracted_fields": {
+        "title": "Hot Job: Africa Disrupt CSW71-Facilitator",
+        "category": "Other Opportunities",
+        "organiser": "Opportunity Desk",
+        "institution": "Multi-institution / Open",
+        "summary": "Hot Job: Africa Disrupt CSW71-Facilitator Deadline: December 11, 2026 Apply for the Africa Disrupt CSW71-Facilitator role. The Africa Disrupt CSW initiative is part of the collective efforts of African women to strengthen the mean",
+        "description": "Hot Job: Africa Disrupt CSW71-Facilitator Deadline: December 11, 2026 Apply for the Africa Disrupt CSW71-Facilitator role. The Africa Disrupt CSW initiative is part of the collective efforts of African women to strengthen the meaningful participation of women and girls from the continent in the Commission on the Status of Women (CSW). Launched in 2022, it was created to address barriers [...] Source: https://opportunitydesk.org/2026/12/04/africa-disrupt-csw71-facilitator/",
+        "source_url": "https://opportunitydesk.org/2026/12/04/africa-disrupt-csw71-facilitator/",
+        "registration_url": "https://opportunitydesk.org/2026/12/04/africa-disrupt-csw71-facilitator/",
+        "official_website": "https://opportunitydesk.org",
+        "location": "Online / Remote",
+        "mode": "Online",
+        "eligibility": "Check official source eligibility criteria",
+        "fee": "",
+        "deadline_at": "2026-12-11T00:00:00.000Z",
+        "interest_tags": [],
+        "missing_fields": []
+      },
+      "verification_checks": [
+        {
+          "check": "url_ssrf_safety",
+          "passed": true,
+          "severity": "info",
+          "detail": "Source URL points to a public non-reserved host."
+        },
+        {
+          "check": "deadline_validity",
+          "passed": true,
+          "severity": "info",
+          "detail": "Application deadline is in the future."
+        },
+        {
+          "check": "scam_heuristic",
+          "passed": true,
+          "severity": "info",
+          "detail": "No suspicious payment-trap phrases detected."
+        },
+        {
+          "check": "duplicate_check",
+          "passed": true,
+          "severity": "info",
+          "detail": "No duplicate match found in catalog or moderation queue."
+        }
+      ],
+      "duplicate_matches": [],
+      "evidence_urls": [
+        "https://opportunitydesk.org/2026/12/04/africa-disrupt-csw71-facilitator/",
+        "https://opportunitydesk.org/feed/"
+      ],
+      "confidence_score": 95,
+      "review_note": "High-reliability source checks passed; ready for moderator publish.",
+      "opportunity_id": null,
+      "updated_at": "2026-12-06T11:45:49.564Z"
+    },
+    {
+      "id": "disc-4a6eb6f1-a",
+      "source_id": "src-opportunity-desk",
+      "source_name": "Opportunity Desk Global RSS",
+      "raw_url": "https://opportunitydesk.org/2026/12/04/nlng-undergraduate-scholarship-scheme-2026-2027/",
+      "canonical_url": "opportunitydesk.org/2026/12/04/nlng-undergraduate-scholarship-scheme-2026-2027",
+      "raw_title": "NLNG Undergraduate Scholarship Scheme (UGSS) 2026/2027",
+      "raw_excerpt": "Deadline: December 31, 2026 Applications are open for the NLNG Undergraduate Scholarship Scheme (UGSS) 2026/2027. In keeping with its commitment to fostering education and human capital development, NLNG invites applications from eligible first-year undergraduates in the 2026/2027 academic session for the 2026 NLNG Undergraduate Scholarship Scheme (UGSS). The UGSS aims to support exceptional students at [...]",
+      "discovered_at": "2026-12-06T11:45:49.564Z",
+      "pipeline_status": "verified",
+      "extractor_mode": "heuristic-fallback",
+      "extracted_fields": {
+        "title": "NLNG Undergraduate Scholarship Scheme (UGSS) 2026/2027",
+        "category": "Scholarships",
+        "organiser": "Opportunity Desk",
+        "institution": "Multi-institution / Open",
+        "summary": "NLNG Undergraduate Scholarship Scheme (UGSS) 2026/2027 Deadline: December 31, 2026 Applications are open for the NLNG Undergraduate Scholarship Scheme (UGSS) 2026/2027. In keeping with its commitment to fostering education and hum",
+        "description": "NLNG Undergraduate Scholarship Scheme (UGSS) 2026/2027 Deadline: December 31, 2026 Applications are open for the NLNG Undergraduate Scholarship Scheme (UGSS) 2026/2027. In keeping with its commitment to fostering education and human capital development, NLNG invites applications from eligible first-year undergraduates in the 2026/2027 academic session for the 2026 NLNG Undergraduate Scholarship Scheme (UGSS). The UGSS aims to support exceptional students at [...] Source: https://opportunitydesk.org/2026/12/04/nlng-undergraduate-scholarship-scheme-2026-2027/",
+        "source_url": "https://opportunitydesk.org/2026/12/04/nlng-undergraduate-scholarship-scheme-2026-2027/",
+        "registration_url": "https://opportunitydesk.org/2026/12/04/nlng-undergraduate-scholarship-scheme-2026-2027/",
+        "official_website": "https://opportunitydesk.org",
+        "location": "Online / Remote",
+        "mode": "Online",
+        "eligibility": "Check official source eligibility criteria",
+        "fee": "",
+        "deadline_at": "2026-12-31T00:00:00.000Z",
+        "interest_tags": [
+          "Technology",
+          "Research"
+        ],
+        "missing_fields": []
+      },
+      "verification_checks": [
+        {
+          "check": "url_ssrf_safety",
+          "passed": true,
+          "severity": "info",
+          "detail": "Source URL points to a public non-reserved host."
+        },
+        {
+          "check": "deadline_validity",
+          "passed": true,
+          "severity": "info",
+          "detail": "Application deadline is in the future."
+        },
+        {
+          "check": "scam_heuristic",
+          "passed": true,
+          "severity": "info",
+          "detail": "No suspicious payment-trap phrases detected."
+        },
+        {
+          "check": "duplicate_check",
+          "passed": true,
+          "severity": "info",
+          "detail": "No duplicate match found in catalog or moderation queue."
+        }
+      ],
+      "duplicate_matches": [],
+      "evidence_urls": [
+        "https://opportunitydesk.org/2026/12/04/nlng-undergraduate-scholarship-scheme-2026-2027/",
+        "https://opportunitydesk.org/feed/"
+      ],
+      "confidence_score": 95,
+      "review_note": "High-reliability source checks passed; ready for moderator publish.",
+      "opportunity_id": null,
+      "updated_at": "2026-12-06T11:45:49.564Z"
+    },
+    {
+      "id": "disc-84aec823-d",
+      "source_id": "src-opportunity-desk",
+      "source_name": "Opportunity Desk Global RSS",
+      "raw_url": "https://opportunitydesk.org/2026/12/04/ifpri-research-fellow-2027/",
+      "canonical_url": "opportunitydesk.org/2026/12/04/ifpri-research-fellow-2027",
+      "raw_title": "International Food Policy Research Institute (IFPRI) Research Fellow 2027",
+      "raw_excerpt": "Deadline: December 15, 2026 Applications are open for the International Food Policy Research Institute (IFPRI) Research Fellow 2027. The International Food Policy Research Institute (IFPRI) seeks a qualified candidate to serve as Associate Research Fellow or Research Fellow I in its Poverty, Gender, and Inclusion Unit. The position is based in Washington, DC or Dhaka, [...]",
+      "discovered_at": "2026-12-06T11:45:49.564Z",
+      "pipeline_status": "verified",
+      "extractor_mode": "gemini-structured",
+      "extracted_fields": {
+        "title": "International Food Policy Research Institute (IFPRI) Research Fellow 2027",
+        "category": "Fellowships",
+        "organiser": "International Food Policy Research Institute (IFPRI)",
+        "institution": "International Food Policy Research Institute (IFPRI)",
+        "summary": "IFPRI seeks a qualified candidate to serve as Associate Research Fellow or Research Fellow I in its Poverty, Gender, and Inclusion Unit, based in Washington, DC or Dhaka.",
+        "description": "Applications are open for the International Food Policy Research Institute (IFPRI) Research Fellow 2027. The International Food Policy Research Institute (IFPRI) seeks a qualified candidate to serve as Associate Research Fellow or Research Fellow I in its Poverty, Gender, and Inclusion Unit. The position is based in Washington, DC or Dhaka.",
+        "source_url": "https://opportunitydesk.org/2026/12/04/ifpri-research-fellow-2027/",
+        "registration_url": "https://opportunitydesk.org/2026/12/04/ifpri-research-fellow-2027/",
+        "official_website": "https://opportunitydesk.org",
+        "location": "Washington, DC or Dhaka",
+        "mode": "Physical",
+        "eligibility": "Check official source eligibility criteria",
+        "eligible_countries": [],
+        "academic_level": "",
+        "eligible_courses": [],
+        "age_requirements": "",
+        "benefits_coverage": "",
+        "fee": "",
+        "deadline_at": "2026-12-15T00:00:00.000Z",
+        "event_duration": "",
+        "required_documents": [],
+        "application_instructions": "",
+        "interest_tags": [
+          "Research",
+          "Policy & Governance"
+        ],
+        "missing_fields": [
+          "academic_level",
+          "age_requirements",
+          "application_instructions",
+          "benefits_coverage",
+          "eligibility",
+          "eligible_countries",
+          "eligible_courses",
+          "event_duration",
+          "fee",
+          "official_website",
+          "registration_url",
+          "required_documents"
+        ]
+      },
+      "verification_checks": [
+        {
+          "check": "url_ssrf_safety",
+          "passed": true,
+          "severity": "info",
+          "detail": "Source URL points to a public non-reserved host."
+        },
+        {
+          "check": "deadline_validity",
+          "passed": true,
+          "severity": "info",
+          "detail": "Application deadline is in the future."
+        },
+        {
+          "check": "scam_heuristic",
+          "passed": true,
+          "severity": "info",
+          "detail": "No suspicious payment-trap phrases detected."
+        },
+        {
+          "check": "duplicate_check",
+          "passed": true,
+          "severity": "info",
+          "detail": "No duplicate match found in catalog or moderation queue."
+        }
+      ],
+      "duplicate_matches": [],
+      "evidence_urls": [
+        "https://opportunitydesk.org/2026/12/04/ifpri-research-fellow-2027/",
+        "https://opportunitydesk.org/feed/"
+      ],
+      "confidence_score": 95,
+      "review_note": "High-reliability source checks passed; ready for moderator publish.",
+      "opportunity_id": null,
+      "updated_at": "2026-12-06T11:45:49.564Z"
+    },
+    {
+      "id": "disc-e3e84b38-d",
+      "source_id": "src-opportunity-desk",
+      "source_name": "Opportunity Desk Global RSS",
+      "raw_url": "https://opportunitydesk.org/2026/12/04/istanbul-photo-awards-2027/",
+      "canonical_url": "opportunitydesk.org/2026/12/04/istanbul-photo-awards-2027",
+      "raw_title": "Istanbul Photo Awards 2027 ($6,000 prize)",
+      "raw_excerpt": "Deadline: January 28, 2027 Applications for the Istanbul Photo Awards 2027 are now open. The Istanbul Photo Awards is an international news photography contest organized by Anadolu Ajansı, global news agency for more than 100th years . The contest aims to contribute to the sphere of news photography. The awards reward endeavors of courageous and [...]",
+      "discovered_at": "2026-12-06T11:45:49.564Z",
+      "pipeline_status": "verified",
+      "extractor_mode": "gemini-structured",
+      "extracted_fields": {
+        "title": "Istanbul Photo Awards 2027",
+        "category": "Competitions",
+        "organiser": "Anadolu Ajansı",
+        "institution": "Anadolu Ajansı",
+        "summary": "International news photography contest organized by Anadolu Ajansı offering a $6,000 prize with a deadline of January 28, 2027.",
+        "description": "The Istanbul Photo Awards is an international news photography contest organized by Anadolu Ajansı, a global news agency for more than 100 years, aiming to contribute to the sphere of news photography.",
+        "source_url": "https://opportunitydesk.org/2026/12/04/istanbul-photo-awards-2027/",
+        "registration_url": "https://opportunitydesk.org/2026/12/04/istanbul-photo-awards-2027/",
+        "official_website": "https://opportunitydesk.org",
+        "location": "Online / Remote",
+        "mode": "Online",
+        "eligibility": "Check official source eligibility criteria",
+        "eligible_countries": [],
+        "academic_level": "",
+        "eligible_courses": [],
+        "age_requirements": "",
+        "benefits_coverage": "$6,000 prize",
+        "fee": "",
+        "deadline_at": "2027-01-28T00:00:00.000Z",
+        "event_duration": "",
+        "required_documents": [],
+        "application_instructions": "",
+        "interest_tags": [
+          "Creative Arts"
+        ],
+        "missing_fields": [
+          "academic_level",
+          "age_requirements",
+          "application_instructions",
+          "eligibility",
+          "eligible_countries",
+          "eligible_courses",
+          "event_duration",
+          "fee",
+          "location",
+          "mode",
+          "official_website",
+          "registration_url",
+          "required_documents"
+        ]
+      },
+      "verification_checks": [
+        {
+          "check": "url_ssrf_safety",
+          "passed": true,
+          "severity": "info",
+          "detail": "Source URL points to a public non-reserved host."
+        },
+        {
+          "check": "deadline_validity",
+          "passed": true,
+          "severity": "info",
+          "detail": "Application deadline is in the future."
+        },
+        {
+          "check": "scam_heuristic",
+          "passed": true,
+          "severity": "info",
+          "detail": "No suspicious payment-trap phrases detected."
+        },
+        {
+          "check": "duplicate_check",
+          "passed": true,
+          "severity": "info",
+          "detail": "No duplicate match found in catalog or moderation queue."
+        }
+      ],
+      "duplicate_matches": [],
+      "evidence_urls": [
+        "https://opportunitydesk.org/2026/12/04/istanbul-photo-awards-2027/",
+        "https://opportunitydesk.org/feed/"
+      ],
+      "confidence_score": 95,
+      "review_note": "High-reliability source checks passed; ready for moderator publish.",
+      "opportunity_id": null,
+      "updated_at": "2026-12-06T11:45:49.564Z"
+    },
+    {
+      "id": "disc-36ceaad0-b",
+      "source_id": "src-opportunity-desk",
+      "source_name": "Opportunity Desk Global RSS",
+      "raw_url": "https://opportunitydesk.org/2026/12/04/final-call-applications-for-the-opportunity-desk-impact-challenge-odic-2026-are-closing-soon/",
+      "canonical_url": "opportunitydesk.org/2026/12/04/final-call-applications-for-the-opportunity-desk-impact-challenge-odic-2026-are-closing-soon",
+      "raw_title": "Final Call : Application for the Opportunity Desk Impact Challenge (ODIC) 2026 is Closing Soon!",
+      "raw_excerpt": "Have you applied for the Opportunity Desk Impact Challenge (ODIC) 2026? If not, now is the time! Apply here Across the world, young people are challenging the status quo, developing innovative solutions and transforming their communities, often with limited resources and recognition. At Opportunity Desk, we believe these efforts deserve to be celebrated, amplified and [...]",
+      "discovered_at": "2026-12-06T11:45:49.564Z",
+      "pipeline_status": "under_review",
+      "extractor_mode": "heuristic-fallback",
+      "extracted_fields": {
+        "title": "Final Call : Application for the Opportunity Desk Impact Challenge (ODIC) 2026 is Closing Soon!",
+        "category": "Competitions",
+        "organiser": "Opportunity Desk",
+        "institution": "Multi-institution / Open",
+        "summary": "Final Call : Application for the Opportunity Desk Impact Challenge (ODIC) 2026 is Closing Soon! Have you applied for the Opportunity Desk Impact Challenge (ODIC) 2026? If not, now is the time! Apply here Across the world, young pe",
+        "description": "Final Call : Application for the Opportunity Desk Impact Challenge (ODIC) 2026 is Closing Soon! Have you applied for the Opportunity Desk Impact Challenge (ODIC) 2026? If not, now is the time! Apply here Across the world, young people are challenging the status quo, developing innovative solutions and transforming their communities, often with limited resources and recognition. At Opportunity Desk, we believe these efforts deserve to be celebrated, amplified and [...] Source: https://opportunitydesk.org/2026/12/04/final-call-applications-for-the-opportunity-desk-impact-challenge-odic-2026-are-closing-soon/",
+        "source_url": "https://opportunitydesk.org/2026/12/04/final-call-applications-for-the-opportunity-desk-impact-challenge-odic-2026-are-closing-soon/",
+        "registration_url": "https://opportunitydesk.org/2026/12/04/final-call-applications-for-the-opportunity-desk-impact-challenge-odic-2026-are-closing-soon/",
+        "official_website": "https://opportunitydesk.org",
+        "location": "Online / Remote",
+        "mode": "Online",
+        "eligibility": "Check official source eligibility criteria",
+        "fee": "",
+        "deadline_at": null,
+        "interest_tags": [
+          "Community Development"
+        ],
+        "missing_fields": [
+          "deadline_at"
+        ]
+      },
+      "verification_checks": [
+        {
+          "check": "url_ssrf_safety",
+          "passed": true,
+          "severity": "info",
+          "detail": "Source URL points to a public non-reserved host."
+        },
+        {
+          "check": "deadline_validity",
+          "passed": true,
+          "severity": "info",
+          "detail": "Deadline not explicitly stated; verify before publishing."
+        },
+        {
+          "check": "scam_heuristic",
+          "passed": true,
+          "severity": "info",
+          "detail": "No suspicious payment-trap phrases detected."
+        },
+        {
+          "check": "duplicate_check",
+          "passed": true,
+          "severity": "info",
+          "detail": "No duplicate match found in catalog or moderation queue."
+        }
+      ],
+      "duplicate_matches": [],
+      "evidence_urls": [
+        "https://opportunitydesk.org/2026/12/04/final-call-applications-for-the-opportunity-desk-impact-challenge-odic-2026-are-closing-soon/",
+        "https://opportunitydesk.org/feed/"
+      ],
+      "confidence_score": 80,
+      "review_note": "Awaiting human moderator review.",
+      "opportunity_id": null,
+      "updated_at": "2026-12-06T11:45:49.564Z"
+    }
+  ],
+  "discovery_runs": [
+    {
+      "id": "run-ebc168a8",
+      "trigger": "scheduled",
+      "started_at": "2026-12-06T11:45:49.563Z",
+      "completed_at": "2026-12-06T11:48:30.709Z",
+      "sources_checked": 3,
+      "new_discoveries": 16,
+      "duplicates_skipped": 0,
+      "verified_queued": 15,
+      "expired_marked": 0,
+      "errors": [
+        "Devpost Public Hackathons RSS: HTTP 403"
+      ]
+    }
+  ],
+  "seasonal_config": {
+    "december_mode_enabled": true,
+    "headline": "December at Beyond the Classroom",
+    "intro": "Year-end scholarships, Santa’s Picks curated from verified opportunities, and December student events.",
+    "show_countdown": true,
+    "show_santas_picks": true,
+    "show_december_events": true,
+    "updated_at": "2026-12-05T11:15:48.345Z",
+    "updated_by": "System Default"
+  },
+  "curated_content": [],
   "categories": [
     {
       "id": "cat-scholarships",
@@ -1048,88 +3011,102 @@
       "sort_order": 8
     },
     {
+      "id": "cat-training-programmes",
+      "name": "Training Programmes",
+      "description": "Structured career readiness, practical skills training, and certificate tracks.",
+      "active": true,
+      "sort_order": 9
+    },
+    {
       "id": "cat-workshops",
       "name": "Workshops",
       "description": "Practical studio clinics, CV reviews, and hands-on learning labs.",
       "active": true,
-      "sort_order": 9
+      "sort_order": 10
     },
     {
       "id": "cat-conferences",
       "name": "Conferences",
       "description": "Symposiums, career fairs, tech summits, and inter-university forums.",
       "active": true,
-      "sort_order": 10
+      "sort_order": 11
+    },
+    {
+      "id": "cat-student-events",
+      "name": "Student Events",
+      "description": "Campus showcases, hacknights, info sessions, and student community gatherings.",
+      "active": true,
+      "sort_order": 12
     },
     {
       "id": "cat-exchange-programmes",
       "name": "Exchange Programmes",
       "description": "Inter-university semester exchanges and cross-campus study visits.",
       "active": true,
-      "sort_order": 11
+      "sort_order": 13
     },
     {
       "id": "cat-study-abroad-opportunities",
       "name": "Study Abroad Opportunities",
       "description": "International degree tracks, summer schools, and mobility awards.",
       "active": true,
-      "sort_order": 12
+      "sort_order": 14
     },
     {
       "id": "cat-research-opportunities",
       "name": "Research Opportunities",
       "description": "Undergraduate research assistantships, lab fellowships, and thesis calls.",
       "active": true,
-      "sort_order": 13
+      "sort_order": 15
     },
     {
       "id": "cat-volunteering",
       "name": "Volunteering",
       "description": "Community service, civic impact drives, and non-profit campus initiatives.",
       "active": true,
-      "sort_order": 14
+      "sort_order": 16
     },
     {
       "id": "cat-leadership-programmes",
       "name": "Leadership Programmes",
       "description": "Campus ambassador programmes, student guilds, and civic leadership tracks.",
       "active": true,
-      "sort_order": 15
+      "sort_order": 17
     },
     {
       "id": "cat-entrepreneurship-programmes",
       "name": "Entrepreneurship Programmes",
       "description": "Student venture incubators, founder labs, and startup pitch tracks.",
       "active": true,
-      "sort_order": 16
+      "sort_order": 18
     },
     {
       "id": "cat-accelerator-programmes",
       "name": "Accelerator Programmes",
       "description": "Growth-stage venture cohorts providing mentorship and seed readiness.",
       "active": true,
-      "sort_order": 17
+      "sort_order": 19
     },
     {
       "id": "cat-mentorship-programmes",
       "name": "Mentorship Programmes",
       "description": "Structured 1-on-1 practitioner pairing, mock interviews, and career clinics.",
       "active": true,
-      "sort_order": 18
+      "sort_order": 20
     },
     {
       "id": "cat-awards",
       "name": "Awards",
       "description": "Academic honours, student innovation prizes, and excellence recognitions.",
       "active": true,
-      "sort_order": 19
+      "sort_order": 21
     },
     {
       "id": "cat-other-opportunities",
       "name": "Other Opportunities",
       "description": "Verified educational and professional opportunities beyond the classroom.",
       "active": true,
-      "sort_order": 20
+      "sort_order": 22
     }
   ],
   "contributors": [],

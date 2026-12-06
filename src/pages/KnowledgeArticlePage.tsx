@@ -10,6 +10,7 @@ import {
   type ArticleMode,
 } from '../data/knowledgeArticles.ts';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
+import { christmasMusic } from '../lib/christmasMusic.ts';
 import {
   AUTO_ENSEMBLE_VOICE_ID,
   documentaryAtmosphere,
@@ -95,10 +96,12 @@ export const KnowledgeArticlePage: React.FC = () => {
     return undefined;
   }, []);
 
-  // Manage Knowledge Hub minimal background soundscape across all modes (unlocks safely on first interaction)
+  // Manage Knowledge Hub minimal background soundscape & coordinate cleanly with Christmas beat
   useEffect(() => {
     documentaryAtmosphere.setMuted(ambientMuted);
-    documentaryAtmosphere.startAmbient();
+    if (mode === 'cinematic') {
+      documentaryAtmosphere.startAmbient();
+    }
 
     const unlockAmbient = () => {
       documentaryAtmosphere.unlock();
@@ -114,9 +117,19 @@ export const KnowledgeArticlePage: React.FC = () => {
       window.removeEventListener('click', unlockAmbient);
       window.removeEventListener('keydown', unlockAmbient);
       documentaryAtmosphere.stopAmbient();
+      christmasMusic.setSuppressedByOtherAudio(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (mode === 'cinematic') {
+      documentaryAtmosphere.startAmbient();
+    } else if (!isPlaying) {
+      documentaryAtmosphere.stopAmbient();
+    }
+    christmasMusic.setSuppressedByOtherAudio(mode === 'cinematic' || isPlaying);
+  }, [isPlaying, mode]);
 
   useEffect(() => {
     documentaryAtmosphere.setMuted(ambientMuted);

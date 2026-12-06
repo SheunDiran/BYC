@@ -355,13 +355,29 @@ export function playSignatureIntro(remainingPrologueSec = 5): void {
     });
   });
 
-  // Crystal glint chime on name lock
+  // Crystal glint + festive Santa-hat bell chime right as Christmas crest lands (~2.32s)
   playTone(ctx, musicBus, {
     freqStart: 1174.66, // D6
     delaySec: chordStart + 0.18,
     attackSec: 0.015,
     durationSec: 1.15,
     peakGain: 0.095,
+    type: 'sine',
+  });
+  playTone(ctx, musicBus, {
+    freqStart: 1479.98, // F#6 winter bell sparkle
+    delaySec: lockOffset + 0.18,
+    attackSec: 0.008,
+    durationSec: 0.9,
+    peakGain: 0.07,
+    type: 'sine',
+  });
+  playTone(ctx, musicBus, {
+    freqStart: 1760.0, // A6 sleigh shimmer
+    delaySec: lockOffset + 0.28,
+    attackSec: 0.008,
+    durationSec: 0.85,
+    peakGain: 0.055,
     type: 'sine',
   });
 
@@ -409,7 +425,7 @@ export function startIntroAmbientBed(): void {
     const ctx = sharedCtx;
     const bus = ambientBusGain;
 
-    // Minimal, warm, energizing Dmaj9 pad + soft organic kalimba pulse (2.4s cycle)
+    // Minimal, warm, energizing Dmaj9 winter pad + soft sleigh-celesta pulse (2.4s cycle)
     playTone(ctx, bus, {
       freqStart: 146.83, // D3
       delaySec: 0,
@@ -438,8 +454,8 @@ export function startIntroAmbientBed(): void {
       filterStartHz: 780,
     });
 
-    // Subtle 4-beat organic pulse
-    const plucks = [293.66, 440.0, 554.37, 440.0];
+    // Subtle 4-beat winter celesta pulse
+    const plucks = [293.66, 440.0, 554.37, 739.99];
     plucks.forEach((f, idx) => {
       playTone(ctx, bus, {
         freqStart: f,
@@ -448,8 +464,25 @@ export function startIntroAmbientBed(): void {
         durationSec: 0.48,
         peakGain: idx === 0 ? 0.18 : 0.11,
         type: 'triangle',
-        filterStartHz: 1100,
+        filterStartHz: 1400,
       });
+    });
+    // High festive bell glint on beat 2 & 4
+    playTone(ctx, bus, {
+      freqStart: 1479.98,
+      delaySec: 0.6,
+      attackSec: 0.008,
+      durationSec: 0.35,
+      peakGain: 0.05,
+      type: 'sine',
+    });
+    playTone(ctx, bus, {
+      freqStart: 1174.66,
+      delaySec: 1.8,
+      attackSec: 0.008,
+      durationSec: 0.35,
+      peakGain: 0.05,
+      type: 'sine',
     });
   };
 

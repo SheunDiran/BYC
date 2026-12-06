@@ -179,14 +179,28 @@ export const newsletterSchema = z.object({
     message: 'Please confirm permission to receive updates.',
   }),
   categories: z.array(z.string().trim().min(1).max(64)).max(20).optional().default([]),
+  interests: z.array(z.string().trim().min(1).max(64)).max(30).optional().default([]),
+  location: z.string().trim().max(120).optional().default(''),
   frequency: z.enum(['weekly', 'deadlines', 'instant']).optional().default('weekly'),
+  notify_matching_opportunities: z.boolean().optional().default(true),
+  notify_deadlines: z.boolean().optional().default(true),
+  notify_events: z.boolean().optional().default(true),
+  notify_saved_updates: z.boolean().optional().default(true),
+  notify_weekly_digest: z.boolean().optional().default(true),
 });
 
 export const newsletterUpdateSchema = z.object({
   email: z.string().trim().email('Enter a valid email address').max(160),
   first_name: z.string().trim().min(1).max(80).optional(),
   categories: z.array(z.string().trim().min(1).max(64)).max(20).optional(),
+  interests: z.array(z.string().trim().min(1).max(64)).max(30).optional(),
+  location: z.string().trim().max(120).optional(),
   frequency: z.enum(['weekly', 'deadlines', 'instant']).optional(),
+  notify_matching_opportunities: z.boolean().optional(),
+  notify_deadlines: z.boolean().optional(),
+  notify_events: z.boolean().optional(),
+  notify_saved_updates: z.boolean().optional(),
+  notify_weekly_digest: z.boolean().optional(),
 });
 
 export const contributorRegisterSchema = z.object({
@@ -230,6 +244,17 @@ export const adminOpportunityPatchSchema = z.object({
     .enum(['draft', 'pending', 'approved', 'published', 'rejected', 'expired', 'cancelled', 'archived'])
     .optional(),
   featured: z.boolean().optional(),
+  is_santas_pick: z.boolean().optional(),
+  official_website: z.string().trim().max(500).optional(),
+  eligible_countries: optionalStringArraySchema.optional(),
+  academic_level: z.string().trim().max(120).optional(),
+  eligible_courses: optionalStringArraySchema.optional(),
+  age_requirements: z.string().trim().max(120).optional(),
+  benefits_coverage: z.string().trim().max(240).optional(),
+  event_duration: z.string().trim().max(120).optional(),
+  verification_status: z
+    .enum(['verified', 'under_review', 'unverified', 'expired', 'suspended'])
+    .optional(),
   rejection_reason: z.string().trim().max(400).nullable().optional(),
   mark_verified: z.boolean().optional(),
 });
@@ -301,6 +326,8 @@ export const waitlistSignupSchema = z.object({
   country: z.string().trim().max(80).optional().default(''),
   state: z.string().trim().max(80).optional().default(''),
   city: z.string().trim().max(80).optional().default(''),
+  categories: z.array(z.string().trim().min(1).max(64)).max(20).optional().default([]),
+  interests: z.array(z.string().trim().min(1).max(64)).max(30).optional().default([]),
   marketing_consent: z.boolean().optional().default(false),
   source: z.string().trim().max(80).optional().default('landing_waitlist'),
 });
@@ -385,5 +412,49 @@ export const studentProfileUpdateSchema = z.object({
   onboarding_completed: z.boolean().optional(),
   onboarding_step: z.number().int().min(1).max(5).optional(),
 });
+
+export const sourceRegistrySchema = z.object({
+  name: z.string().trim().min(2, 'Source name is required').max(120),
+  url: httpUrlSchema,
+  source_category: z.enum(['official', 'opportunity_platform', 'events_community', 'social_public']),
+  organisation: z.string().trim().min(2, 'Organisation name is required').max(120),
+  access_method: z.enum(['rss', 'atom', 'json_feed', 'html_public', 'manual_submission']),
+  reliability: z.enum(['high', 'medium', 'unverified']).optional().default('medium'),
+  frequency_hours: z.coerce.number().int().min(1).max(720).optional().default(24),
+  active: z.boolean().optional().default(true),
+  notes: z.string().trim().max(400).optional().default(''),
+});
+
+export const sourceRegistryPatchSchema = sourceRegistrySchema.partial().extend({
+  status: z.enum(['active', 'paused', 'error', 'restricted']).optional(),
+});
+
+export const discoveryDecisionSchema = z.object({
+  action: z.enum(['publish', 'verify', 'reject', 'suspend']),
+  review_note: z.string().trim().max(500).optional().default(''),
+  featured: z.boolean().optional().default(false),
+  is_santas_pick: z.boolean().optional().default(false),
+  edited_fields: z.record(z.string(), z.unknown()).optional(),
+});
+
+export const seasonalConfigSchema = z.object({
+  december_mode_enabled: z.boolean().optional(),
+  headline: z.string().trim().min(3).max(120).optional(),
+  intro: z.string().trim().min(5).max(320).optional(),
+  show_countdown: z.boolean().optional(),
+  show_santas_picks: z.boolean().optional(),
+  show_december_events: z.boolean().optional(),
+});
+
+export const curatedContentSchema = z.object({
+  kind: z.enum(['article', 'event', 'resource', 'announcement']),
+  title: z.string().trim().min(4).max(160),
+  summary: z.string().trim().min(10).max(500),
+  url: httpUrlSchema,
+  tag: z.string().trim().max(60).optional().default('Student Guide'),
+  published_date: optionalIsoDateSchema,
+  active: z.boolean().optional().default(true),
+});
+
 
 

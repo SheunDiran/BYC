@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Mic,
   MicOff,
+  Music2,
   Pause,
   Play,
   RotateCcw,
@@ -14,7 +15,10 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import careerInternshipImg from '../assets/images/hero_career_internship_1795779548836.jpg';
 import homeCampusImg from '../assets/images/home_campus_hero_backdrop_1795782417421.jpg';
 import workshopImg from '../assets/images/welcome_students_workshop_1795779547728.jpg';
+import { ChristmasSnowfall } from '../components/ChristmasSnowfall.tsx';
+import { useSeasonal } from '../context/SeasonalContext.tsx';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
+import { christmasMusic } from '../lib/christmasMusic.ts';
 import {
   closeIntroAudio,
   isIntroAudioRunning,
@@ -157,6 +161,8 @@ export const SplashPage: React.FC = () => {
   const navigate = useNavigate();
   const shouldReduceMotion = useReducedMotion();
   const { markIntroSeen } = useAppStorage();
+  const { config: seasonalConfig, christmasMusicEnabled, toggleChristmasMusic } = useSeasonal();
+  const festiveIntro = seasonalConfig.december_mode_enabled;
 
   const [elapsedMs, setElapsedMs] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -205,6 +211,14 @@ export const SplashPage: React.FC = () => {
     },
     [voiceSupported]
   );
+
+  // Suppress app-wide Christmas groove only during intro choreography; release seamlessly on exit
+  useEffect(() => {
+    christmasMusic.setSuppressedByOtherAudio(true);
+    return () => {
+      christmasMusic.setSuppressedByOtherAudio(false);
+    };
+  }, []);
 
   // Preload Gemini TTS narration clips & attempt initial AudioContext start cleanly on mount
   useEffect(() => {
@@ -319,6 +333,8 @@ export const SplashPage: React.FC = () => {
     markIntroSeen();
     stopVoiceNarration();
     closeIntroAudio();
+    christmasMusic.setSuppressedByOtherAudio(false);
+    christmasMusic.unlockAndStart();
     setExiting(true);
     window.setTimeout(() => navigate('/interests', { replace: true }), 420);
   }, [markIntroSeen, navigate]);
@@ -361,6 +377,8 @@ export const SplashPage: React.FC = () => {
     markIntroSeen();
     stopVoiceNarration();
     closeIntroAudio();
+    christmasMusic.setSuppressedByOtherAudio(false);
+    christmasMusic.unlockAndStart();
     setExiting(true);
     const timer = window.setTimeout(() => navigate('/interests', { replace: true }), 650);
     return () => window.clearTimeout(timer);
@@ -523,19 +541,40 @@ export const SplashPage: React.FC = () => {
             className="fixed inset-0 z-50 flex flex-col justify-between overflow-hidden bg-[#FAFBFD] text-[#18181B]"
           >
             {/* ============================================================== */}
-            {/* LIGHT EDITORIAL STAGE (Revealed cleanly when curtains open)    */}
+            {/* LIGHT EDITORIAL WINTER WONDERLAND STAGE (Acts I–V)             */}
             {/* ============================================================== */}
 
-            {/* Architectural light grid + soft emerald/coral/lavender ambience */}
+            {/* Winter Wonderland aurora wash + frosted architectural sky grid */}
             <div
               aria-hidden="true"
-              className="absolute inset-0 pointer-events-none opacity-75"
+              className="absolute inset-0 pointer-events-none"
               style={{
-                backgroundImage:
-                  'radial-gradient(circle at 18% 18%, rgba(15, 118, 110, 0.08) 0%, transparent 44%), radial-gradient(circle at 84% 22%, rgba(255, 107, 74, 0.08) 0%, transparent 42%), radial-gradient(circle at 50% 88%, rgba(124, 106, 242, 0.08) 0%, transparent 48%), linear-gradient(to right, rgba(24,24,27,0.035) 1px, transparent 1px), linear-gradient(to bottom, rgba(24,24,27,0.035) 1px, transparent 1px)',
+                background: festiveIntro
+                  ? 'linear-gradient(180deg, #EAF4F2 0%, #F7FAF9 46%, #FFFDF8 100%)'
+                  : '#FAFBFD',
+                backgroundImage: festiveIntro
+                  ? 'radial-gradient(circle at 14% 16%, rgba(15, 118, 110, 0.14) 0%, transparent 45%), radial-gradient(circle at 86% 18%, rgba(220, 38, 38, 0.09) 0%, transparent 40%), radial-gradient(circle at 52% 86%, rgba(201, 162, 77, 0.13) 0%, transparent 48%), linear-gradient(to right, rgba(15,118,110,0.04) 1px, transparent 1px), linear-gradient(to bottom, rgba(15,118,110,0.04) 1px, transparent 1px)'
+                  : 'radial-gradient(circle at 18% 18%, rgba(15, 118, 110, 0.08) 0%, transparent 44%), radial-gradient(circle at 84% 22%, rgba(255, 107, 74, 0.08) 0%, transparent 42%), radial-gradient(circle at 50% 88%, rgba(124, 106, 242, 0.08) 0%, transparent 48%), linear-gradient(to right, rgba(24,24,27,0.035) 1px, transparent 1px), linear-gradient(to bottom, rgba(24,24,27,0.035) 1px, transparent 1px)',
                 backgroundSize: '100% 100%, 100% 100%, 100% 100%, 64px 64px, 64px 64px',
               }}
             />
+
+            {/* Festive Pine & Holly Top Frost Garland Ribbon */}
+            {festiveIntro && !isPrologue && (
+              <div
+                aria-hidden="true"
+                className="absolute inset-x-0 top-0 h-1.5 z-30 bg-gradient-to-r from-[#0E2F23] via-[#DC2626] via-50% to-[#C9A24D] pointer-events-none"
+              />
+            )}
+
+            {/* Falling White Snow + Floating Seasonal Christmas Perimeter Motifs (Acts I–V) */}
+            {festiveIntro && !isPrologue && (
+              <ChristmasSnowfall
+                variant="winter-wonderland"
+                forceShow
+                className="absolute inset-0 z-10 pointer-events-none"
+              />
+            )}
 
             {/* Acts III–V Sunlit Campus Photography Veil */}
             <motion.div
@@ -597,6 +636,26 @@ export const SplashPage: React.FC = () => {
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
+                  {festiveIntro && (
+                    <button
+                      type="button"
+                      data-intro-control="true"
+                      onClick={toggleChristmasMusic}
+                      aria-pressed={christmasMusicEnabled}
+                      aria-label={christmasMusicEnabled ? 'Mute app Christmas beat' : 'Enable app Christmas beat'}
+                      title={christmasMusicEnabled ? 'App Christmas music on' : 'App Christmas music muted'}
+                      className="min-h-[42px] px-3 rounded-xl border border-[#C9A24D]/55 bg-[#FFFDF8]/92 text-[#0E2F23] hover:border-[#0F766E] text-xs font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    >
+                      <Music2
+                        className={`w-3.5 h-3.5 ${christmasMusicEnabled ? 'text-[#DC2626]' : 'opacity-50'}`}
+                        aria-hidden="true"
+                      />
+                      <span className="hidden lg:inline">
+                        {christmasMusicEnabled ? 'Christmas Beat' : 'Beat Off'}
+                      </span>
+                    </button>
+                  )}
+
                   {voiceSupported && (
                     <button
                       type="button"
@@ -757,18 +816,18 @@ export const SplashPage: React.FC = () => {
                             initial={{ opacity: 0, scale: 0.78 }}
                             animate={{ opacity: 1, scale: 1 }}
                             transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
-                            className="relative w-28 h-28 sm:w-32 sm:h-32 rounded-3xl bg-[#FFFFFF] border border-[#E2E8F0] shadow-md flex items-center justify-center"
+                            className="relative w-28 h-28 sm:w-32 sm:h-32 rounded-3xl bg-[#FFFFFF]/95 backdrop-blur-md border border-[#C9A24D]/45 shadow-md flex items-center justify-center"
                           >
                             <svg
                               viewBox="0 0 64 64"
                               fill="none"
                               xmlns="http://www.w3.org/2000/svg"
-                              className="w-20 h-20"
+                              className="w-20 h-20 overflow-visible"
                               role="img"
                               aria-label="Beyond the Classroom crest"
                             >
                               <motion.path
-                                d="M30 14L8 25L30 36L52 25L30 14Z"
+                                d="M30 20L8 31L30 42L52 31L30 20Z"
                                 stroke="#18181B"
                                 fill="#0F766E"
                                 strokeWidth="2.8"
@@ -779,7 +838,7 @@ export const SplashPage: React.FC = () => {
                                 transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
                               />
                               <motion.path
-                                d="M17 30V41.5C17 45.2 22.8 48.5 30 48.5C37.2 48.5 43 45.2 43 41.5V30"
+                                d="M17 36V47.5C17 51.2 22.8 54.5 30 54.5C37.2 54.5 43 51.2 43 47.5V36"
                                 stroke="#18181B"
                                 strokeWidth="2.8"
                                 strokeLinecap="round"
@@ -788,12 +847,30 @@ export const SplashPage: React.FC = () => {
                                 animate={{ pathLength: 1 }}
                                 transition={{ duration: 0.9, delay: 0.15, ease: [0.16, 1, 0.3, 1] }}
                               />
-                              <path d="M48 27.5V41" stroke="#7C6AF2" strokeWidth="2.6" strokeLinecap="round" />
-                              <circle cx="48" cy="43.5" r="2.3" fill="#FF6B4A" />
-                              <path
-                                d="M50 7L51.8 11.7L56.5 13.5L51.8 15.3L50 20L48.2 15.3L43.5 13.5L48.2 11.7L50 7Z"
-                                fill="#FF6B4A"
-                              />
+                              <path d="M48 33.5V46.5" stroke="#C9A24D" strokeWidth="2.6" strokeLinecap="round" />
+                              <circle cx="48" cy="49" r="2.3" fill="#FF6B4A" />
+                              {festiveIntro ? (
+                                <motion.g
+                                  initial={shouldReduceMotion ? false : { y: -14, opacity: 0, rotate: -10 }}
+                                  animate={{ y: 0, opacity: 1, rotate: 0 }}
+                                  transition={{ duration: 0.55, delay: 0.4, ease: [0.16, 1, 0.3, 1] }}
+                                >
+                                  <path
+                                    d="M19 21C21 9.5 31 4.5 41 9.5C44.5 11.3 46 15 44.5 19L19 21Z"
+                                    fill="#DC2626"
+                                    stroke="#18181B"
+                                    strokeWidth="2.2"
+                                    strokeLinejoin="round"
+                                  />
+                                  <rect x="16.5" y="18.5" width="25" height="6" rx="3" fill="#FBF6EE" stroke="#18181B" strokeWidth="2.2" />
+                                  <circle cx="45.5" cy="17" r="3.8" fill="#FBF6EE" stroke="#18181B" strokeWidth="2" />
+                                </motion.g>
+                              ) : (
+                                <path
+                                  d="M50 7L51.8 11.7L56.5 13.5L51.8 15.3L50 20L48.2 15.3L43.5 13.5L48.2 11.7L50 7Z"
+                                  fill="#FF6B4A"
+                                />
+                              )}
                             </svg>
                           </motion.div>
                         )}
@@ -901,16 +978,16 @@ export const SplashPage: React.FC = () => {
                         transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
                         className="flex flex-col items-center gap-4"
                       >
-                        <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl bg-[#0B2D24] text-[#FFFFFF] shadow-lg flex flex-col items-center justify-center border border-[#10B981]/30">
+                        <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-3xl bg-[#0B2D24] text-[#FFFFFF] shadow-lg flex flex-col items-center justify-center border border-[#C9A24D]/45">
                           <svg
                             viewBox="0 0 64 64"
                             fill="none"
                             xmlns="http://www.w3.org/2000/svg"
-                            className="w-14 h-14"
+                            className="w-16 h-16 overflow-visible"
                             aria-hidden="true"
                           >
                             <path
-                              d="M30 14L8 25L30 36L52 25L30 14Z"
+                              d="M30 20L8 31L30 42L52 31L30 20Z"
                               stroke="#ECFDF5"
                               fill="#0F766E"
                               strokeWidth="2.8"
@@ -918,23 +995,37 @@ export const SplashPage: React.FC = () => {
                               strokeLinejoin="round"
                             />
                             <path
-                              d="M17 30V41.5C17 45.2 22.8 48.5 30 48.5C37.2 48.5 43 45.2 43 41.5V30"
+                              d="M17 36V47.5C17 51.2 22.8 54.5 30 54.5C37.2 54.5 43 51.2 43 47.5V36"
                               stroke="#ECFDF5"
                               strokeWidth="2.8"
                               strokeLinecap="round"
                               strokeLinejoin="round"
                             />
                             <path
-                              d="M48 27.5V41"
-                              stroke="#34D399"
+                              d="M48 33.5V46.5"
+                              stroke="#C9A24D"
                               strokeWidth="2.6"
                               strokeLinecap="round"
                             />
-                            <circle cx="48" cy="43.5" r="2.3" fill="#FF6B4A" />
-                            <path
-                              d="M50 7L51.8 11.7L56.5 13.5L51.8 15.3L50 20L48.2 15.3L43.5 13.5L48.2 11.7L50 7Z"
-                              fill="#FF6B4A"
-                            />
+                            <circle cx="48" cy="49" r="2.3" fill="#FF6B4A" />
+                            {festiveIntro ? (
+                              <g>
+                                <path
+                                  d="M19 21C21 9.5 31 4.5 41 9.5C44.5 11.3 46 15 44.5 19L19 21Z"
+                                  fill="#DC2626"
+                                  stroke="#ECFDF5"
+                                  strokeWidth="2.1"
+                                  strokeLinejoin="round"
+                                />
+                                <rect x="16.5" y="18.5" width="25" height="6" rx="3" fill="#FBF6EE" stroke="#ECFDF5" strokeWidth="2.1" />
+                                <circle cx="45.5" cy="17" r="3.8" fill="#FBF6EE" stroke="#ECFDF5" strokeWidth="1.9" />
+                              </g>
+                            ) : (
+                              <path
+                                d="M50 7L51.8 11.7L56.5 13.5L51.8 15.3L50 20L48.2 15.3L43.5 13.5L48.2 11.7L50 7Z"
+                                fill="#FF6B4A"
+                              />
+                            )}
                           </svg>
                         </div>
                       </motion.div>
@@ -1093,6 +1184,15 @@ export const SplashPage: React.FC = () => {
                     'radial-gradient(circle at 0% 50%, rgba(15, 118, 92, 0.34) 0%, rgba(6, 35, 27, 1) 72%)',
                 }}
               />
+
+              {/* Drifting Winter Snow & Gold Stardust across Dark Forest-Green Stage 0 Curtain */}
+              {festiveIntro && !curtainOpen && (
+                <ChristmasSnowfall
+                  variant="curtain"
+                  forceShow
+                  className="absolute inset-0 z-10 pointer-events-none"
+                />
+              )}
 
               {/* Subtle geometric architectural calibration lines behind Stage 0 */}
               <div
@@ -1422,6 +1522,91 @@ export const SplashPage: React.FC = () => {
                         }}
                       />
                     </svg>
+
+                    {/* Post-Assembly Christmas Art Topper: Swoops down onto the top of the assembled BTC Crest right at 2.26s! */}
+                    {festiveIntro && (
+                      <motion.div
+                        aria-hidden="true"
+                        initial={
+                          shouldReduceMotion
+                            ? { opacity: 1, y: 0, scale: 1, rotate: -6 }
+                            : { opacity: 0, y: -110, scale: 0.65, rotate: -22 }
+                        }
+                        animate={
+                          shouldReduceMotion
+                            ? { opacity: 1, y: 0, scale: 1, rotate: -6 }
+                            : { opacity: [0, 1, 1], y: [-110, 6, 0], scale: [0.65, 1.08, 1], rotate: [-22, -3, -6] }
+                        }
+                        transition={{
+                          duration: 0.85,
+                          delay: 2.26,
+                          times: [0, 0.72, 1],
+                          ease: [0.16, 1, 0.3, 1],
+                        }}
+                        className="absolute -top-9 sm:-top-10 -left-3 z-20 pointer-events-none drop-shadow-[0_10px_22px_rgba(0,0,0,0.45)]"
+                      >
+                        <svg viewBox="0 0 88 60" fill="none" className="w-24 sm:w-28 h-auto overflow-visible">
+                          {/* Warm golden halo behind hat */}
+                          <circle cx="40" cy="30" r="22" fill="#FDE68A" fillOpacity="0.18" />
+                          {/* Crimson Velvet Santa Hat Dome */}
+                          <path
+                            d="M16 42C20 15 41 6 62 15C70 18.5 74 26 71 33L16 42Z"
+                            fill="#DC2626"
+                            stroke="#ECFDF5"
+                            strokeWidth="2.4"
+                            strokeLinejoin="round"
+                          />
+                          {/* Soft inner highlight fold */}
+                          <path
+                            d="M27 36C31 20 43 14 56 17"
+                            stroke="#FCA5A5"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            opacity="0.7"
+                          />
+                          {/* Plush Cream Trim Brim */}
+                          <rect
+                            x="11"
+                            y="36"
+                            width="52"
+                            height="12"
+                            rx="6"
+                            fill="#FBF6EE"
+                            stroke="#ECFDF5"
+                            strokeWidth="2.2"
+                          />
+                          {/* Fluffy Pom-Pom */}
+                          <circle
+                            cx="72"
+                            cy="31"
+                            r="7.5"
+                            fill="#FBF6EE"
+                            stroke="#ECFDF5"
+                            strokeWidth="2"
+                          />
+                          {/* Holly Sprig & Ruby Berries on the brim corner */}
+                          <path
+                            d="M18 37C12 31 6 33 7 39C12 41 16 40 18 37Z"
+                            fill="#10B981"
+                            stroke="#06231B"
+                            strokeWidth="1.4"
+                          />
+                          <path
+                            d="M19 37C17 29 22 26 26 30C25 35 22 37 19 37Z"
+                            fill="#059669"
+                            stroke="#06231B"
+                            strokeWidth="1.4"
+                          />
+                          <circle cx="18.5" cy="37.5" r="2.6" fill="#B91C1C" stroke="#FBF6EE" strokeWidth="1" />
+                          <circle cx="22.2" cy="39" r="2.2" fill="#DC2626" stroke="#FBF6EE" strokeWidth="0.9" />
+                          {/* Festive Gold Star Sparkle */}
+                          <path
+                            d="M78 8L79.6 12.2L83.8 13.8L79.6 15.4L78 19.6L76.4 15.4L72.2 13.8L76.4 12.2L78 8Z"
+                            fill="#FDE68A"
+                          />
+                        </svg>
+                      </motion.div>
+                    )}
                   </motion.div>
 
                   {/* Masked Studio Title Reveal right after logo snaps together (~2.24s -> 3.15s) */}

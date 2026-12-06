@@ -7,8 +7,10 @@ export const DEFAULT_OPPORTUNITY_CATEGORIES = [
   'Competitions',
   'Hackathons',
   'Bootcamps',
+  'Training Programmes',
   'Workshops',
   'Conferences',
+  'Student Events',
   'Exchange Programmes',
   'Study Abroad Opportunities',
   'Research Opportunities',
@@ -22,14 +24,14 @@ export const DEFAULT_OPPORTUNITY_CATEGORIES = [
 ] as const;
 
 export const LEGACY_CATEGORY_ALIASES: Record<string, string> = {
-  Events: 'Conferences',
+  Events: 'Student Events',
   'Conferences & Events': 'Conferences',
   'Scholarships & Grants': 'Scholarships',
   Competitions: 'Competitions',
   'Competitions & Challenges': 'Competitions',
   'Graduate Programmes': 'Graduate Trainee Programmes',
   'Student Leadership': 'Leadership Programmes',
-  'Training Programmes': 'Bootcamps',
+  'Training Programmes': 'Training Programmes',
   'Career Development': 'Mentorship Programmes',
   Entrepreneurship: 'Entrepreneurship Programmes',
   Other: 'Other Opportunities',
@@ -44,6 +46,13 @@ export function normalizeOpportunityCategory(raw: unknown): string {
 export type OpportunityCategory = string;
 
 export type ParticipationMode = 'Physical' | 'Online' | 'Hybrid';
+
+export type VerificationStatus =
+  | 'verified'
+  | 'under_review'
+  | 'unverified'
+  | 'expired'
+  | 'suspended';
 
 export type OpportunityStatus =
   | 'draft'
@@ -183,6 +192,24 @@ export interface Opportunity {
   status: OpportunityStatus;
   is_sample: boolean;
   featured: boolean;
+  is_santas_pick?: boolean;
+  official_website?: string;
+  eligible_countries?: string[];
+  academic_level?: string;
+  eligible_courses?: string[];
+  age_requirements?: string;
+  benefits_coverage?: string;
+  event_duration?: string;
+  discovered_at?: string | null;
+  verification_status?: VerificationStatus;
+  evidence_urls?: string[];
+  verification_history?: {
+    timestamp: string;
+    status: string;
+    note: string;
+    actor: string;
+  }[];
+  source_registry_id?: string | null;
   contributor_id?: string | null;
   rejection_reason: string | null;
   verified_at: string | null;
@@ -283,9 +310,19 @@ export interface NewsletterSubscription {
   email: string;
   consent: boolean;
   categories: string[];
+  interests?: string[];
+  location?: string;
   frequency: EmailFrequency;
+  notify_matching_opportunities?: boolean;
+  notify_deadlines?: boolean;
+  notify_events?: boolean;
+  notify_saved_updates?: boolean;
+  notify_weekly_digest?: boolean;
   verified: boolean;
   verification_token?: string;
+  unsubscribe_token?: string;
+  last_digest_sent_at?: string | null;
+  sent_opportunity_ids?: string[];
   source?: string;
   subscribed_at: string;
   updated_at?: string;
@@ -391,7 +428,11 @@ export interface AdminAuditEntry {
     | 'contributor'
     | 'announcement'
     | 'report'
-    | 'subscriber';
+    | 'subscriber'
+    | 'source'
+    | 'discovery'
+    | 'seasonal'
+    | 'content';
   target_id: string;
   target_label: string;
   note: string;
@@ -414,14 +455,125 @@ export interface PlatformAnnouncement {
   active: boolean;
 }
 
+export type SourceGroupCategory =
+  | 'official'
+  | 'opportunity_platform'
+  | 'events_community'
+  | 'social_public';
+
+export type SourceAccessMethod =
+  | 'rss'
+  | 'atom'
+  | 'json_feed'
+  | 'html_public'
+  | 'manual_submission';
+
+export type SourceReliabilityLevel = 'high' | 'medium' | 'unverified';
+
 export interface SourceRegistryEntry {
   id: string;
   name: string;
   url: string;
-  kind: 'Official University Notice' | 'Employer Career Page' | 'Structured Feed';
-  cadence: string;
+  source_category: SourceGroupCategory;
+  organisation: string;
+  access_method: SourceAccessMethod;
+  reliability: SourceReliabilityLevel;
+  frequency_hours: number;
+  last_checked_at: string | null;
+  last_success_at: string | null;
+  status: 'active' | 'paused' | 'error' | 'restricted';
+  last_error: string | null;
   active: boolean;
-  roadmap_only: true;
+  notes?: string;
+}
+
+export type DiscoveryCandidateStatus =
+  | 'discovered'
+  | 'processing'
+  | 'under_review'
+  | 'verified'
+  | 'published'
+  | 'rejected'
+  | 'expired'
+  | 'suspended';
+
+export interface VerificationCheckDetail {
+  check: string;
+  passed: boolean;
+  severity: 'info' | 'warning' | 'error';
+  detail: string;
+}
+
+export interface RawDiscoveryRecord {
+  id: string;
+  source_id: string;
+  source_name: string;
+  raw_url: string;
+  canonical_url: string;
+  raw_title: string;
+  raw_excerpt: string;
+  discovered_at: string;
+  pipeline_status: DiscoveryCandidateStatus;
+  extractor_mode: 'gemini-structured' | 'heuristic-fallback';
+  extracted_fields: Partial<SubmissionProposedFields> & {
+    official_website?: string;
+    eligible_countries?: string[];
+    academic_level?: string;
+    eligible_courses?: string[];
+    age_requirements?: string;
+    benefits_coverage?: string;
+    event_duration?: string;
+    missing_fields?: string[];
+  };
+  verification_checks: VerificationCheckDetail[];
+  duplicate_matches: {
+    id: string;
+    kind: 'opportunity' | 'submission' | 'discovery';
+    title: string;
+    score: number;
+  }[];
+  evidence_urls: string[];
+  confidence_score: number;
+  review_note: string | null;
+  opportunity_id: string | null;
+  updated_at: string;
+}
+
+export interface DiscoveryRunRecord {
+  id: string;
+  trigger: 'scheduled' | 'manual_admin' | 'cron_api';
+  started_at: string;
+  completed_at: string;
+  sources_checked: number;
+  new_discoveries: number;
+  duplicates_skipped: number;
+  verified_queued: number;
+  expired_marked: number;
+  errors: string[];
+}
+
+export interface SeasonalConfig {
+  december_mode_enabled: boolean;
+  headline: string;
+  intro: string;
+  show_countdown: boolean;
+  show_santas_picks: boolean;
+  show_december_events: boolean;
+  updated_at: string;
+  updated_by: string;
+}
+
+export interface CuratedContentRecord {
+  id: string;
+  kind: 'article' | 'event' | 'resource' | 'announcement';
+  title: string;
+  summary: string;
+  url: string;
+  tag: string;
+  published_date: string | null;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface UserPreferences {

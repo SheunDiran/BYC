@@ -408,6 +408,21 @@ export const DetailPage: React.FC = () => {
               <p className="text-sm sm:text-base text-[#18181B]/90 dark:text-[#F4F6FF]/90 leading-relaxed max-w-3xl">
                 {opportunity.summary}
               </p>
+
+              {opportunity.interest_tags && opportunity.interest_tags.length > 0 && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-xs">
+                  <span className="text-[#71717A] dark:text-[#94A3B8] font-medium">Tags:</span>
+                  {opportunity.interest_tags.map((tag) => (
+                    <Link
+                      key={tag}
+                      to={`/opportunities?tag=${encodeURIComponent(tag)}`}
+                      className="font-medium text-[#0F766E] dark:text-[#5EEAD4] hover:underline"
+                    >
+                      #{tag}
+                    </Link>
+                  ))}
+                </div>
+              )}
             </div>
           </section>
         </ScrollReveal>
@@ -463,7 +478,7 @@ export const DetailPage: React.FC = () => {
                     Cost / Financial Support
                   </p>
                   <p className="mt-1 text-sm font-medium text-[#18181B] dark:text-[#F4F6FF]">
-                    {opportunity.fee || 'Not supplied by source'}
+                    {opportunity.benefits_coverage || opportunity.fee || 'Not supplied by source'}
                   </p>
                 </div>
 
@@ -472,7 +487,7 @@ export const DetailPage: React.FC = () => {
                     Academic Level
                   </p>
                   <p className="mt-1 text-sm font-medium text-[#18181B] dark:text-[#F4F6FF]">
-                    {derivedFacets.academicLevels.join(', ')}
+                    {opportunity.academic_level || derivedFacets.academicLevels.join(', ')}
                   </p>
                 </div>
 
@@ -484,6 +499,67 @@ export const DetailPage: React.FC = () => {
                     {derivedFacets.fundingType}
                   </p>
                 </div>
+
+                {opportunity.eligible_countries && opportunity.eligible_countries.length > 0 && (
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-[#71717A] dark:text-[#94A3B8]">
+                      Eligible Countries
+                    </p>
+                    <p className="mt-1 text-sm font-medium text-[#18181B] dark:text-[#F4F6FF]">
+                      {opportunity.eligible_countries.join(', ')}
+                    </p>
+                  </div>
+                )}
+
+                {opportunity.eligible_courses && opportunity.eligible_courses.length > 0 && (
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-[#71717A] dark:text-[#94A3B8]">
+                      Eligible Courses / Disciplines
+                    </p>
+                    <p className="mt-1 text-sm font-medium text-[#18181B] dark:text-[#F4F6FF]">
+                      {opportunity.eligible_courses.join(', ')}
+                    </p>
+                  </div>
+                )}
+
+                {opportunity.age_requirements && (
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-[#71717A] dark:text-[#94A3B8]">
+                      Age Requirement
+                    </p>
+                    <p className="mt-1 text-sm font-medium text-[#18181B] dark:text-[#F4F6FF]">
+                      {opportunity.age_requirements}
+                    </p>
+                  </div>
+                )}
+
+                {opportunity.event_duration && (
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-[#71717A] dark:text-[#94A3B8]">
+                      Duration
+                    </p>
+                    <p className="mt-1 text-sm font-medium text-[#18181B] dark:text-[#F4F6FF]">
+                      {opportunity.event_duration}
+                    </p>
+                  </div>
+                )}
+
+                {opportunity.official_website && (
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-[#71717A] dark:text-[#94A3B8]">
+                      Official Organisation Website
+                    </p>
+                    <a
+                      href={opportunity.official_website}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-1 inline-flex items-center gap-1 text-sm font-medium text-[#0F766E] dark:text-[#5EEAD4] hover:underline break-all"
+                    >
+                      <span>{opportunity.official_website}</span>
+                      <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    </a>
+                  </div>
+                )}
               </section>
             </ScrollReveal>
 

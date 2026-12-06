@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   BarChart3,
+  Calendar,
   CheckCircle2,
   ClipboardList,
   Cloud,
@@ -10,6 +11,7 @@ import {
   ExternalLink,
   Flag,
   FolderPlus,
+  Globe,
   GraduationCap,
   Heart,
   Inbox,
@@ -20,10 +22,14 @@ import {
   MapPin,
   Megaphone,
   MessageSquareWarning,
+  Pause,
+  Play,
+  Plus,
   RefreshCw,
   Search,
   ShieldCheck,
   Sparkles,
+  Trash2,
   TrendingUp,
   Users,
   XCircle,
@@ -34,26 +40,42 @@ import { useAppStorage } from '../hooks/useAppStorage.ts';
 import { useAuthSession } from '../hooks/useAuthContext.tsx';
 import {
   BackendUnavailableError,
+  adminCheckSource,
   adminCreateAnnouncement,
   adminCreateCategory,
+  adminCreateCuratedContent,
   adminCreateOpportunity,
+  adminCreateSource,
+  adminDecideDiscovery,
+  adminDeleteCuratedContent,
+  adminDeleteSource,
   adminPatchOpportunity,
+  adminPatchSource,
   adminPreviewIngestion,
   adminQueueIngestionDraft,
   adminReviewSubmission,
+  adminRunDiscoveryCycle,
+  adminSendDigest,
   adminUpdateAnnouncement,
   adminUpdateCategory,
   adminUpdateContributor,
   adminUpdateReport,
+  adminUpdateSeasonalConfig,
   adminUpdateWaitlistStatus,
   claimAdminPasscode,
   downloadAdminSubscribersCsv,
   fetchAdminAnalytics,
+  fetchAdminDigestPreview,
+  fetchAdminDiscoveryOverview,
   fetchAdminOverview,
   fetchAdminSubscribers,
+  fetchCuratedContentFeed,
+  fetchSeasonalShowcase,
   getAdminAuthStatus,
   loginAdmin,
   type AdminAnalyticsData,
+  type AdminDigestDispatchSummary,
+  type AdminDiscoveryOverview,
   type AdminOverviewData,
   type AdminSubscribersResponse,
   type IngestionPreviewResult,
@@ -61,20 +83,34 @@ import {
 import { computeCloudAdminAnalytics } from '../lib/adminAnalytics.ts';
 import {
   AUTHORIZED_ADMIN_EMAIL,
+  deleteCuratedContentFromFirestore,
   fetchAdminFirestoreAnalyticsData,
+  fetchCloudOpportunitiesFromFirestore,
+  fetchCuratedContentFromFirestore,
+  fetchSeasonalConfigFromFirestore,
   isAuthorizedAdminFirebaseUser,
+  saveCuratedContentToFirestore,
+  saveSeasonalConfigToFirestore,
   signInWithGooglePopup,
   signOutFirebase,
   subscribeFirebaseAuth,
+  syncDiscoverySourceToFirestore,
+  syncOpportunityToFirestore,
   updateWaitlistSubscriberStatusInFirestore,
   type CloudStudentProfileDoc,
   type CloudWaitlistDoc,
 } from '../lib/firebase.ts';
-import { INITIAL_SAMPLE_OPPORTUNITIES } from '../server/seedData.ts';
+import { INITIAL_SAMPLE_OPPORTUNITIES, INITIAL_SEASONAL_CONFIG } from '../server/seedData.ts';
 import { formatWatDate, formatWatDateTime } from '../lib/dates.ts';
 import {
   PARTICIPATION_MODES,
+  type CuratedContentRecord,
+  type Opportunity,
   type ParticipationMode,
+  type SeasonalConfig,
+  type SourceAccessMethod,
+  type SourceGroupCategory,
+  type SourceReliabilityLevel,
   type SubmissionProposedFields,
   type SubmissionRecord,
   type WaitlistStatus,
@@ -83,6 +119,8 @@ import {
 type AdminTab =
   | 'analytics'
   | 'queue'
+  | 'discovery'
+  | 'seasonal'
   | 'ingestion'
   | 'listings'
   | 'subscribers'
@@ -185,6 +223,8 @@ export const AdminPage: React.FC = () => {
   const [subStatus, setSubStatus] = useState<'all' | WaitlistStatus>('all');
   const [subFromDate, setSubFromDate] = useState('');
   const [subToDate, setSubToDate] = useState('');
+  const [digestSummary, setDigestSummary] = useState<AdminDigestDispatchSummary | null>(null);
+  const [digestBusy, setDigestBusy] = useState(false);
 
   // New Category
   const [catName, setCatName] = useState('');
@@ -223,6 +263,57 @@ export const AdminPage: React.FC = () => {
     registration_url: '',
     summary: '',
     description: '',
+  });
+
+  // Discovery Engine, Sources & Verification Queue
+  const [discoveryOverview, setDiscoveryOverview] = useState<AdminDiscoveryOverview | null>(null);
+  const [discoveryLoading, setDiscoveryLoading] = useState(false);
+  const [cycleBusy, setCycleBusy] = useState(false);
+  const [sourceBusyId, setSourceBusyId] = useState<string | null>(null);
+  const [discoveryDecisionBusyId, setDiscoveryDecisionBusyId] = useState<string | null>(null);
+  const [discoveryNotes, setDiscoveryNotes] = useState<Record<string, string>>({});
+  const [newSourceForm, setNewSourceForm] = useState<{
+    name: string;
+    url: string;
+    source_category: SourceGroupCategory;
+    organisation: string;
+    access_method: SourceAccessMethod;
+    reliability: SourceReliabilityLevel;
+    frequency_hours: number;
+    notes: string;
+  }>({
+    name: '',
+    url: '',
+    source_category: 'official',
+    organisation: '',
+    access_method: 'rss',
+    reliability: 'high',
+    frequency_hours: 12,
+    notes: '',
+  });
+
+  // Seasonal December Mode, Santa's Picks & Curated Content
+  const [seasonalForm, setSeasonalForm] = useState<SeasonalConfig>(INITIAL_SEASONAL_CONFIG);
+  const [seasonalBusy, setSeasonalBusy] = useState(false);
+  const [cloudOppsForSeasonal, setCloudOppsForSeasonal] = useState<Opportunity[]>(
+    INITIAL_SAMPLE_OPPORTUNITIES
+  );
+  const [curatedItems, setCuratedItems] = useState<CuratedContentRecord[]>([]);
+  const [contentBusy, setContentBusy] = useState(false);
+  const [newContentForm, setNewContentForm] = useState<{
+    kind: CuratedContentRecord['kind'];
+    title: string;
+    summary: string;
+    url: string;
+    tag: string;
+    published_date: string;
+  }>({
+    kind: 'resource',
+    title: '',
+    summary: '',
+    url: 'https://',
+    tag: 'Guide',
+    published_date: new Date().toISOString().slice(0, 10),
   });
 
   useEffect(() => {
@@ -313,9 +404,72 @@ export const AdminPage: React.FC = () => {
     }
   }, [adminToken, setAdminToken, subQuery, subStatus, subFromDate, subToDate]);
 
+  const loadDiscoveryOverview = useCallback(async () => {
+    if (!adminToken) return;
+    setDiscoveryLoading(true);
+    try {
+      const data = await fetchAdminDiscoveryOverview(adminToken);
+      setDiscoveryOverview(data);
+      setSeasonalForm(data.seasonal_config);
+      setCuratedItems(data.curated_content);
+    } catch (err) {
+      if (err instanceof Error && err.message === 'UNAUTHORIZED') {
+        setAdminToken(null);
+      }
+    } finally {
+      setDiscoveryLoading(false);
+    }
+  }, [adminToken, setAdminToken]);
+
+  const loadSeasonalAndContentState = useCallback(async () => {
+    try {
+      const [showcase, cloudCfg, cloudOpps, cloudContent, publicFeed] = await Promise.all([
+        fetchSeasonalShowcase().catch(() => null),
+        fetchSeasonalConfigFromFirestore().catch(() => null),
+        fetchCloudOpportunitiesFromFirestore().catch(() => []),
+        fetchCuratedContentFromFirestore(true).catch(() => []),
+        fetchCuratedContentFeed().catch(() => null),
+      ]);
+
+      if (cloudCfg) {
+        setSeasonalForm(cloudCfg);
+      } else if (showcase?.config) {
+        setSeasonalForm(showcase.config);
+      }
+
+      const cloudMap = new Map(cloudOpps.map((o) => [o.id, o]));
+      const mergedOpps = INITIAL_SAMPLE_OPPORTUNITIES.map((sample) => {
+        const cloud = cloudMap.get(sample.id);
+        return cloud ? ({ ...sample, ...cloud } as Opportunity) : sample;
+      });
+      setCloudOppsForSeasonal(mergedOpps);
+
+      if (cloudContent.length > 0) {
+        setCuratedItems(cloudContent);
+      } else if (publicFeed) {
+        setCuratedItems([
+          ...publicFeed.articles,
+          ...publicFeed.events,
+          ...publicFeed.resources,
+          ...publicFeed.editorialAnnouncements,
+        ]);
+      }
+    } catch {
+      // Keep safe defaults
+    }
+  }, []);
+
   useEffect(() => {
     void loadOverview();
   }, [loadOverview]);
+
+  useEffect(() => {
+    if (adminToken && (tab === 'discovery' || tab === 'seasonal')) {
+      void loadDiscoveryOverview();
+    } else if (tab === 'seasonal') {
+      void loadSeasonalAndContentState();
+    }
+  }, [adminToken, tab, loadDiscoveryOverview, loadSeasonalAndContentState]);
 
   useEffect(() => {
     if (adminToken && tab === 'subscribers') {
@@ -327,7 +481,11 @@ export const AdminPage: React.FC = () => {
   const hasConsoleAccess = Boolean(adminToken || cloudAdminAuthorized);
 
   useEffect(() => {
-    if (hasConsoleAccess && firebaseUser?.emailVerified && (tab === 'analytics' || tab === 'subscribers')) {
+    if (
+      hasConsoleAccess &&
+      firebaseUser?.emailVerified &&
+      (tab === 'analytics' || tab === 'subscribers')
+    ) {
       void loadCloudAnalytics();
     }
   }, [hasConsoleAccess, tab, firebaseUser, loadCloudAnalytics]);
@@ -712,6 +870,190 @@ export const AdminPage: React.FC = () => {
     }
   };
 
+  const handleCreateDiscoverySource = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adminToken) return;
+    setActionMessage(null);
+    try {
+      const created = await adminCreateSource(adminToken, newSourceForm);
+      if (cloudAdminAuthorized) {
+        await syncDiscoverySourceToFirestore(created).catch(() => {});
+      }
+      setNewSourceForm({
+        name: '',
+        url: '',
+        source_category: 'official',
+        organisation: '',
+        access_method: 'rss',
+        reliability: 'high',
+        frequency_hours: 12,
+        notes: '',
+      });
+      setActionMessage(`Added discovery source "${created.name}".`);
+      await loadDiscoveryOverview();
+    } catch (err) {
+      setActionMessage(err instanceof Error ? err.message : 'Failed to add source.');
+    }
+  };
+
+  const handleRunDiscoveryCycle = async () => {
+    if (!adminToken) return;
+    setCycleBusy(true);
+    setActionMessage(null);
+    try {
+      const run = await adminRunDiscoveryCycle(adminToken);
+      setActionMessage(
+        `Discovery cycle finished: checked ${run.sources_checked} sources, found ${run.new_discoveries} new announcements, skipped ${run.duplicates_skipped} duplicates.`
+      );
+      await Promise.all([loadDiscoveryOverview(), loadOverview()]);
+    } catch (err) {
+      setActionMessage(err instanceof Error ? err.message : 'Discovery cycle failed.');
+    } finally {
+      setCycleBusy(false);
+    }
+  };
+
+  const handleSaveSeasonalConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSeasonalBusy(true);
+    setActionMessage(null);
+    try {
+      let updated: SeasonalConfig = seasonalForm;
+      if (adminToken) {
+        updated = await adminUpdateSeasonalConfig(adminToken, {
+          december_mode_enabled: seasonalForm.december_mode_enabled,
+          headline: seasonalForm.headline,
+          intro: seasonalForm.intro,
+          show_countdown: seasonalForm.show_countdown,
+          show_santas_picks: seasonalForm.show_santas_picks,
+          show_december_events: seasonalForm.show_december_events,
+        });
+      }
+      if (cloudAdminAuthorized) {
+        await saveSeasonalConfigToFirestore({
+          december_mode_enabled: seasonalForm.december_mode_enabled,
+          headline: seasonalForm.headline,
+          intro: seasonalForm.intro,
+          show_countdown: seasonalForm.show_countdown,
+          show_santas_picks: seasonalForm.show_santas_picks,
+          show_december_events: seasonalForm.show_december_events,
+        });
+      }
+      setSeasonalForm(updated);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('btc:seasonal-updated'));
+      }
+      setActionMessage(
+        seasonalForm.december_mode_enabled
+          ? 'December Showcase enabled and synced across live homepage.'
+          : 'December Showcase toggled off; standard homepage view active.'
+      );
+      if (adminToken) await loadDiscoveryOverview();
+    } catch (err) {
+      setActionMessage(err instanceof Error ? err.message : 'Could not update seasonal settings.');
+    } finally {
+      setSeasonalBusy(false);
+    }
+  };
+
+  const handleToggleSantasPick = async (opp: Opportunity) => {
+    setActionMessage(null);
+    const nextPick = !Boolean(opp.is_santas_pick);
+    try {
+      let updatedOpp: Opportunity = { ...opp, is_santas_pick: nextPick };
+      if (adminToken) {
+        const res = await adminPatchOpportunity(adminToken, opp.id, {
+          is_santas_pick: nextPick,
+        });
+        updatedOpp = res;
+        await loadOverview();
+      }
+      if (cloudAdminAuthorized) {
+        await syncOpportunityToFirestore(updatedOpp);
+        setCloudOppsForSeasonal((prev) =>
+          prev.map((item) => (item.id === opp.id ? { ...item, is_santas_pick: nextPick } : item))
+        );
+      }
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('btc:seasonal-updated'));
+        window.dispatchEvent(new Event('btc:opportunities-updated'));
+      }
+      setActionMessage(
+        nextPick
+          ? `Added "${opp.title}" to Santa's Picks.`
+          : `Removed "${opp.title}" from Santa's Picks.`
+      );
+    } catch (err) {
+      setActionMessage(err instanceof Error ? err.message : "Could not update Santa's Pick.");
+    }
+  };
+
+  const handleCreateCuratedContent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setContentBusy(true);
+    setActionMessage(null);
+    try {
+      let created: CuratedContentRecord;
+      if (adminToken) {
+        created = await adminCreateCuratedContent(adminToken, {
+          kind: newContentForm.kind,
+          title: newContentForm.title.trim(),
+          summary: newContentForm.summary.trim(),
+          url: newContentForm.url.trim(),
+          tag: newContentForm.tag.trim() || 'Guide',
+          published_date: newContentForm.published_date || null,
+          active: true,
+        });
+      } else {
+        created = {
+          id: `cnt_${Date.now().toString(36)}`,
+          kind: newContentForm.kind,
+          title: newContentForm.title.trim(),
+          summary: newContentForm.summary.trim(),
+          url: newContentForm.url.trim(),
+          tag: newContentForm.tag.trim() || 'Guide',
+          published_date: newContentForm.published_date || new Date().toISOString().slice(0, 10),
+          active: true,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        };
+      }
+      if (cloudAdminAuthorized) {
+        await saveCuratedContentToFirestore(created);
+      }
+      setCuratedItems((prev) => [created, ...prev.filter((i) => i.id !== created.id)]);
+      setNewContentForm({
+        kind: 'resource',
+        title: '',
+        summary: '',
+        url: 'https://',
+        tag: 'Guide',
+        published_date: new Date().toISOString().slice(0, 10),
+      });
+      setActionMessage(`Published "${created.title}" into separate ${created.kind} feed.`);
+    } catch (err) {
+      setActionMessage(err instanceof Error ? err.message : 'Failed to create curated content.');
+    } finally {
+      setContentBusy(false);
+    }
+  };
+
+  const handleDeleteCuratedContent = async (id: string) => {
+    setActionMessage(null);
+    try {
+      if (adminToken) {
+        await adminDeleteCuratedContent(adminToken, id);
+      }
+      if (cloudAdminAuthorized) {
+        await deleteCuratedContentFromFirestore(id);
+      }
+      setCuratedItems((prev) => prev.filter((item) => item.id !== id));
+      setActionMessage('Removed curated content item.');
+    } catch (err) {
+      setActionMessage(err instanceof Error ? err.message : 'Could not delete item.');
+    }
+  };
+
   return (
     <AppShell pageTitle="Moderator Console" savedCount={savedIds.length}>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
@@ -896,6 +1238,8 @@ export const AdminPage: React.FC = () => {
               {(overview
                 ? [
                     { id: 'analytics', label: 'Analytics' },
+                    { id: 'discovery', label: 'Discovery & Sources' },
+                    { id: 'seasonal', label: 'Seasonal & Content' },
                     { id: 'queue', label: `Review Queue (${overview.counts.pendingSubmissions})` },
                     { id: 'ingestion', label: 'Ingestion Inbox' },
                     { id: 'listings', label: `Listings (${overview.opportunities.length})` },
@@ -911,6 +1255,7 @@ export const AdminPage: React.FC = () => {
                   ]
                 : [
                     { id: 'analytics', label: 'Cloud Analytics' },
+                    { id: 'seasonal', label: 'Seasonal & Content' },
                     {
                       id: 'subscribers',
                       label: `Cloud Waitlist (${cloudData?.waitlist.length ?? 0})`,
@@ -1995,14 +2340,28 @@ export const AdminPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={async () => {
-                            await adminPatchOpportunity(adminToken, opp.id, {
+                            const updated = await adminPatchOpportunity(adminToken, opp.id, {
                               featured: !opp.featured,
                             });
+                            if (cloudAdminAuthorized) {
+                              await syncOpportunityToFirestore(updated).catch(() => {});
+                            }
                             await loadOverview();
                           }}
                           className="min-h-[36px] px-3 rounded-lg border border-[#DFD7C8] dark:border-[#214036] text-xs font-semibold"
                         >
                           {opp.featured ? 'Unfeature' : 'Feature'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleToggleSantasPick(opp)}
+                          className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold border ${
+                            opp.is_santas_pick
+                              ? 'bg-[#0E2F23] text-[#FBF6EE] border-[#C9A24D]'
+                              : 'border-[#DFD7C8] dark:border-[#214036]'
+                          }`}
+                        >
+                          {opp.is_santas_pick ? "Santa's Pick ★" : "Santa's Pick"}
                         </button>
                         {!opp.verified_at && (
                           <button
@@ -2466,6 +2825,119 @@ export const AdminPage: React.FC = () => {
                   </div>
                 )}
 
+                {adminToken && (
+                  <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-2">
+                          <Mail className="w-4 h-4 text-[#173D32] dark:text-[#D8C39E]" />
+                          <h3 className="font-display text-sm font-semibold">
+                            Personalized Digest &amp; Notification Engine
+                          </h3>
+                        </div>
+                        <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">
+                          Matches verified open opportunities to each subscriber&apos;s categories, interests, and location while enforcing cadence cooldowns and deduplicating sent listings.
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          disabled={digestBusy}
+                          onClick={async () => {
+                            setDigestBusy(true);
+                            try {
+                              const res = await fetchAdminDigestPreview(adminToken);
+                              setDigestSummary(res);
+                            } catch (err) {
+                              setActionMessage(
+                                err instanceof Error ? err.message : 'Preview failed.'
+                              );
+                            } finally {
+                              setDigestBusy(false);
+                            }
+                          }}
+                          className="min-h-[38px] px-3.5 rounded-xl border border-[#DFD7C8] dark:border-[#214036] text-xs font-semibold inline-flex items-center gap-1.5"
+                        >
+                          {digestBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                          <span>Preview Digest Reach</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={digestBusy}
+                          onClick={async () => {
+                            setDigestBusy(true);
+                            try {
+                              const res = await adminSendDigest(adminToken);
+                              setDigestSummary(res);
+                              setActionMessage(
+                                res.emailServiceConfigured
+                                  ? `Digest cycle complete: ${res.sentCount} sent, ${res.skippedCooldown} cooldown skipped.`
+                                  : `Dry evaluation complete (${res.eligibleCount} eligible subscribers). Configure RESEND_API_KEY on the server to send outbound emails.`
+                              );
+                            } catch (err) {
+                              setActionMessage(
+                                err instanceof Error ? err.message : 'Digest send failed.'
+                              );
+                            } finally {
+                              setDigestBusy(false);
+                            }
+                          }}
+                          className="min-h-[38px] px-3.5 rounded-xl bg-[#173D32] dark:bg-[#D8C39E] text-[#F7EFE6] dark:text-[#102C25] text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60"
+                        >
+                          <Mail className="w-3.5 h-3.5" />
+                          <span>Dispatch Eligible Digests</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {digestSummary && (
+                      <div className="space-y-3 pt-2 border-t border-[#DFD7C8]/60 dark:border-[#214036]/60">
+                        {!digestSummary.emailServiceConfigured && (
+                          <div className="rounded-xl border border-[#F59E0B]/40 bg-[#F59E0B]/10 px-3 py-2 text-xs text-[#92400E] dark:text-[#FCD34D]">
+                            RESEND_API_KEY is not configured yet on the server — matching and deduplication ran, awaiting email credentials to dispatch live mail.
+                          </div>
+                        )}
+                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
+                          <div className="rounded-xl border border-[#DFD7C8]/70 dark:border-[#214036] p-2.5">
+                            <p className="text-[11px] text-[#747C75]">Subscribers</p>
+                            <p className="font-mono font-bold text-base">{digestSummary.totalSubscribers}</p>
+                          </div>
+                          <div className="rounded-xl border border-[#DFD7C8]/70 dark:border-[#214036] p-2.5">
+                            <p className="text-[11px] text-[#747C75]">Eligible Now</p>
+                            <p className="font-mono font-bold text-base text-[#256D4E] dark:text-[#7FD1A7]">{digestSummary.eligibleCount}</p>
+                          </div>
+                          <div className="rounded-xl border border-[#DFD7C8]/70 dark:border-[#214036] p-2.5">
+                            <p className="text-[11px] text-[#747C75]">Dispatched</p>
+                            <p className="font-mono font-bold text-base">{digestSummary.sentCount}</p>
+                          </div>
+                          <div className="rounded-xl border border-[#DFD7C8]/70 dark:border-[#214036] p-2.5">
+                            <p className="text-[11px] text-[#747C75]">Cooldown Skip</p>
+                            <p className="font-mono font-bold text-base">{digestSummary.skippedCooldown}</p>
+                          </div>
+                          <div className="rounded-xl border border-[#DFD7C8]/70 dark:border-[#214036] p-2.5">
+                            <p className="text-[11px] text-[#747C75]">No New Match</p>
+                            <p className="font-mono font-bold text-base">{digestSummary.skippedEmpty}</p>
+                          </div>
+                        </div>
+                        {digestSummary.details.length > 0 && (
+                          <div className="max-h-44 overflow-y-auto divide-y divide-[#DFD7C8]/50 dark:divide-[#214036]/50 text-xs">
+                            {digestSummary.details.slice(0, 20).map((d) => (
+                              <div key={d.email} className="py-1.5 flex items-center justify-between gap-2">
+                                <span className="truncate">
+                                  <strong>{d.first_name}</strong> ({d.email}) · {d.frequency}
+                                </span>
+                                <span className="font-mono text-[11px] text-[#747C75] shrink-0">
+                                  {d.status} · {d.reason}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {subscribersData && subscribersData.newsletter.length > 0 && (
                   <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-3">
                     <div className="flex items-center gap-2">
@@ -2482,6 +2954,7 @@ export const AdminPage: React.FC = () => {
                         >
                           <div>
                             <span className="font-semibold">{nl.first_name}</span> · {nl.email}
+                            {nl.consent ? '' : ' (Unsubscribed)'}
                           </div>
                           <span className="font-mono text-[11px] text-[#747C75]">
                             {nl.frequency} · {formatWatDate(nl.subscribed_at)}
@@ -2706,6 +3179,714 @@ export const AdminPage: React.FC = () => {
                     </div>
                   ))
                 )}
+              </div>
+            )}
+            {/* Tab: Automated Discovery Engine & Source Registry */}
+            {tab === 'discovery' && adminToken && (
+              <div className="space-y-6">
+                <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 flex flex-wrap items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#173D32] dark:text-[#D8C39E]">
+                      <Globe className="w-4 h-4" />
+                      <span>BTC Automated Opportunity Discovery Engine</span>
+                    </div>
+                    <h2 className="font-display text-lg font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                      Source Registry, AI Extraction &amp; Verification Queue
+                    </h2>
+                    <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">
+                      Inspects permitted public RSS/Atom/JSON feeds and public announcement portals on a 30-minute background schedule. Restricted social channels remain manual-intake only.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={cycleBusy}
+                    onClick={() => void handleRunDiscoveryCycle()}
+                    className="min-h-[42px] px-4 rounded-xl bg-[#173D32] dark:bg-[#D8C39E] text-[#F7EFE6] dark:text-[#102C25] text-xs font-semibold inline-flex items-center gap-2 disabled:opacity-60"
+                  >
+                    {cycleBusy ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <RefreshCw className="w-4 h-4" />
+                    )}
+                    <span>{cycleBusy ? 'Running Pipeline...' : 'Run Discovery Cycle Now'}</span>
+                  </button>
+                </div>
+
+                {discoveryLoading && !discoveryOverview ? (
+                  <div className="h-32 rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] animate-pulse" />
+                ) : (
+                  <>
+                    {discoveryOverview?.runs && discoveryOverview.runs.length > 0 && (
+                      <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-4">
+                        <p className="text-xs font-semibold uppercase tracking-wider text-[#747C75] dark:text-[#A6B5AC] mb-3">
+                          Latest Discovery Run ({discoveryOverview.runs[0].trigger}) ·{' '}
+                          {formatWatDateTime(discoveryOverview.runs[0].completed_at)}
+                        </p>
+                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                          {[
+                            { label: 'Sources Checked', val: discoveryOverview.runs[0].sources_checked },
+                            { label: 'New Discoveries', val: discoveryOverview.runs[0].new_discoveries },
+                            { label: 'Duplicates Skipped', val: discoveryOverview.runs[0].duplicates_skipped },
+                            { label: 'Expired Flagged', val: discoveryOverview.runs[0].expired_marked },
+                            { label: 'Errors', val: discoveryOverview.runs[0].errors.length },
+                          ].map((stat) => (
+                            <div
+                              key={stat.label}
+                              className="rounded-xl border border-[#DFD7C8]/70 dark:border-[#214036] p-3"
+                            >
+                              <p className="text-[11px] text-[#747C75] dark:text-[#A6B5AC]">
+                                {stat.label}
+                              </p>
+                              <p className="font-mono text-lg font-bold text-[#173D32] dark:text-[#D8C39E]">
+                                {stat.val}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                      {/* Source Registry List */}
+                      <div className="lg:col-span-7 space-y-3">
+                        <h3 className="font-display text-sm font-semibold uppercase tracking-wider text-[#747C75] dark:text-[#A6B5AC]">
+                          Registered Discovery Sources ({discoveryOverview?.sources.length ?? 0})
+                        </h3>
+                        {(discoveryOverview?.sources || []).map((src) => (
+                          <div
+                            key={src.id}
+                            className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-4 space-y-2"
+                          >
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-wider">
+                                  <span className="text-[#173D32] dark:text-[#D8C39E]">
+                                    {src.source_category}
+                                  </span>
+                                  <span>·</span>
+                                  <span>{src.access_method}</span>
+                                  <span>·</span>
+                                  <span
+                                    className={
+                                      src.status === 'active'
+                                        ? 'text-[#256D4E] dark:text-[#7FD1A7]'
+                                        : src.status === 'error'
+                                          ? 'text-[#B44842]'
+                                          : 'text-[#747C75]'
+                                    }
+                                  >
+                                    {src.status}
+                                  </span>
+                                </div>
+                                <p className="font-display text-sm font-semibold text-[#242A26] dark:text-[#F4EFE7] mt-0.5">
+                                  {src.name}
+                                </p>
+                                <p className="text-xs text-[#747C75] dark:text-[#A6B5AC] truncate">
+                                  {src.organisation} · {src.url}
+                                </p>
+                                {src.last_error && (
+                                  <p className="text-[11px] text-[#B44842] mt-1">
+                                    Last error: {src.last_error}
+                                  </p>
+                                )}
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                                {src.access_method !== 'manual_submission' && (
+                                  <button
+                                    type="button"
+                                    disabled={sourceBusyId === src.id}
+                                    onClick={async () => {
+                                      setSourceBusyId(src.id);
+                                      try {
+                                        const res = await adminCheckSource(adminToken, src.id);
+                                        setActionMessage(
+                                          `Checked "${src.name}": ${res.result.newDiscoveries} new, ${res.result.duplicatesSkipped} duplicates${
+                                            res.result.error ? ` (error: ${res.result.error})` : ''
+                                          }.`
+                                        );
+                                        await loadDiscoveryOverview();
+                                      } catch (err) {
+                                        setActionMessage(
+                                          err instanceof Error ? err.message : 'Check failed.'
+                                        );
+                                      } finally {
+                                        setSourceBusyId(null);
+                                      }
+                                    }}
+                                    className="min-h-[34px] px-2.5 rounded-lg bg-[#173D32] dark:bg-[#D8C39E] text-[#F7EFE6] dark:text-[#102C25] text-[11px] font-semibold inline-flex items-center gap-1"
+                                  >
+                                    <RefreshCw className="w-3 h-3" />
+                                    <span>Check</span>
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    await adminPatchSource(adminToken, src.id, {
+                                      active: !src.active,
+                                    });
+                                    await loadDiscoveryOverview();
+                                  }}
+                                  className="min-h-[34px] px-2.5 rounded-lg border border-[#DFD7C8] dark:border-[#214036] text-[11px] font-semibold inline-flex items-center gap-1"
+                                >
+                                  {src.active ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+                                  <span>{src.active ? 'Pause' : 'Resume'}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    await adminDeleteSource(adminToken, src.id);
+                                    await loadDiscoveryOverview();
+                                  }}
+                                  aria-label={`Remove source ${src.name}`}
+                                  className="min-h-[34px] px-2 rounded-lg border border-[#B44842]/40 text-[#B44842] text-[11px] font-semibold inline-flex items-center"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Add Source Form */}
+                      <form
+                        onSubmit={handleCreateDiscoverySource}
+                        className="lg:col-span-5 rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-3"
+                      >
+                        <div className="flex items-center gap-2">
+                          <Plus className="w-4 h-4 text-[#173D32] dark:text-[#D8C39E]" />
+                          <h3 className="font-display text-base font-semibold">
+                            Register Discovery Source
+                          </h3>
+                        </div>
+                        <input
+                          type="text"
+                          required
+                          value={newSourceForm.name}
+                          onChange={(e) =>
+                            setNewSourceForm((p) => ({ ...p, name: e.target.value }))
+                          }
+                          placeholder="Source name (e.g. Opportunity Desk RSS)"
+                          className="w-full min-h-[40px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3 text-xs"
+                        />
+                        <input
+                          type="url"
+                          required
+                          value={newSourceForm.url}
+                          onChange={(e) =>
+                            setNewSourceForm((p) => ({ ...p, url: e.target.value }))
+                          }
+                          placeholder="https://example.org/feed.xml"
+                          className="w-full min-h-[40px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3 text-xs"
+                        />
+                        <input
+                          type="text"
+                          required
+                          value={newSourceForm.organisation}
+                          onChange={(e) =>
+                            setNewSourceForm((p) => ({ ...p, organisation: e.target.value }))
+                          }
+                          placeholder="Publisher / Organisation"
+                          className="w-full min-h-[40px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3 text-xs"
+                        />
+                        <div className="grid grid-cols-2 gap-2">
+                          <select
+                            value={newSourceForm.source_category}
+                            onChange={(e) =>
+                              setNewSourceForm((p) => ({
+                                ...p,
+                                source_category: e.target.value as SourceGroupCategory,
+                              }))
+                            }
+                            className="min-h-[40px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-2.5 text-xs"
+                          >
+                            <option value="official">Official Source</option>
+                            <option value="opportunity_platform">Opportunity Platform</option>
+                            <option value="events_community">Events &amp; Community</option>
+                            <option value="social_public">Public Social / Manual</option>
+                          </select>
+                          <select
+                            value={newSourceForm.access_method}
+                            onChange={(e) =>
+                              setNewSourceForm((p) => ({
+                                ...p,
+                                access_method: e.target.value as SourceAccessMethod,
+                              }))
+                            }
+                            className="min-h-[40px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-2.5 text-xs"
+                          >
+                            <option value="rss">RSS Feed</option>
+                            <option value="atom">Atom Feed</option>
+                            <option value="json_feed">JSON Feed</option>
+                            <option value="html_public">Permitted Public HTML</option>
+                            <option value="manual_submission">Manual Intake Only</option>
+                          </select>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <select
+                            value={newSourceForm.reliability}
+                            onChange={(e) =>
+                              setNewSourceForm((p) => ({
+                                ...p,
+                                reliability: e.target.value as SourceReliabilityLevel,
+                              }))
+                            }
+                            className="min-h-[40px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-2.5 text-xs"
+                          >
+                            <option value="high">High Reliability</option>
+                            <option value="medium">Medium Reliability</option>
+                            <option value="unverified">Unverified</option>
+                          </select>
+                          <input
+                            type="number"
+                            min={1}
+                            max={720}
+                            value={newSourceForm.frequency_hours}
+                            onChange={(e) =>
+                              setNewSourceForm((p) => ({
+                                ...p,
+                                frequency_hours: Number(e.target.value) || 24,
+                              }))
+                            }
+                            placeholder="Hours"
+                            className="min-h-[40px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3 text-xs"
+                          />
+                        </div>
+                        <button
+                          type="submit"
+                          className="w-full min-h-[42px] rounded-xl bg-[#173D32] dark:bg-[#D8C39E] text-[#F7EFE6] dark:text-[#102C25] text-xs font-semibold"
+                        >
+                          Add Discovery Source
+                        </button>
+                      </form>
+                    </div>
+
+                    {/* Raw Discovery Verification Queue */}
+                    <div className="space-y-3">
+                      <h3 className="font-display text-sm font-semibold uppercase tracking-wider text-[#747C75] dark:text-[#A6B5AC]">
+                        Discovered Announcements Queue ({discoveryOverview?.discoveries.length ?? 0})
+                      </h3>
+                      {!discoveryOverview?.discoveries.length ? (
+                        <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-8 text-center text-xs text-[#747C75]">
+                          No automated discovery items pending right now. Click &ldquo;Run Discovery Cycle Now&rdquo; to inspect active feeds.
+                        </div>
+                      ) : (
+                        discoveryOverview.discoveries.map((disc) => (
+                          <div
+                            key={disc.id}
+                            className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-4 space-y-3"
+                          >
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                              <div className="space-y-1 min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-wider">
+                                  <span className="text-[#173D32] dark:text-[#D8C39E]">
+                                    {disc.pipeline_status}
+                                  </span>
+                                  <span>·</span>
+                                  <span>{disc.extracted_fields.category || 'Uncategorized'}</span>
+                                  <span>·</span>
+                                  <span className="font-mono">
+                                    Confidence {disc.confidence_score}% ({disc.extractor_mode})
+                                  </span>
+                                </div>
+                                <p className="font-display text-base font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                                  {disc.extracted_fields.title || disc.raw_title}
+                                </p>
+                                <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">
+                                  From {disc.source_name} ·{' '}
+                                  <a
+                                    href={disc.raw_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="underline hover:text-[#173D32]"
+                                  >
+                                    {disc.raw_url}
+                                  </a>
+                                </p>
+                                <p className="text-xs text-[#242A26] dark:text-[#DFD7C8]">
+                                  {disc.extracted_fields.summary || disc.raw_excerpt}
+                                </p>
+                              </div>
+                            </div>
+
+                            {/* Verification Checks & Duplicate Matches */}
+                            <div className="flex flex-wrap gap-2 text-[11px]">
+                              {disc.verification_checks.map((vc) => (
+                                <span
+                                  key={vc.check}
+                                  className={`px-2 py-0.5 rounded-md font-medium ${
+                                    vc.passed
+                                      ? 'bg-[#DCE6DA] text-[#173D32] dark:bg-[#173128] dark:text-[#7FD1A7]'
+                                      : vc.severity === 'error'
+                                        ? 'bg-[#B44842]/15 text-[#B44842]'
+                                        : 'bg-[#F59E0B]/15 text-[#92400E] dark:text-[#FCD34D]'
+                                  }`}
+                                >
+                                  {vc.check}: {vc.passed ? 'OK' : vc.detail}
+                                </span>
+                              ))}
+                              {disc.duplicate_matches.length > 0 && (
+                                <span className="px-2 py-0.5 rounded-md bg-[#B44842]/15 text-[#B44842] font-semibold">
+                                  Possible duplicate: {disc.duplicate_matches[0].title}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#DFD7C8]/60 dark:border-[#214036]/60">
+                              <input
+                                type="text"
+                                value={discoveryNotes[disc.id] || ''}
+                                onChange={(e) =>
+                                  setDiscoveryNotes((p) => ({ ...p, [disc.id]: e.target.value }))
+                                }
+                                placeholder="Verification note or rejection reason..."
+                                className="flex-1 min-w-[180px] min-h-[36px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3 text-xs"
+                              />
+                              <button
+                                type="button"
+                                disabled={discoveryDecisionBusyId === disc.id}
+                                onClick={async () => {
+                                  setDiscoveryDecisionBusyId(disc.id);
+                                  try {
+                                    const res = await adminDecideDiscovery(adminToken, disc.id, {
+                                      action: 'publish',
+                                      review_note: discoveryNotes[disc.id],
+                                    });
+                                    if (cloudAdminAuthorized && res.opportunity) {
+                                      await syncOpportunityToFirestore(res.opportunity).catch(() => {});
+                                    }
+                                    setActionMessage('Discovered opportunity approved and published.');
+                                    await Promise.all([loadDiscoveryOverview(), loadOverview()]);
+                                  } finally {
+                                    setDiscoveryDecisionBusyId(null);
+                                  }
+                                }}
+                                className="min-h-[36px] px-3 rounded-lg bg-[#256D4E] text-white text-xs font-semibold"
+                              >
+                                Approve &amp; Publish
+                              </button>
+                              <button
+                                type="button"
+                                disabled={discoveryDecisionBusyId === disc.id}
+                                onClick={async () => {
+                                  setDiscoveryDecisionBusyId(disc.id);
+                                  try {
+                                    const res = await adminDecideDiscovery(adminToken, disc.id, {
+                                      action: 'publish',
+                                      is_santas_pick: true,
+                                      featured: true,
+                                      review_note: discoveryNotes[disc.id],
+                                    });
+                                    if (cloudAdminAuthorized && res.opportunity) {
+                                      await syncOpportunityToFirestore(res.opportunity).catch(() => {});
+                                    }
+                                    setActionMessage("Published and marked as Santa's Pick.");
+                                    await Promise.all([loadDiscoveryOverview(), loadOverview()]);
+                                  } finally {
+                                    setDiscoveryDecisionBusyId(null);
+                                  }
+                                }}
+                                className="min-h-[36px] px-3 rounded-lg bg-[#0E2F23] text-[#FBF6EE] border border-[#C9A24D] text-xs font-semibold"
+                              >
+                                + Publish as Santa&apos;s Pick
+                              </button>
+                              <button
+                                type="button"
+                                disabled={discoveryDecisionBusyId === disc.id}
+                                onClick={async () => {
+                                  setDiscoveryDecisionBusyId(disc.id);
+                                  try {
+                                    await adminDecideDiscovery(adminToken, disc.id, {
+                                      action: 'verify',
+                                      review_note: discoveryNotes[disc.id],
+                                    });
+                                    await loadDiscoveryOverview();
+                                  } finally {
+                                    setDiscoveryDecisionBusyId(null);
+                                  }
+                                }}
+                                className="min-h-[36px] px-3 rounded-lg border border-[#DFD7C8] dark:border-[#214036] text-xs font-semibold"
+                              >
+                                Mark Verified
+                              </button>
+                              <button
+                                type="button"
+                                disabled={discoveryDecisionBusyId === disc.id}
+                                onClick={async () => {
+                                  setDiscoveryDecisionBusyId(disc.id);
+                                  try {
+                                    await adminDecideDiscovery(adminToken, disc.id, {
+                                      action: 'reject',
+                                      review_note: discoveryNotes[disc.id] || 'Rejected during verification',
+                                    });
+                                    await loadDiscoveryOverview();
+                                  } finally {
+                                    setDiscoveryDecisionBusyId(null);
+                                  }
+                                }}
+                                className="min-h-[36px] px-3 rounded-lg bg-[#B44842] text-white text-xs font-semibold"
+                              >
+                                Reject
+                              </button>
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
+            {/* Tab: December Showcase, Santa's Picks & Separate Curated Content */}
+            {tab === 'seasonal' && (
+              <div className="space-y-6">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                  {/* Seasonal Controls */}
+                  <form
+                    onSubmit={handleSaveSeasonalConfig}
+                    className="lg:col-span-6 rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-4"
+                  >
+                    <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#173D32] dark:text-[#D8C39E]">
+                      <Calendar className="w-4 h-4" />
+                      <span>Seasonal December Layer Controls</span>
+                    </div>
+                    <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">
+                      Controls the festive showcase embedded inside the Home page, Christmas Countdown, Santa Hat graduation cap logo, and Santa&apos;s Picks (curated strictly from verified real listings).
+                    </p>
+
+                    <div className="space-y-2.5 text-xs">
+                      {[
+                        {
+                          key: 'december_mode_enabled' as const,
+                          label: 'Enable December Showcase & Festive Hat Logo',
+                        },
+                        {
+                          key: 'show_countdown' as const,
+                          label: 'Show Live Christmas Countdown (Dec 25)',
+                        },
+                        {
+                          key: 'show_santas_picks' as const,
+                          label: "Show Santa's Picks Showcase",
+                        },
+                        {
+                          key: 'show_december_events' as const,
+                          label: 'Show December Events & Closing Listings',
+                        },
+                      ].map((toggle) => (
+                        <label
+                          key={toggle.key}
+                          className="flex items-center justify-between gap-3 rounded-xl border border-[#DFD7C8]/80 dark:border-[#214036] px-3.5 py-2.5 cursor-pointer"
+                        >
+                          <span className="font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                            {toggle.label}
+                          </span>
+                          <input
+                            type="checkbox"
+                            checked={Boolean(seasonalForm[toggle.key])}
+                            onChange={(e) =>
+                              setSeasonalForm((p) => ({
+                                ...p,
+                                [toggle.key]: e.target.checked,
+                              }))
+                            }
+                            className="h-4 w-4 accent-[#0E2F23]"
+                          />
+                        </label>
+                      ))}
+                    </div>
+
+                    <div className="space-y-2">
+                      <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#747C75]">
+                        Seasonal Headline
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={seasonalForm.headline}
+                        onChange={(e) =>
+                          setSeasonalForm((p) => ({ ...p, headline: e.target.value }))
+                        }
+                        className="w-full min-h-[40px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3 text-xs"
+                      />
+                    </div>
+
+                    <div className="space-y-2">
+                      <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#747C75]">
+                        Seasonal Intro
+                      </label>
+                      <textarea
+                        rows={2}
+                        required
+                        value={seasonalForm.intro}
+                        onChange={(e) =>
+                          setSeasonalForm((p) => ({ ...p, intro: e.target.value }))
+                        }
+                        className="w-full rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] p-2.5 text-xs"
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={seasonalBusy}
+                      className="w-full min-h-[42px] rounded-xl bg-[#0E2F23] text-[#FBF6EE] border border-[#C9A24D]/60 text-xs font-semibold"
+                    >
+                      {seasonalBusy ? 'Saving...' : 'Save Seasonal Settings'}
+                    </button>
+                  </form>
+
+                  {/* Curated Separate Content Manager */}
+                  <form
+                    onSubmit={handleCreateCuratedContent}
+                    className="lg:col-span-6 rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-3"
+                  >
+                    <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#173D32] dark:text-[#D8C39E]">
+                      <Sparkles className="w-4 h-4" />
+                      <span>Curated Content Manager (Separate from Opportunities)</span>
+                    </div>
+                    <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">
+                      Publish articles, community events, prep resources, or editorial announcements without mixing non-opportunity content into opportunity feeds.
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <select
+                        value={newContentForm.kind}
+                        onChange={(e) =>
+                          setNewContentForm((p) => ({
+                            ...p,
+                            kind: e.target.value as CuratedContentRecord['kind'],
+                          }))
+                        }
+                        className="min-h-[40px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3 text-xs"
+                      >
+                        <option value="resource">Prep Resource</option>
+                        <option value="article">Knowledge Article</option>
+                        <option value="event">Community Event</option>
+                        <option value="announcement">Announcement</option>
+                      </select>
+                      <input
+                        type="text"
+                        value={newContentForm.tag}
+                        onChange={(e) =>
+                          setNewContentForm((p) => ({ ...p, tag: e.target.value }))
+                        }
+                        placeholder="Tag (e.g. CV Guide)"
+                        className="min-h-[40px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3 text-xs"
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      required
+                      value={newContentForm.title}
+                      onChange={(e) =>
+                        setNewContentForm((p) => ({ ...p, title: e.target.value }))
+                      }
+                      placeholder="Content headline"
+                      className="w-full min-h-[40px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3 text-xs"
+                    />
+                    <input
+                      type="url"
+                      required
+                      value={newContentForm.url}
+                      onChange={(e) =>
+                        setNewContentForm((p) => ({ ...p, url: e.target.value }))
+                      }
+                      placeholder="https://..."
+                      className="w-full min-h-[40px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3 text-xs"
+                    />
+                    <textarea
+                      rows={2}
+                      required
+                      value={newContentForm.summary}
+                      onChange={(e) =>
+                        setNewContentForm((p) => ({ ...p, summary: e.target.value }))
+                      }
+                      placeholder="Brief concise summary..."
+                      className="w-full rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] p-2.5 text-xs"
+                    />
+                    <button
+                      type="submit"
+                      disabled={contentBusy}
+                      className="w-full min-h-[42px] rounded-xl bg-[#173D32] dark:bg-[#D8C39E] text-[#F7EFE6] dark:text-[#102C25] text-xs font-semibold"
+                    >
+                      {contentBusy ? 'Publishing...' : 'Publish Curated Content Item'}
+                    </button>
+                  </form>
+                </div>
+
+                {/* Santa's Picks Selector from Real Published Opportunities */}
+                <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-3">
+                  <h3 className="font-display text-base font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                    Santa&apos;s Picks (Real Verified Opportunities Only)
+                  </h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {(overview?.opportunities || cloudOppsForSeasonal)
+                      .filter((o) => o.status === 'published')
+                      .slice(0, 12)
+                      .map((opp) => (
+                        <div
+                          key={opp.id}
+                          className="rounded-xl border border-[#DFD7C8]/80 dark:border-[#214036] p-3.5 flex items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#173D32] dark:text-[#D8C39E]">
+                              {opp.category} · {opp.mode}
+                            </p>
+                            <p className="font-display text-sm font-semibold truncate text-[#242A26] dark:text-[#F4EFE7]">
+                              {opp.title}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => void handleToggleSantasPick(opp)}
+                            className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold shrink-0 border ${
+                              opp.is_santas_pick
+                                ? 'bg-[#0E2F23] text-[#FBF6EE] border-[#C9A24D]'
+                                : 'border-[#DFD7C8] dark:border-[#214036] text-[#747C75]'
+                            }`}
+                          >
+                            {opp.is_santas_pick ? "Santa's Pick ★" : 'Select'}
+                          </button>
+                        </div>
+                      ))}
+                  </div>
+                </div>
+
+                {/* Curated Content Feed List */}
+                <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-3">
+                  <h3 className="font-display text-base font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                    Published Curated Content ({curatedItems.length})
+                  </h3>
+                  {curatedItems.length === 0 ? (
+                    <p className="text-xs text-[#747C75]">No separate curated content items published yet.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {curatedItems.map((item) => (
+                        <div
+                          key={item.id}
+                          className="rounded-xl border border-[#DFD7C8]/80 dark:border-[#214036] p-3 flex items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#173D32] dark:text-[#D8C39E]">
+                              {item.kind} · {item.tag}
+                            </p>
+                            <p className="font-display text-sm font-semibold truncate">{item.title}</p>
+                            <p className="text-xs text-[#747C75] truncate">{item.summary}</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteCuratedContent(item.id)}
+                            aria-label={`Delete ${item.title}`}
+                            className="min-h-[34px] px-2.5 rounded-lg border border-[#B44842]/40 text-[#B44842] text-xs font-semibold shrink-0"
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </div>

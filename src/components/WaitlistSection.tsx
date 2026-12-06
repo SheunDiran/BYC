@@ -43,11 +43,14 @@ function makeWaitlistDocId(): string {
 export const WaitlistSection: React.FC<{ source?: string }> = ({
   source = 'landing_waitlist',
 }) => {
-  const { profile } = useAppStorage();
+  const { profile, preferences } = useAppStorage();
 
   const [fullName, setFullName] = useState(profile.name || '');
   const [email, setEmail] = useState(profile.email || '');
   const [institution, setInstitution] = useState(profile.institution || '');
+  const [locationInput, setLocationInput] = useState(
+    [profile.city, profile.country].filter(Boolean).join(', ')
+  );
   const [marketingConsent, setMarketingConsent] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
@@ -80,14 +83,27 @@ export const WaitlistSection: React.FC<{ source?: string }> = ({
     setSubmitting(true);
     setErrorMsg(null);
 
+    const locParts = locationInput
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const derivedCity = profile.city || (locParts.length >= 2 ? locParts[0] : locParts[0] || '');
+    const derivedCountry =
+      profile.country || (locParts.length >= 2 ? locParts[locParts.length - 1] : '');
+    const combinedInterests = Array.from(
+      new Set([...(preferences.interests || []), ...(preferences.customInterests || [])])
+    );
+
     try {
       const res = await submitWaitlistSignup({
         full_name: cleanName,
         email: cleanEmail,
         institution: cleanInstitution,
-        country: profile.country || undefined,
+        country: derivedCountry || undefined,
         state: profile.state || undefined,
-        city: profile.city || undefined,
+        city: derivedCity || undefined,
+        categories: preferences.categories,
+        interests: combinedInterests,
         marketing_consent: marketingConsent,
         source,
       });
@@ -98,9 +114,9 @@ export const WaitlistSection: React.FC<{ source?: string }> = ({
           full_name: res.subscriber.full_name,
           email: res.subscriber.email,
           institution: res.subscriber.institution,
-          country: profile.country || '',
+          country: derivedCountry,
           state: profile.state || '',
-          city: profile.city || '',
+          city: derivedCity,
           marketing_consent: res.subscriber.marketing_consent,
           source,
         });
@@ -132,9 +148,9 @@ export const WaitlistSection: React.FC<{ source?: string }> = ({
           full_name: cleanName,
           email: cleanEmail,
           institution: cleanInstitution,
-          country: profile.country || '',
+          country: derivedCountry,
           state: profile.state || '',
-          city: profile.city || '',
+          city: derivedCity,
           marketing_consent: marketingConsent,
           source,
         });
@@ -263,31 +279,54 @@ export const WaitlistSection: React.FC<{ source?: string }> = ({
                   </div>
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="wl-institution"
-                    className="block text-xs font-semibold text-[#18181B] dark:text-[#E2E8F0] mb-1"
-                  >
-                    Institution / school{' '}
-                    <span className="font-normal text-[#52525B] dark:text-[#B9BFE3]">
-                      (optional)
-                    </span>
-                  </label>
-                  <input
-                    id="wl-institution"
-                    type="text"
-                    list="wl-institution-datalist"
-                    disabled={submitting}
-                    value={institution}
-                    onChange={(e) => setInstitution(e.target.value)}
-                    placeholder="e.g. University of Lagos, ABU Zaria, or Secondary / Other school"
-                    className="w-full min-h-[46px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#111424] px-3.5 text-sm text-[#18181B] dark:text-[#FFFFFF] placeholder:text-[#71717A] focus:border-[#0F766E]"
-                  />
-                  <datalist id="wl-institution-datalist">
-                    {INSTITUTIONS_CATALOG.map((inst) => (
-                      <option key={inst.id} value={inst.name} />
-                    ))}
-                  </datalist>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor="wl-institution"
+                      className="block text-xs font-semibold text-[#18181B] dark:text-[#E2E8F0] mb-1"
+                    >
+                      Institution / school{' '}
+                      <span className="font-normal text-[#52525B] dark:text-[#B9BFE3]">
+                        (optional)
+                      </span>
+                    </label>
+                    <input
+                      id="wl-institution"
+                      type="text"
+                      list="wl-institution-datalist"
+                      disabled={submitting}
+                      value={institution}
+                      onChange={(e) => setInstitution(e.target.value)}
+                      placeholder="e.g. University of Lagos, ABU Zaria"
+                      className="w-full min-h-[46px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#111424] px-3.5 text-sm text-[#18181B] dark:text-[#FFFFFF] placeholder:text-[#71717A] focus:border-[#0F766E]"
+                    />
+                    <datalist id="wl-institution-datalist">
+                      {INSTITUTIONS_CATALOG.map((inst) => (
+                        <option key={inst.id} value={inst.name} />
+                      ))}
+                    </datalist>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="wl-location"
+                      className="block text-xs font-semibold text-[#18181B] dark:text-[#E2E8F0] mb-1"
+                    >
+                      City / Country{' '}
+                      <span className="font-normal text-[#52525B] dark:text-[#B9BFE3]">
+                        (optional)
+                      </span>
+                    </label>
+                    <input
+                      id="wl-location"
+                      type="text"
+                      disabled={submitting}
+                      value={locationInput}
+                      onChange={(e) => setLocationInput(e.target.value)}
+                      placeholder="e.g. Lagos, Nigeria"
+                      className="w-full min-h-[46px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#111424] px-3.5 text-sm text-[#18181B] dark:text-[#FFFFFF] placeholder:text-[#71717A] focus:border-[#0F766E]"
+                    />
+                  </div>
                 </div>
 
                 <label className="flex items-start gap-2.5 text-xs text-[#52525B] dark:text-[#B9BFE3] cursor-pointer pt-0.5">

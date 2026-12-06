@@ -21,6 +21,7 @@ import aboutLibraryImg from '../assets/images/about_editorial_library_1796260771
 import homeCampusImg from '../assets/images/home_campus_hero_backdrop_1795782417421.jpg';
 import workshopImg from '../assets/images/welcome_students_workshop_1795779547728.jpg';
 import { AppShell } from '../components/AppShell.tsx';
+import { DecemberShowcaseSection } from '../components/DecemberShowcaseSection.tsx';
 import { ImageWithFallback } from '../components/ImageWithFallback.tsx';
 import { KNOWLEDGE_MEDIA_MAP } from '../components/knowledge/knowledgeMedia.ts';
 import { OpportunityCard } from '../components/OpportunityCard.tsx';
@@ -139,7 +140,7 @@ const JOURNEY_STEPS: {
     description:
       'Explore interactive stories inside our Knowledge Hub and read practical guides before submitting applications.',
     actionLabel: 'Open Knowledge Hub',
-    actionTo: '/knowledge/leadership-in-motion-sdgs?mode=cinematic',
+    actionTo: '/knowledge/leadership-in-motion-sdgs',
     previewTitle: 'Knowledge Hub & Guides',
     previewLine: 'Cinematic Stories · Multi-Voice Narration · Application Guides',
   },
@@ -447,10 +448,10 @@ export const HomePage: React.FC = () => {
                 </Link>
 
                 <Link
-                  to="/knowledge/leadership-in-motion-sdgs?mode=cinematic"
+                  to="/knowledge/leadership-in-motion-sdgs"
                   className="min-h-[48px] px-6 rounded-xl bg-[#06231B]/80 backdrop-blur-md border border-[#34D399]/45 text-[#FFFFFF] hover:bg-[#0B3429] text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all duration-200 hover:-translate-y-0.5 whitespace-nowrap"
                 >
-                  <Film className="w-4 h-4 text-[#FF6B4A]" aria-hidden="true" />
+                  <BookOpen className="w-4 h-4 text-[#5EEAD4]" aria-hidden="true" />
                   <span>Knowledge Hub</span>
                 </Link>
 
@@ -553,6 +554,9 @@ export const HomePage: React.FC = () => {
           </div>
         </div>
       </section>
+
+      {/* DECEMBER SEASONAL SHOWCASE (TOGGLED VIA ADMIN SEASONAL CONTROLS) */}
+      <DecemberShowcaseSection />
 
       {/* WAITLIST & EARLY ACCESS SIGNUP */}
       <WaitlistSection source="home_waitlist" />

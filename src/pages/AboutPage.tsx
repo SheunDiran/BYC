@@ -46,7 +46,7 @@ export const AboutPage: React.FC = () => {
             <li className="flex items-start gap-2.5">
               <CheckCircle2 className="w-4 h-4 text-[#0F766E] dark:text-[#5EEAD4] shrink-0 mt-1" />
               <span>
-                <strong>Sample vs Verified:</strong> Starter demos are clearly marked <em>Sample Demo</em>; reviewed source posts carry a <em>Source Verified</em> date.
+                <strong>Source Verified:</strong> Every published opportunity carries its official organiser portal link and a <em>Source Verified</em> audit date.
               </span>
             </li>
             <li className="flex items-start gap-2.5">

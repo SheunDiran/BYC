@@ -139,14 +139,14 @@ export const ReadModeView: React.FC<ReadModeViewProps> = ({
         />
 
         <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20 lg:py-24">
-          <motion.div
-            initial={shouldReduceMotion ? false : { opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-            className="max-w-3xl space-y-6"
-          >
+          <div className="max-w-3xl space-y-6">
             {/* Clean unboxed editorial metadata */}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-[#0F766E] dark:text-[#A7F3D0]">
+            <motion.div
+              initial={shouldReduceMotion ? false : { opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+              className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-[#0F766E] dark:text-[#A7F3D0]"
+            >
               <span>{article.publicationTag}</span>
               <span aria-hidden="true">·</span>
               <span>{article.categoryLabel}</span>
@@ -155,25 +155,71 @@ export const ReadModeView: React.FC<ReadModeViewProps> = ({
                 <Clock className="w-3.5 h-3.5" aria-hidden="true" />
                 {article.readingTimeMinutes} min read
               </span>
+            </motion.div>
+
+            {/* Sleek word-by-word masked editorial headline reveal */}
+            <div className="space-y-4">
+              <h1
+                id="article-hero-title"
+                className="font-display text-3xl sm:text-5xl lg:text-[3.35rem] font-bold tracking-tight leading-[1.08] text-[#06231B] dark:text-[#FFFFFF] text-balance"
+              >
+                {shouldReduceMotion ? (
+                  article.title
+                ) : (
+                  article.title.split(' ').map((word, wIdx) => (
+                    <span key={`${word}-${wIdx}`} className="inline-block overflow-hidden align-bottom mr-[0.26em] pb-[0.04em]">
+                      <motion.span
+                        className="inline-block"
+                        initial={{ y: '112%', opacity: 0 }}
+                        animate={{ y: '0%', opacity: 1 }}
+                        transition={{
+                          duration: 0.58,
+                          delay: 0.08 + wIdx * 0.036,
+                          ease: [0.16, 1, 0.3, 1],
+                        }}
+                      >
+                        {word}
+                      </motion.span>
+                    </span>
+                  ))
+                )}
+              </h1>
+
+              {/* Animated hairline accent rule */}
+              <motion.div
+                aria-hidden="true"
+                initial={shouldReduceMotion ? false : { scaleX: 0, opacity: 0 }}
+                animate={{ scaleX: 1, opacity: 1 }}
+                transition={{ duration: 0.72, delay: 0.34, ease: [0.16, 1, 0.3, 1] }}
+                className="h-[2px] w-24 origin-left rounded-full bg-gradient-to-r from-[#0F766E] via-[#10B981] to-[#FF6B4A]"
+              />
             </div>
 
-            <h1
-              id="article-hero-title"
-              className="font-display text-3xl sm:text-5xl lg:text-[3.35rem] font-bold tracking-tight leading-[1.07] text-[#06231B] dark:text-[#FFFFFF] text-balance"
+            <motion.p
+              initial={shouldReduceMotion ? false : { opacity: 0, y: 14, filter: 'blur(5px)' }}
+              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+              transition={{ duration: 0.65, delay: 0.4, ease: [0.16, 1, 0.3, 1] }}
+              className="text-lg sm:text-xl text-[#0D3B2E]/90 dark:text-[#ECFDF5]/94 leading-relaxed font-medium max-w-2xl"
             >
-              {article.title}
-            </h1>
-
-            <p className="text-lg sm:text-xl text-[#0D3B2E]/90 dark:text-[#ECFDF5]/92 leading-relaxed font-medium max-w-2xl">
               {article.subtitle}
-            </p>
+            </motion.p>
 
-            <p className="text-sm sm:text-base text-[#44403C] dark:text-[#CBD5E1] leading-relaxed max-w-2xl">
+            <motion.p
+              initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.55, delay: 0.52, ease: [0.16, 1, 0.3, 1] }}
+              className="text-sm sm:text-base text-[#44403C] dark:text-[#CBD5E1] leading-relaxed max-w-2xl"
+            >
               {article.editorialDescription}
-            </p>
+            </motion.p>
 
             {/* Primary Reading Action + Discoverable 3-Mode Selector */}
-            <div className="pt-2 flex flex-col sm:flex-row sm:items-center gap-4">
+            <motion.div
+              initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5, delay: 0.62, ease: [0.16, 1, 0.3, 1] }}
+              className="pt-2 flex flex-col sm:flex-row sm:items-center gap-4"
+            >
               <button
                 type="button"
                 onClick={onStartReading}
@@ -231,8 +277,8 @@ export const ReadModeView: React.FC<ReadModeViewProps> = ({
                   <span>Cinematic Experience</span>
                 </button>
               </div>
-            </div>
-          </motion.div>
+            </motion.div>
+          </div>
         </div>
       </section>
 
@@ -601,6 +647,66 @@ export const ReadModeView: React.FC<ReadModeViewProps> = ({
                 </section>
               );
             })}
+
+            {/* Bottom Scroll-Reached 3-Option Experience Selector */}
+            <motion.section
+              initial={shouldReduceMotion ? false : { opacity: 0, y: 16 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.2 }}
+              transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+              aria-label="Choose article experience mode"
+              className="rounded-3xl border border-[#D6CEBE] dark:border-[#184436] bg-[#FFFFFF] dark:bg-[#0B221B] p-6 sm:p-8 space-y-5 shadow-xs"
+            >
+              <div className="space-y-1.5">
+                <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#0F766E] dark:text-[#5EEAD4]">
+                  Three Ways to Experience This Feature
+                </p>
+                <h2 className="font-display text-xl sm:text-2xl font-bold text-[#1C1917] dark:text-[#FFFFFF]">
+                  Jump back to the top, listen to the ensemble narration, or launch Cinematic View.
+                </h2>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSelectMode('read');
+                    onReturnTop();
+                  }}
+                  className="min-h-[52px] px-4 py-3 rounded-xl border border-[#D6CEBE] dark:border-[#184436] bg-[#FBF9F5] dark:bg-[#071612] hover:border-[#0F766E] text-left flex items-center gap-3 transition-colors"
+                >
+                  <BookOpen className="w-5 h-5 text-[#0F766E] dark:text-[#5EEAD4] shrink-0" aria-hidden="true" />
+                  <div>
+                    <p className="text-xs font-bold text-[#1C1917] dark:text-[#FFFFFF]">Read Fully</p>
+                    <p className="text-[11px] text-[#57534E] dark:text-[#A7F3D0]/75">Back to top</p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onSelectMode('listen')}
+                  className="min-h-[52px] px-4 py-3 rounded-xl border border-[#0F766E]/40 bg-[#ECFDF5]/60 dark:bg-[#0D382B] hover:border-[#0F766E] text-left flex items-center gap-3 transition-colors"
+                >
+                  <Headphones className="w-5 h-5 text-[#0F766E] dark:text-[#5EEAD4] shrink-0" aria-hidden="true" />
+                  <div>
+                    <p className="text-xs font-bold text-[#1C1917] dark:text-[#FFFFFF]">Listen Along</p>
+                    <p className="text-[11px] text-[#57534E] dark:text-[#A7F3D0]/75">Synced narration</p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onSelectMode('cinematic')}
+                  className="min-h-[52px] px-4 py-3 rounded-xl bg-[#06231B] hover:bg-[#0A3429] text-left flex items-center gap-3 transition-colors shadow-sm"
+                >
+                  <Film className="w-5 h-5 text-[#FF6B4A] shrink-0" aria-hidden="true" />
+                  <div>
+                    <p className="text-xs font-bold text-[#FFFFFF]">Cinematic View</p>
+                    <p className="text-[11px] text-[#A7F3D0]">Documentary world</p>
+                  </div>
+                </button>
+              </div>
+            </motion.section>
           </article>
 
           {/* Right Sticky Editorial Navigation Rail (Desktop) */}

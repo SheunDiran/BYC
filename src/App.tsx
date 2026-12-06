@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { FirebaseErrorBoundary } from './components/FirebaseErrorBoundary.tsx';
+import { SeasonalProvider } from './context/SeasonalContext.tsx';
 import { AuthSessionProvider } from './hooks/useAuthContext.tsx';
 import { AboutPage } from './pages/AboutPage.tsx';
 import { AdminPage } from './pages/AdminPage.tsx';
@@ -25,38 +26,40 @@ export default function App() {
   return (
     <FirebaseErrorBoundary>
       <AuthSessionProvider>
-        <BrowserRouter>
-          <Routes>
-            <Route path="/" element={<SplashPage />} />
-            <Route path="/welcome" element={<Navigate to="/" replace />} />
-            <Route path="/interests" element={<InterestsPage />} />
-            <Route path="/onboarding" element={<InterestsPage />} />
-            <Route path="/home" element={<HomePage />} />
-            <Route path="/opportunities" element={<ExplorerPage />} />
-            <Route path="/opportunities/:slug" element={<DetailPage />} />
-            <Route path="/assistant" element={<AssistantPage />} />
-            <Route path="/saved" element={<SavedPage />} />
-            <Route path="/tracker" element={<SavedPage />} />
-            <Route path="/notifications" element={<NotificationsPage />} />
-            <Route path="/calendar" element={<CalendarPage />} />
-            <Route path="/career" element={<Navigate to="/opportunities" replace />} />
-            <Route path="/career-experience" element={<Navigate to="/opportunities" replace />} />
-            <Route path="/cv-readiness" element={<Navigate to="/opportunities" replace />} />
-            <Route path="/knowledge" element={<KnowledgeHubPage />} />
-            <Route path="/knowledge/:slug" element={<KnowledgeArticlePage />} />
-            <Route path="/resources" element={<ResourcesPage />} />
-            <Route path="/profile" element={<ProfilePage />} />
-            <Route path="/settings" element={<ProfilePage />} />
-            <Route path="/contribute" element={<ContributePage />} />
-            <Route path="/post" element={<ContributePage />} />
-            <Route path="/submit" element={<ContributePage />} />
-            <Route path="/admin" element={<AdminPage />} />
-            <Route path="/about" element={<AboutPage />} />
-            <Route path="/legal" element={<LegalPage />} />
-            <Route path="/future" element={<FuturePage />} />
-            <Route path="*" element={<Navigate to="/home" replace />} />
-          </Routes>
-        </BrowserRouter>
+        <SeasonalProvider>
+          <BrowserRouter>
+            <Routes>
+              <Route path="/" element={<SplashPage />} />
+              <Route path="/welcome" element={<Navigate to="/" replace />} />
+              <Route path="/interests" element={<InterestsPage />} />
+              <Route path="/onboarding" element={<InterestsPage />} />
+              <Route path="/home" element={<HomePage />} />
+              <Route path="/opportunities" element={<ExplorerPage />} />
+              <Route path="/opportunities/:slug" element={<DetailPage />} />
+              <Route path="/assistant" element={<AssistantPage />} />
+              <Route path="/saved" element={<SavedPage />} />
+              <Route path="/tracker" element={<SavedPage />} />
+              <Route path="/notifications" element={<NotificationsPage />} />
+              <Route path="/calendar" element={<CalendarPage />} />
+              <Route path="/career" element={<Navigate to="/opportunities" replace />} />
+              <Route path="/career-experience" element={<Navigate to="/opportunities" replace />} />
+              <Route path="/cv-readiness" element={<Navigate to="/opportunities" replace />} />
+              <Route path="/knowledge" element={<KnowledgeHubPage />} />
+              <Route path="/knowledge/:slug" element={<KnowledgeArticlePage />} />
+              <Route path="/resources" element={<ResourcesPage />} />
+              <Route path="/profile" element={<ProfilePage />} />
+              <Route path="/settings" element={<ProfilePage />} />
+              <Route path="/contribute" element={<ContributePage />} />
+              <Route path="/post" element={<ContributePage />} />
+              <Route path="/submit" element={<ContributePage />} />
+              <Route path="/admin" element={<AdminPage />} />
+              <Route path="/about" element={<AboutPage />} />
+              <Route path="/legal" element={<LegalPage />} />
+              <Route path="/future" element={<FuturePage />} />
+              <Route path="*" element={<Navigate to="/home" replace />} />
+            </Routes>
+          </BrowserRouter>
+        </SeasonalProvider>
       </AuthSessionProvider>
     </FirebaseErrorBoundary>
   );

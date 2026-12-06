@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -7,6 +7,7 @@ import {
   Briefcase,
   CheckCircle2,
   Compass,
+  ExternalLink,
   FileText,
   FolderGit2,
   MessageSquare,
@@ -16,6 +17,8 @@ import {
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { AppShell } from '../components/AppShell.tsx';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
+import { fetchCuratedContentFeed } from '../lib/api.ts';
+import type { CuratedContentRecord } from '../shared/types.ts';
 
 interface PrepGuide {
   id: string;
@@ -156,6 +159,15 @@ export const ResourcesPage: React.FC = () => {
   const shouldReduceMotion = useReducedMotion();
   const [selectedId, setSelectedId] = useState<string>(PREP_GUIDES[0].id);
   const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
+  const [curatedResources, setCuratedResources] = useState<CuratedContentRecord[]>([]);
+
+  useEffect(() => {
+    fetchCuratedContentFeed()
+      .then((feed) => {
+        setCuratedResources([...feed.resources, ...feed.articles]);
+      })
+      .catch(() => {});
+  }, []);
 
   const activeGuide = PREP_GUIDES.find((g) => g.id === selectedId) || PREP_GUIDES[0];
 
@@ -337,6 +349,46 @@ export const ResourcesPage: React.FC = () => {
             </motion.section>
           </AnimatePresence>
         </div>
+
+        {curatedResources.length > 0 && (
+          <section className="space-y-4 pt-4 border-t border-[#E2E8F0] dark:border-[#2E325C]">
+            <div className="space-y-1">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#0F766E] dark:text-[#5EEAD4]">
+                Curated Reading &amp; Guides
+              </p>
+              <h2 className="font-display text-xl font-bold text-[#18181B] dark:text-[#FFFFFF]">
+                Editorial Resources
+              </h2>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {curatedResources.map((item) => (
+                <a
+                  key={item.id}
+                  href={item.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-5 flex flex-col justify-between gap-3 hover:border-[#0F766E]/50 transition-colors"
+                >
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#0F766E] dark:text-[#5EEAD4]">
+                      {item.tag || item.kind}
+                    </p>
+                    <h3 className="font-display text-base font-bold text-[#18181B] dark:text-[#FFFFFF] leading-snug">
+                      {item.title}
+                    </h3>
+                    <p className="text-xs text-[#52525B] dark:text-[#B9BFE3] line-clamp-3 leading-relaxed">
+                      {item.summary}
+                    </p>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F766E] dark:text-[#5EEAD4]">
+                    <span>Read resource</span>
+                    <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                  </span>
+                </a>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
     </AppShell>
   );

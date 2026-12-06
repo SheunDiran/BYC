@@ -34,6 +34,7 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   Bootcamps: Laptop,
   Workshops: Wrench,
   Conferences: Calendar,
+  'Student Events': Calendar,
   'Exchange Programmes': Globe,
   'Study Abroad Opportunities': Plane,
   'Research Opportunities': FlaskConical,

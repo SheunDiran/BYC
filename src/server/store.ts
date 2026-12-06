@@ -6,12 +6,16 @@ import {
   type AdminAuditEntry,
   type CategoryEntry,
   type ContributorAccount,
+  type CuratedContentRecord,
+  type DiscoveryRunRecord,
   type NewsletterSubscription,
   type Opportunity,
   type PlatformAnnouncement,
   type PublicContributor,
   type PublicStudentUser,
+  type RawDiscoveryRecord,
   type ReportRecord,
+  type SeasonalConfig,
   type SourceRegistryEntry,
   type StoredStudentUser,
   type StudentAccountProfile,
@@ -21,8 +25,9 @@ import {
 import {
   INITIAL_ANNOUNCEMENTS,
   INITIAL_CATEGORIES,
-  INITIAL_SAMPLE_OPPORTUNITIES,
+  INITIAL_SEASONAL_CONFIG,
   INITIAL_SOURCE_REGISTRY,
+  INITIAL_VERIFIED_OPPORTUNITIES,
 } from './seedData.ts';
 
 export interface StoreData {
@@ -30,6 +35,10 @@ export interface StoreData {
   submissions: SubmissionRecord[];
   reports: ReportRecord[];
   source_registry: SourceRegistryEntry[];
+  raw_discoveries: RawDiscoveryRecord[];
+  discovery_runs: DiscoveryRunRecord[];
+  seasonal_config: SeasonalConfig;
+  curated_content: CuratedContentRecord[];
   categories: CategoryEntry[];
   contributors: ContributorAccount[];
   newsletter: NewsletterSubscription[];
@@ -54,7 +63,7 @@ function normalizeCategoryName(cat: unknown): string {
 function normalizeOpportunity(raw: Partial<Opportunity>): Opportunity {
   const nowIso = new Date().toISOString();
   const seedMatch = raw.id
-    ? INITIAL_SAMPLE_OPPORTUNITIES.find((s) => s.id === raw.id)
+    ? INITIAL_VERIFIED_OPPORTUNITIES.find((s) => s.id === raw.id)
     : undefined;
   return {
     id: raw.id || `opp-${crypto.randomUUID()}`,
@@ -106,12 +115,71 @@ function normalizeOpportunity(raw: Partial<Opportunity>): Opportunity {
     status: raw.status || 'published',
     is_sample: Boolean(raw.is_sample),
     featured: Boolean(raw.featured),
+    is_santas_pick: Boolean(raw.is_santas_pick ?? seedMatch?.is_santas_pick),
+    official_website: typeof raw.official_website === 'string' ? raw.official_website : undefined,
+    eligible_countries: Array.isArray(raw.eligible_countries) ? raw.eligible_countries : undefined,
+    academic_level: typeof raw.academic_level === 'string' ? raw.academic_level : undefined,
+    eligible_courses: Array.isArray(raw.eligible_courses) ? raw.eligible_courses : undefined,
+    age_requirements: typeof raw.age_requirements === 'string' ? raw.age_requirements : undefined,
+    benefits_coverage: typeof raw.benefits_coverage === 'string' ? raw.benefits_coverage : undefined,
+    event_duration: typeof raw.event_duration === 'string' ? raw.event_duration : undefined,
+    discovered_at: raw.discovered_at ?? null,
+    verification_status:
+      raw.verification_status ||
+      (raw.verified_at ? 'verified' : raw.is_sample ? 'unverified' : 'under_review'),
+    evidence_urls: Array.isArray(raw.evidence_urls) ? raw.evidence_urls : [],
+    verification_history: Array.isArray(raw.verification_history) ? raw.verification_history : [],
+    source_registry_id: raw.source_registry_id ?? null,
     contributor_id: raw.contributor_id ?? null,
     rejection_reason: raw.rejection_reason ?? null,
     verified_at: raw.verified_at ?? null,
     published_at: raw.published_at ?? null,
     created_at: raw.created_at || nowIso,
     updated_at: raw.updated_at || nowIso,
+  };
+}
+
+function normalizeSourceEntry(raw: Partial<SourceRegistryEntry> & Record<string, unknown>): SourceRegistryEntry {
+  return {
+    id: String(raw.id || `src-${crypto.randomUUID().slice(0, 8)}`),
+    name: String(raw.name || 'Registered Source'),
+    url: String(raw.url || 'https://example.org'),
+    source_category:
+      raw.source_category === 'official' ||
+      raw.source_category === 'opportunity_platform' ||
+      raw.source_category === 'events_community' ||
+      raw.source_category === 'social_public'
+        ? raw.source_category
+        : 'official',
+    organisation: String(raw.organisation || raw.name || 'Organisation'),
+    access_method:
+      raw.access_method === 'rss' ||
+      raw.access_method === 'atom' ||
+      raw.access_method === 'json_feed' ||
+      raw.access_method === 'html_public' ||
+      raw.access_method === 'manual_submission'
+        ? raw.access_method
+        : 'rss',
+    reliability:
+      raw.reliability === 'high' || raw.reliability === 'medium' || raw.reliability === 'unverified'
+        ? raw.reliability
+        : 'medium',
+    frequency_hours:
+      typeof raw.frequency_hours === 'number' && raw.frequency_hours >= 1 ? raw.frequency_hours : 24,
+    last_checked_at: typeof raw.last_checked_at === 'string' ? raw.last_checked_at : null,
+    last_success_at: typeof raw.last_success_at === 'string' ? raw.last_success_at : null,
+    status:
+      raw.status === 'active' ||
+      raw.status === 'paused' ||
+      raw.status === 'error' ||
+      raw.status === 'restricted'
+        ? raw.status
+        : raw.active
+          ? 'active'
+          : 'paused',
+    last_error: typeof raw.last_error === 'string' ? raw.last_error : null,
+    active: Boolean(raw.active),
+    notes: typeof raw.notes === 'string' ? raw.notes : undefined,
   };
 }
 
@@ -174,9 +242,22 @@ function normalizeNewsletter(raw: Partial<NewsletterSubscription>): NewsletterSu
     email: (raw.email || '').toLowerCase(),
     consent: Boolean(raw.consent),
     categories: Array.isArray(raw.categories) ? raw.categories : [],
+    interests: Array.isArray(raw.interests) ? raw.interests : [],
+    location: typeof raw.location === 'string' ? raw.location.trim() : '',
     frequency: raw.frequency === 'instant' || raw.frequency === 'deadlines' ? raw.frequency : 'weekly',
+    notify_matching_opportunities: raw.notify_matching_opportunities !== false,
+    notify_deadlines: raw.notify_deadlines !== false,
+    notify_events: raw.notify_events !== false,
+    notify_saved_updates: raw.notify_saved_updates !== false,
+    notify_weekly_digest: raw.notify_weekly_digest !== false,
     verified: Boolean(raw.verified),
     verification_token: raw.verification_token,
+    unsubscribe_token:
+      typeof raw.unsubscribe_token === 'string' && raw.unsubscribe_token.trim()
+        ? raw.unsubscribe_token.trim()
+        : crypto.randomBytes(18).toString('hex'),
+    last_digest_sent_at: typeof raw.last_digest_sent_at === 'string' ? raw.last_digest_sent_at : null,
+    sent_opportunity_ids: Array.isArray(raw.sent_opportunity_ids) ? raw.sent_opportunity_ids.slice(-200) : [],
     source: typeof raw.source === 'string' ? raw.source : 'newsletter_card',
     subscribed_at: raw.subscribed_at || new Date().toISOString(),
     updated_at: raw.updated_at,
@@ -251,10 +332,14 @@ function ensureStoreFile(): StoreData {
   }
   if (!fs.existsSync(STORE_PATH)) {
     const initial: StoreData = {
-      opportunities: INITIAL_SAMPLE_OPPORTUNITIES,
+      opportunities: INITIAL_VERIFIED_OPPORTUNITIES,
       submissions: [],
       reports: [],
       source_registry: INITIAL_SOURCE_REGISTRY,
+      raw_discoveries: [],
+      discovery_runs: [],
+      seasonal_config: INITIAL_SEASONAL_CONFIG,
+      curated_content: [],
       categories: INITIAL_CATEGORIES,
       contributors: [],
       newsletter: [],
@@ -272,16 +357,18 @@ function ensureStoreFile(): StoreData {
 
   const rawOpps = Array.isArray(parsed.opportunities)
     ? parsed.opportunities.map(normalizeOpportunity)
-    : INITIAL_SAMPLE_OPPORTUNITIES;
+    : INITIAL_VERIFIED_OPPORTUNITIES;
 
-  // Ensure newer rich multi-institution seed entries are present if this store only had the starter set
-  const existingIds = new Set(rawOpps.map((o) => o.id));
-  const mergedOpps = [...rawOpps];
-  if (rawOpps.every((o) => o.is_sample)) {
-    for (const seed of INITIAL_SAMPLE_OPPORTUNITIES) {
-      if (!existingIds.has(seed.id)) {
-        mergedOpps.push(seed);
-      }
+  // Strip out legacy sample/demo placeholders and ensure real online verified opportunities are loaded
+  const nonSampleOpps = rawOpps.filter((o) => !o.is_sample && !o.id.startsWith('sample-'));
+  const hadLegacySamples = nonSampleOpps.length !== rawOpps.length;
+  const existingIds = new Set(nonSampleOpps.map((o) => o.id));
+  const mergedOpps = [...nonSampleOpps];
+  let addedVerifiedSeeds = false;
+  for (const seed of INITIAL_VERIFIED_OPPORTUNITIES) {
+    if (!existingIds.has(seed.id)) {
+      mergedOpps.push(seed);
+      addedVerifiedSeeds = true;
     }
   }
 
@@ -307,15 +394,51 @@ function ensureStoreFile(): StoreData {
     }
   }
 
-  return {
+  const legacyOnlySources =
+    Array.isArray(parsed.source_registry) &&
+    parsed.source_registry.length > 0 &&
+    parsed.source_registry.every((s) => Boolean((s as unknown as { roadmap_only?: boolean }).roadmap_only));
+
+  const resolvedSources =
+    Array.isArray(parsed.source_registry) && parsed.source_registry.length > 0 && !legacyOnlySources
+      ? parsed.source_registry.map((s) => normalizeSourceEntry(s as Partial<SourceRegistryEntry> & Record<string, unknown>))
+      : INITIAL_SOURCE_REGISTRY;
+
+  const seasonalRaw = parsed.seasonal_config as Partial<SeasonalConfig> | undefined;
+  const resolvedSeasonal: SeasonalConfig = {
+    december_mode_enabled:
+      typeof seasonalRaw?.december_mode_enabled === 'boolean'
+        ? seasonalRaw.december_mode_enabled
+        : INITIAL_SEASONAL_CONFIG.december_mode_enabled,
+    headline: seasonalRaw?.headline?.trim() || INITIAL_SEASONAL_CONFIG.headline,
+    intro: seasonalRaw?.intro?.trim() || INITIAL_SEASONAL_CONFIG.intro,
+    show_countdown:
+      typeof seasonalRaw?.show_countdown === 'boolean'
+        ? seasonalRaw.show_countdown
+        : INITIAL_SEASONAL_CONFIG.show_countdown,
+    show_santas_picks:
+      typeof seasonalRaw?.show_santas_picks === 'boolean'
+        ? seasonalRaw.show_santas_picks
+        : INITIAL_SEASONAL_CONFIG.show_santas_picks,
+    show_december_events:
+      typeof seasonalRaw?.show_december_events === 'boolean'
+        ? seasonalRaw.show_december_events
+        : INITIAL_SEASONAL_CONFIG.show_december_events,
+    updated_at: seasonalRaw?.updated_at || INITIAL_SEASONAL_CONFIG.updated_at,
+    updated_by: seasonalRaw?.updated_by || INITIAL_SEASONAL_CONFIG.updated_by,
+  };
+
+  const resolvedStore: StoreData = {
     opportunities: mergedOpps,
     submissions: Array.isArray(parsed.submissions)
       ? parsed.submissions.map(normalizeSubmission)
       : [],
     reports: Array.isArray(parsed.reports) ? parsed.reports : [],
-    source_registry: Array.isArray(parsed.source_registry)
-      ? parsed.source_registry
-      : INITIAL_SOURCE_REGISTRY,
+    source_registry: resolvedSources,
+    raw_discoveries: Array.isArray(parsed.raw_discoveries) ? parsed.raw_discoveries : [],
+    discovery_runs: Array.isArray(parsed.discovery_runs) ? parsed.discovery_runs : [],
+    seasonal_config: resolvedSeasonal,
+    curated_content: Array.isArray(parsed.curated_content) ? parsed.curated_content : [],
     categories: mergedCategories,
     contributors: Array.isArray(parsed.contributors) ? parsed.contributors : [],
     newsletter: Array.isArray(parsed.newsletter)
@@ -337,6 +460,12 @@ function ensureStoreFile(): StoreData {
         ? parsed.admin_credential_hash
         : null,
   };
+
+  if (hadLegacySamples || addedVerifiedSeeds) {
+    writeStoreAtomic(resolvedStore);
+  }
+
+  return resolvedStore;
 }
 
 function writeStoreAtomic(data: StoreData): void {

@@ -244,6 +244,7 @@ export const NotificationsPage: React.FC = () => {
             { id: 'deadline', label: 'Deadline reminders' },
             { id: 'match', label: 'Interest matches' },
             { id: 'new', label: 'Upcoming events' },
+            { id: 'status', label: 'Saved updates' },
             { id: 'announcement', label: 'Platform announcements' },
           ].map((tab) => (
             <button

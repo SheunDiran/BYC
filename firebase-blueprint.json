@@ -238,12 +238,23 @@
         "featured": {
           "type": "boolean"
         },
+        "is_santas_pick": {
+          "type": "boolean"
+        },
         "is_sample": {
           "type": "boolean"
+        },
+        "start_at": {
+          "type": "string",
+          "maxLength": 64
         },
         "deadline_at": {
           "type": "string",
           "maxLength": 64
+        },
+        "verification_status": {
+          "type": "string",
+          "enum": ["verified", "under_review", "unverified", "expired", "suspended"]
         },
         "source_url": {
           "type": "string",
@@ -287,6 +298,124 @@
         "updatedAt"
       ]
     },
+    "SeasonalConfig": {
+      "title": "SeasonalConfig",
+      "description": "Admin-toggleable seasonal showcase settings (December Mode, Christmas Countdown, Santa's Picks, December Events).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "december_mode_enabled": { "type": "boolean" },
+        "headline": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "intro": { "type": "string", "minLength": 5, "maxLength": 320 },
+        "show_countdown": { "type": "boolean" },
+        "show_santas_picks": { "type": "boolean" },
+        "show_december_events": { "type": "boolean" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "december_mode_enabled",
+        "headline",
+        "intro",
+        "show_countdown",
+        "show_santas_picks",
+        "show_december_events",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "CuratedContent": {
+      "title": "CuratedContent",
+      "description": "Curated articles, guides, announcements, or featured events kept strictly separate from verified opportunities.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["article", "event", "resource", "announcement"]
+        },
+        "title": { "type": "string", "minLength": 4, "maxLength": 160 },
+        "summary": { "type": "string", "minLength": 10, "maxLength": 500 },
+        "url": { "type": "string", "maxLength": 500 },
+        "tag": { "type": "string", "maxLength": 60 },
+        "published_date": { "type": "string", "maxLength": 64 },
+        "active": { "type": "boolean" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "kind",
+        "title",
+        "summary",
+        "url",
+        "tag",
+        "published_date",
+        "active",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DiscoverySource": {
+      "title": "DiscoverySource",
+      "description": "Registered opportunity discovery feed or portal monitored by moderators.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "url": { "type": "string", "maxLength": 500 },
+        "source_category": {
+          "type": "string",
+          "enum": ["official", "opportunity_platform", "events_community", "social_public"]
+        },
+        "organisation": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "access_method": {
+          "type": "string",
+          "enum": ["rss", "atom", "json_feed", "html_public", "manual_submission"]
+        },
+        "reliability": {
+          "type": "string",
+          "enum": ["high", "medium", "unverified"]
+        },
+        "frequency_hours": { "type": "number" },
+        "status": {
+          "type": "string",
+          "enum": ["active", "paused", "error", "restricted"]
+        },
+        "active": { "type": "boolean" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "name",
+        "url",
+        "source_category",
+        "organisation",
+        "access_method",
+        "reliability",
+        "frequency_hours",
+        "status",
+        "active",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
     "AdminRole": {
       "title": "AdminRole",
       "description": "Explicit admin allowlist record keyed by verified UID.",
@@ -326,6 +455,18 @@
     "/opportunities/{opportunityId}": {
       "schema": { "$ref": "#/entities/OpportunityRecord" },
       "description": "Published student opportunities readable publicly; non-published statuses and all writes restricted to verified admins."
+    },
+    "/seasonal_config/{configId}": {
+      "schema": { "$ref": "#/entities/SeasonalConfig" },
+      "description": "Publicly readable seasonal feature toggle configuration managed exclusively by verified admins."
+    },
+    "/curated_content/{contentId}": {
+      "schema": { "$ref": "#/entities/CuratedContent" },
+      "description": "Curated editorial resources and events readable publicly when active; writable exclusively by verified admins."
+    },
+    "/discovery_sources/{sourceId}": {
+      "schema": { "$ref": "#/entities/DiscoverySource" },
+      "description": "Discovery source registry managed exclusively by verified admins."
     },
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/AdminRole" },

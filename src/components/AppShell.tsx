@@ -1,15 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowRight, ArrowUpRight, Menu, WifiOff, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Menu, Music2, VolumeX, WifiOff, X } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion, useScroll, useSpring } from 'motion/react';
+import { useSeasonal } from '../context/SeasonalContext.tsx';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
 import { useAuthSession } from '../hooks/useAuthContext.tsx';
 import { useOnlineStatus } from '../hooks/useOnlineStatus.ts';
 import { BeyondAIFloatingTrigger } from './BeyondAIFloatingTrigger.tsx';
 import { BrandMark } from './BrandMark.tsx';
+import { ChristmasSnowfall } from './ChristmasSnowfall.tsx';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
 import { ThemeToggle } from './ThemeToggle.tsx';
 
+const KNOWLEDGE_HUB_ENTRY = '/knowledge/leadership-in-motion-sdgs';
 const CINEMATIC_KNOWLEDGE_ENTRY = '/knowledge/leadership-in-motion-sdgs?mode=cinematic';
 
 interface AppShellProps {
@@ -36,6 +39,13 @@ export const AppShell: React.FC<AppShellProps> = ({
   const navigate = useNavigate();
   const { resetIntroSeen } = useAppStorage();
   const { studentUser } = useAuthSession();
+  const {
+    config: seasonalConfig,
+    christmasMusicEnabled,
+    christmasMusicPlaying,
+    toggleChristmasMusic,
+  } = useSeasonal();
+  const isDecember = seasonalConfig.december_mode_enabled;
   const shouldReduceMotion = useReducedMotion();
   const { scrollYProgress } = useScroll();
   const scaleX = useSpring(scrollYProgress, {
@@ -95,13 +105,16 @@ export const AppShell: React.FC<AppShellProps> = ({
       label: 'Opportunities',
       active: location.pathname.startsWith('/opportunities'),
     },
-    { to: CINEMATIC_KNOWLEDGE_ENTRY, label: 'Knowledge Hub', active: isKnowledgeView },
+    { to: KNOWLEDGE_HUB_ENTRY, label: 'Knowledge Hub', active: isKnowledgeView },
     { to: '/about', label: 'About', active: location.pathname === '/about' },
     { to: '/contribute', label: 'Post', active: location.pathname === '/contribute' },
   ];
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FFFFFF] text-[#18181B] dark:bg-[#111424] dark:text-[#FFFFFF] overflow-x-hidden transition-colors duration-200">
+    <div className="relative min-h-screen flex flex-col bg-[#FFFFFF] text-[#18181B] dark:bg-[#111424] dark:text-[#FFFFFF] overflow-x-hidden transition-colors duration-200">
+      {isDecember && (
+        <ChristmasSnowfall variant="ambient" className="fixed inset-0 z-10 pointer-events-none" />
+      )}
       {!shouldReduceMotion && (
         <motion.div
           aria-hidden="true"
@@ -151,6 +164,41 @@ export const AppShell: React.FC<AppShellProps> = ({
               <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </Link>
 
+            {isDecember && (
+              <button
+                type="button"
+                onClick={toggleChristmasMusic}
+                aria-pressed={christmasMusicEnabled}
+                aria-label={christmasMusicEnabled ? 'Mute Christmas background music' : 'Play Christmas background music'}
+                title={
+                  christmasMusicEnabled
+                    ? christmasMusicPlaying
+                      ? 'Christmas beat playing — click to mute'
+                      : 'Christmas beat armed — click to toggle'
+                    : 'Play Christmas background beat'
+                }
+                className={`min-h-[40px] px-3 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                  christmasMusicEnabled
+                    ? 'border-[#C9A24D]/75 bg-[#FFFBF2] dark:bg-[#1A2622] text-[#0E2F23] dark:text-[#FDE68A]'
+                    : 'border-[#E2E8F0] dark:border-[#2E325C] text-[#52525B] dark:text-[#B9BFE3] hover:border-[#0F766E]'
+                }`}
+              >
+                {christmasMusicEnabled ? (
+                  <>
+                    <Music2 className="w-4 h-4 text-[#DC2626] dark:text-[#FDE68A]" aria-hidden="true" />
+                    <span className="hidden lg:inline whitespace-nowrap">
+                      {christmasMusicPlaying ? 'Carol On' : 'Play Beat'}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <VolumeX className="w-4 h-4 opacity-70" aria-hidden="true" />
+                    <span className="hidden lg:inline whitespace-nowrap">Muted</span>
+                  </>
+                )}
+              </button>
+            )}
+
             <ThemeToggle className="!min-h-[40px] !min-w-[40px]" />
           </div>
         </div>
@@ -171,6 +219,25 @@ export const AppShell: React.FC<AppShellProps> = ({
           </Link>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            {isDecember && (
+              <button
+                type="button"
+                onClick={toggleChristmasMusic}
+                aria-pressed={christmasMusicEnabled}
+                aria-label={christmasMusicEnabled ? 'Mute Christmas music' : 'Play Christmas music'}
+                className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border transition-colors ${
+                  christmasMusicEnabled
+                    ? 'border-[#C9A24D]/65 bg-[#FFFBF2] dark:bg-[#1A2622] text-[#DC2626] dark:text-[#FDE68A]'
+                    : 'border-[#E2E8F0] dark:border-[#2E325C] text-[#52525B] dark:text-[#B9BFE3]'
+                }`}
+              >
+                {christmasMusicEnabled ? (
+                  <Music2 className="w-4 h-4" aria-hidden="true" />
+                ) : (
+                  <VolumeX className="w-4 h-4 opacity-70" aria-hidden="true" />
+                )}
+              </button>
+            )}
             <ThemeToggle className="!min-h-[38px] !min-w-[38px]" />
             <Link
               to="/contribute"
@@ -231,6 +298,11 @@ export const AppShell: React.FC<AppShellProps> = ({
                 <li>
                   <Link to="/opportunities" className="hover:text-[#0F766E] dark:hover:text-[#FFFFFF]">
                     All Opportunities
+                  </Link>
+                </li>
+                <li>
+                  <Link to={KNOWLEDGE_HUB_ENTRY} className="hover:text-[#0F766E] dark:hover:text-[#FFFFFF]">
+                    Knowledge Hub
                   </Link>
                 </li>
                 <li>
@@ -365,7 +437,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                 <span className="mt-1 w-5 h-[2px] rounded-full bg-[#0F766E] dark:bg-[#5EEAD4]" />
               )}
             </Link>
-            <Link to={CINEMATIC_KNOWLEDGE_ENTRY} className={getMobileTabClass(isKnowledgeView)}>
+            <Link to={KNOWLEDGE_HUB_ENTRY} className={getMobileTabClass(isKnowledgeView)}>
               <span>Know.Hub</span>
               {isKnowledgeView && (
                 <span className="mt-1 w-5 h-[2px] rounded-full bg-[#0F766E] dark:bg-[#5EEAD4]" />
@@ -420,7 +492,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                     },
                     {
                       num: '03',
-                      to: CINEMATIC_KNOWLEDGE_ENTRY,
+                      to: KNOWLEDGE_HUB_ENTRY,
                       label: 'Knowledge Hub',
                       active: isKnowledgeView,
                     },
