@@ -1,24 +1,42 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   BookOpen,
+  Check,
   Clock,
   Compass,
+  Download,
   Film,
   Headphones,
+  Loader2,
 } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { AppShell } from '../components/AppShell.tsx';
 import { KNOWLEDGE_MEDIA_MAP } from '../components/knowledge/knowledgeMedia.ts';
 import { KNOWLEDGE_ARTICLES } from '../data/knowledgeArticles.ts';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
+import { downloadKnowledgeArticlePdf } from '../lib/knowledgePdf.ts';
 
 export const KnowledgeHubPage: React.FC = () => {
   const { savedIds } = useAppStorage();
   const shouldReduceMotion = useReducedMotion();
   const leadArticle = KNOWLEDGE_ARTICLES[0];
   const coverImg = KNOWLEDGE_MEDIA_MAP[leadArticle.coverImageKey];
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfSaved, setPdfSaved] = useState(false);
+
+  const handleDownloadPdf = async () => {
+    if (pdfBusy) return;
+    setPdfBusy(true);
+    try {
+      await downloadKnowledgeArticlePdf(leadArticle);
+      setPdfSaved(true);
+      window.setTimeout(() => setPdfSaved(false), 2800);
+    } finally {
+      setPdfBusy(false);
+    }
+  };
 
   return (
     <AppShell pageTitle="Knowledge Hub" savedCount={savedIds.length}>
@@ -127,6 +145,24 @@ export const KnowledgeHubPage: React.FC = () => {
                 <Film className="w-4 h-4 text-[#FF6B4A]" aria-hidden="true" />
                 <span>Cinematic View</span>
               </Link>
+
+              <button
+                type="button"
+                disabled={pdfBusy}
+                onClick={() => void handleDownloadPdf()}
+                className="min-h-[46px] px-4 rounded-xl border border-[#D6CEBE] dark:border-[#2E325C] bg-[#FBF9F5] dark:bg-[#111424] hover:border-[#0F766E] text-[#18181B] dark:text-[#FFFFFF] text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap disabled:opacity-65"
+              >
+                {pdfBusy ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-[#0F766E] dark:text-[#5EEAD4]" aria-hidden="true" />
+                ) : pdfSaved ? (
+                  <Check className="w-4 h-4 text-[#0F766E] dark:text-[#5EEAD4]" aria-hidden="true" />
+                ) : (
+                  <Download className="w-4 h-4 text-[#0F766E] dark:text-[#5EEAD4]" aria-hidden="true" />
+                )}
+                <span>
+                  {pdfBusy ? 'Creating PDF…' : pdfSaved ? 'PDF Saved' : 'Download PDF'}
+                </span>
+              </button>
             </div>
           </div>
         </motion.article>

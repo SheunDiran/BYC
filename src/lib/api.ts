@@ -37,6 +37,7 @@ import {
   fetchSeasonalConfigFromFirestore,
 } from './firebase.ts';
 import {
+  computeCategoryAndPillarCounts,
   deriveOpportunityFacets,
   filterOpportunitiesList,
   sortOpportunitiesList,
@@ -48,9 +49,11 @@ import {
 
 export interface OpportunityQuery {
   q?: string;
+  pillar?: string;
   category?: string;
   mode?: string;
   tag?: string;
+  timeframe?: string;
   location?: string;
   locationGroup?: string;
   institution?: string;
@@ -83,6 +86,7 @@ export interface PaginatedOpportunitiesResponse {
   totalPages: number;
   hasMore: boolean;
   categoryCounts: Record<string, number>;
+  pillarCounts?: Record<string, number>;
   facetCounts: OpportunityFacetCounts;
 }
 
@@ -105,8 +109,7 @@ function queryStaticSamplesPaginated(params?: OpportunityQuery): PaginatedOpport
   const pool = filterOpportunitiesList(INITIAL_SAMPLE_OPPORTUNITIES, {
     includeClosed: params?.includeClosed,
   });
-  const categoryCounts: Record<string, number> = {};
-  for (const c of DEFAULT_OPPORTUNITY_CATEGORIES) categoryCounts[c] = 0;
+  const { categoryCounts, pillarCounts } = computeCategoryAndPillarCounts(pool);
 
   const facetCounts: OpportunityFacetCounts = {
     locationGroups: {},
@@ -118,8 +121,6 @@ function queryStaticSamplesPaginated(params?: OpportunityQuery): PaginatedOpport
   };
 
   for (const item of pool) {
-    const cat = normalizeOpportunityCategory(item.category);
-    categoryCounts[cat] = (categoryCounts[cat] || 0) + 1;
     const f = deriveOpportunityFacets(item);
     for (const lg of f.locationGroups) {
       facetCounts.locationGroups[lg] = (facetCounts.locationGroups[lg] || 0) + 1;
@@ -147,6 +148,7 @@ function queryStaticSamplesPaginated(params?: OpportunityQuery): PaginatedOpport
     totalPages,
     hasMore: safePage < totalPages,
     categoryCounts,
+    pillarCounts,
     facetCounts,
   };
 }
@@ -232,9 +234,13 @@ export async function fetchPublicConfig(): Promise<PublicConfigResponse> {
 function buildOpportunitiesQueryString(params?: OpportunityQuery): string {
   const qs = new URLSearchParams();
   if (params?.q) qs.set('q', params.q);
+  if (params?.pillar && params.pillar !== 'All' && params.pillar !== 'all') {
+    qs.set('pillar', params.pillar);
+  }
   if (params?.category && params.category !== 'All') qs.set('category', params.category);
   if (params?.mode && params.mode !== 'All') qs.set('mode', params.mode);
   if (params?.tag) qs.set('tag', params.tag);
+  if (params?.timeframe && params.timeframe !== 'all') qs.set('timeframe', params.timeframe);
   if (params?.location) qs.set('location', params.location);
   if (params?.locationGroup && params.locationGroup !== 'All') {
     qs.set('locationGroup', params.locationGroup);
@@ -935,10 +941,13 @@ export interface WaitlistSignupResponse {
     full_name: string;
     email: string;
     institution: string;
+    categories?: string[];
+    interests?: string[];
     marketing_consent: boolean;
     status: WaitlistStatus;
     created_at: string;
   };
+  matchedOpportunitiesCount?: number;
   emailServiceConfigured?: boolean;
   emailDispatched?: boolean;
   message: string;
@@ -1413,7 +1422,7 @@ export async function adminCheckSource(
   id: string
 ): Promise<{
   source: SourceRegistryEntry;
-  result: { newDiscoveries: number; duplicatesSkipped: number; error?: string };
+  result: { newDiscoveries: number; duplicatesSkipped: number; autoPublished?: number; error?: string };
 }> {
   const res = await fetch(`/api/admin/sources/${encodeURIComponent(id)}/check`, {
     method: 'POST',
@@ -1506,6 +1515,36 @@ export async function adminDeleteCuratedContent(token: string, id: string): Prom
     headers: { Authorization: `Bearer ${token}` },
   });
   await parseJsonOrThrow(res, 'Failed to delete curated content item.');
+}
+
+export async function adminSendWaitlistBroadcast(
+  token: string,
+  payload: {
+    subject: string;
+    headline: string;
+    message: string;
+    ctaLabel?: string;
+    ctaUrl?: string;
+    audience?: 'opted_in' | 'all_active';
+    festiveTheme?: boolean;
+  }
+): Promise<{
+  ok: true;
+  emailServiceConfigured: boolean;
+  dryRun: boolean;
+  totalTargets: number;
+  sentCount: number;
+  failedCount: number;
+}> {
+  const res = await fetch('/api/admin/waitlist/broadcast', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow(res, 'Failed to send announcement email blast.');
 }
 
 

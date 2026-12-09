@@ -8,6 +8,7 @@ import {
   Pause,
   Play,
   RotateCcw,
+  SkipForward,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -161,7 +162,13 @@ export const SplashPage: React.FC = () => {
   const navigate = useNavigate();
   const shouldReduceMotion = useReducedMotion();
   const { markIntroSeen } = useAppStorage();
-  const { config: seasonalConfig, christmasMusicEnabled, toggleChristmasMusic } = useSeasonal();
+  const {
+    config: seasonalConfig,
+    christmasMusicEnabled,
+    currentChristmasTrack,
+    toggleChristmasMusic,
+    nextChristmasTrack,
+  } = useSeasonal();
   const festiveIntro = seasonalConfig.december_mode_enabled;
 
   const [elapsedMs, setElapsedMs] = useState(0);
@@ -178,10 +185,13 @@ export const SplashPage: React.FC = () => {
   const voiceSupported = isVoiceNarrationSupported();
 
   const elapsedSec = Math.min(TOTAL_INTRO_SECONDS, elapsedMs / 1000);
+  const elapsedSecRef = useRef(elapsedSec);
+  elapsedSecRef.current = elapsedSec;
   const currentStage = getStageForElapsed(elapsedSec);
   const stageMeta = STAGES[currentStage];
   const isPrologue = currentStage === 0;
   const curtainOpen = elapsedSec >= PROLOGUE_DURATION_SEC;
+  const shouldDuckChristmas = isSpeaking || (currentStage === 0 && elapsedSec < 2.6);
 
   // Progress bar across Acts 1–5 once the curtains open
   const showcaseElapsed = Math.max(0, elapsedSec - PROLOGUE_DURATION_SEC);
@@ -192,7 +202,9 @@ export const SplashPage: React.FC = () => {
   const triggerStageAudioAndVoice = useCallback(
     (stage: IntroStage, allowVoice: boolean, allowSound: boolean, remainingPrologue = PROLOGUE_DURATION_SEC) => {
       if (allowSound) {
-        playIntroCue(stage, remainingPrologue);
+        playIntroCue(stage, remainingPrologue, {
+          skipAmbientBed: festiveIntro && christmasMusicEnabled,
+        });
       }
       const line = STAGES[stage].voiceLine;
       if (stage >= 1 && allowVoice && voiceSupported && line) {
@@ -209,21 +221,29 @@ export const SplashPage: React.FC = () => {
         setIsSpeaking(false);
       }
     },
-    [voiceSupported]
+    [christmasMusicEnabled, festiveIntro, voiceSupported]
   );
 
-  // Suppress app-wide Christmas groove only during intro choreography; release seamlessly on exit
+  // Ensure Christmas music stays enabled on SplashPage mount and unducked on unmount
   useEffect(() => {
-    christmasMusic.setSuppressedByOtherAudio(true);
+    christmasMusic.setSuppressedByOtherAudio(false);
     return () => {
-      christmasMusic.setSuppressedByOtherAudio(false);
+      christmasMusic.setDucked(false);
     };
   }, []);
 
-  // Preload Gemini TTS narration clips & attempt initial AudioContext start cleanly on mount
+  // Duck Christmas music gracefully only during Stage 0 logo hit or active voice narration
+  useEffect(() => {
+    christmasMusic.setDucked(shouldDuckChristmas);
+  }, [shouldDuckChristmas]);
+
+  // Preload Gemini TTS narration clips & attempt initial AudioContext + Christmas playlist start cleanly on mount
   useEffect(() => {
     let active = true;
     preloadIntroVoices([1, 2, 3, 4, 5]);
+    if (festiveIntro && christmasMusicEnabled) {
+      void christmasMusic.unlockAndStart();
+    }
 
     const initAudio = async () => {
       if (!soundEnabled && !voiceEnabled) return;
@@ -239,6 +259,9 @@ export const SplashPage: React.FC = () => {
       if (running) {
         setNeedsGestureUnlock(false);
         preloadIntroVoices([1, 2, 3, 4, 5]);
+        if (festiveIntro && christmasMusicEnabled) {
+          void christmasMusic.unlockAndStart();
+        }
         if (lastStageSpokenRef.current !== currentStage) {
           lastStageSpokenRef.current = currentStage;
           triggerStageAudioAndVoice(currentStage, voiceEnabled, soundEnabled, PROLOGUE_DURATION_SEC);
@@ -266,11 +289,10 @@ export const SplashPage: React.FC = () => {
     if (lastStageSpokenRef.current === currentStage) return;
 
     lastStageSpokenRef.current = currentStage;
-    const remainingPrologue = Math.max(2.4, PROLOGUE_DURATION_SEC - elapsedSec);
+    const remainingPrologue = Math.max(2.4, PROLOGUE_DURATION_SEC - elapsedSecRef.current);
     triggerStageAudioAndVoice(currentStage, voiceEnabled, soundEnabled, remainingPrologue);
   }, [
     currentStage,
-    elapsedSec,
     exiting,
     needsGestureUnlock,
     paused,
@@ -279,8 +301,11 @@ export const SplashPage: React.FC = () => {
     voiceEnabled,
   ]);
 
-  // Global first-gesture unlock so tapping/clicking anywhere wakes AudioContext + triggers signature BTC beat & voice
+  // Global first-gesture unlock so tapping/clicking anywhere wakes AudioContext, Christmas playlist & voice
   const handleUnlockInteraction = useCallback(() => {
+    if (festiveIntro && christmasMusicEnabled) {
+      void christmasMusic.unlockAndStart();
+    }
     if (!soundEnabled && !voiceEnabled) return;
 
     void unlockIntroAudio().then((running) => {
@@ -294,7 +319,9 @@ export const SplashPage: React.FC = () => {
           const remaining = Math.max(2.4, PROLOGUE_DURATION_SEC - elapsedSec);
           playSignatureIntro(remaining);
         } else {
-          playIntroCue(currentStage);
+          playIntroCue(currentStage, PROLOGUE_DURATION_SEC, {
+            skipAmbientBed: festiveIntro && christmasMusicEnabled,
+          });
         }
       }
 
@@ -306,7 +333,15 @@ export const SplashPage: React.FC = () => {
         });
       }
     });
-  }, [currentStage, elapsedSec, soundEnabled, voiceEnabled, voiceSupported]);
+  }, [
+    christmasMusicEnabled,
+    currentStage,
+    elapsedSec,
+    festiveIntro,
+    soundEnabled,
+    voiceEnabled,
+    voiceSupported,
+  ]);
 
   useEffect(() => {
     if (!needsGestureUnlock) return undefined;
@@ -434,7 +469,9 @@ export const SplashPage: React.FC = () => {
       void unlockIntroAudio().then((ok) => {
         setNeedsGestureUnlock(!ok);
         if (ok) {
-          playIntroCue(currentStage, Math.max(4, PROLOGUE_DURATION_SEC - elapsedSec));
+          playIntroCue(currentStage, Math.max(4, PROLOGUE_DURATION_SEC - elapsedSec), {
+            skipAmbientBed: festiveIntro && christmasMusicEnabled,
+          });
         }
       });
     } else {
@@ -479,7 +516,9 @@ export const SplashPage: React.FC = () => {
       if (ok || isIntroAudioRunning()) {
         setNeedsGestureUnlock(false);
         if (soundEnabled) {
-          playIntroCue(stage, PROLOGUE_DURATION_SEC);
+          playIntroCue(stage, PROLOGUE_DURATION_SEC, {
+            skipAmbientBed: festiveIntro && christmasMusicEnabled,
+          });
         }
       }
       if (stage >= 1 && voiceEnabled && voiceSupported && STAGES[stage].voiceLine) {
@@ -637,23 +676,41 @@ export const SplashPage: React.FC = () => {
 
                 <div className="flex items-center gap-2 shrink-0">
                   {festiveIntro && (
-                    <button
-                      type="button"
-                      data-intro-control="true"
-                      onClick={toggleChristmasMusic}
-                      aria-pressed={christmasMusicEnabled}
-                      aria-label={christmasMusicEnabled ? 'Mute app Christmas beat' : 'Enable app Christmas beat'}
-                      title={christmasMusicEnabled ? 'App Christmas music on' : 'App Christmas music muted'}
-                      className="min-h-[42px] px-3 rounded-xl border border-[#C9A24D]/55 bg-[#FFFDF8]/92 text-[#0E2F23] hover:border-[#0F766E] text-xs font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                    >
-                      <Music2
-                        className={`w-3.5 h-3.5 ${christmasMusicEnabled ? 'text-[#DC2626]' : 'opacity-50'}`}
-                        aria-hidden="true"
-                      />
-                      <span className="hidden lg:inline">
-                        {christmasMusicEnabled ? 'Christmas Beat' : 'Beat Off'}
-                      </span>
-                    </button>
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        data-intro-control="true"
+                        onClick={toggleChristmasMusic}
+                        aria-pressed={christmasMusicEnabled}
+                        aria-label={christmasMusicEnabled ? 'Mute app Christmas beat' : 'Enable app Christmas beat'}
+                        title={
+                          christmasMusicEnabled
+                            ? `Now playing: ${currentChristmasTrack.title} (${currentChristmasTrack.vibe})`
+                            : 'App Christmas music muted'
+                        }
+                        className="min-h-[42px] px-3 rounded-xl border border-[#C9A24D]/55 bg-[#FFFDF8]/92 text-[#0E2F23] hover:border-[#0F766E] text-xs font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                      >
+                        <Music2
+                          className={`w-3.5 h-3.5 ${christmasMusicEnabled ? 'text-[#DC2626]' : 'opacity-50'}`}
+                          aria-hidden="true"
+                        />
+                        <span className="hidden lg:inline max-w-[135px] truncate">
+                          {christmasMusicEnabled ? currentChristmasTrack.title : 'Beat Off'}
+                        </span>
+                      </button>
+                      {christmasMusicEnabled && (
+                        <button
+                          type="button"
+                          data-intro-control="true"
+                          onClick={nextChristmasTrack}
+                          aria-label="Next Christmas song"
+                          title={`Skip to next song (${currentChristmasTrack.index + 1}/${currentChristmasTrack.total})`}
+                          className="min-h-[42px] min-w-[38px] px-2 rounded-xl border border-[#C9A24D]/55 bg-[#FFFDF8]/92 text-[#0E2F23] hover:border-[#0F766E] inline-flex items-center justify-center transition-colors shrink-0"
+                        >
+                          <SkipForward className="w-3.5 h-3.5 text-[#0F766E]" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
                   )}
 
                   {voiceSupported && (

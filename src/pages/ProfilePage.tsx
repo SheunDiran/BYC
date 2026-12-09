@@ -515,7 +515,7 @@ export const ProfilePage: React.FC = () => {
         imageAlt="Student reviewing career opportunities and portfolio readiness"
         eyebrow="Personal Workspace"
         title="Profile & Preferences"
-        subtitle="Optional student companion details saved locally on this device—add as much or as little as you want for tailored Beyond AI guidance."
+        subtitle="Optional student companion details saved locally on this device—add as much or as little as you want for tailored opportunity matching."
         compact
         rightSlot={
           <div className="rounded-xl bg-[#0B221B]/80 backdrop-blur-md border border-[#FFFFFF]/20 p-1">
@@ -555,13 +555,13 @@ export const ProfilePage: React.FC = () => {
             </Link>
 
             <Link
-              to="/assistant"
+              to="/opportunities"
               className="rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-4 flex items-center justify-between hover:border-[#0F766E] transition-colors"
             >
               <div>
-                <p className="text-xs text-[#52525B] dark:text-[#B9BFE3]">Beyond AI</p>
+                <p className="text-xs text-[#52525B] dark:text-[#B9BFE3]">Discovery Feed</p>
                 <p className="font-display text-sm font-semibold text-[#0F766E] dark:text-[#5EEAD4]">
-                  Check eligibility →
+                  Explore matches →
                 </p>
               </div>
               <Sparkles className="w-5 h-5 text-[#0F766E] dark:text-[#5EEAD4]" />
@@ -891,7 +891,7 @@ export const ProfilePage: React.FC = () => {
                   Student Companion Profile (Local Device)
                 </h2>
                 <p className="text-xs text-[#52525B] dark:text-[#B9BFE3]">
-                  Build gradually over time. Used by Beyond AI only if you grant explicit consent below.
+                  Build gradually over time. Used for personalised matching only if you grant explicit consent below.
                 </p>
               </div>
             </div>
@@ -914,8 +914,8 @@ export const ProfilePage: React.FC = () => {
               <ShieldCheck className="w-4 h-4" aria-hidden="true" />
               <span>
                 {aiConsentGranted
-                  ? 'Beyond AI Profile Consent: ON'
-                  : 'Allow Beyond AI to Use Profile'}
+                  ? 'Personalised Matching Consent: ON'
+                  : 'Allow Personalised Matching'}
               </span>
             </button>
           </div>
@@ -1174,13 +1174,6 @@ export const ProfilePage: React.FC = () => {
                       ? 'Save & Sync Profile'
                       : 'Save Local Profile'}
                 </button>
-                <Link
-                  to="/assistant"
-                  className="min-h-[44px] px-4 rounded-xl border border-[#DFD7C8] dark:border-[#214036] text-xs font-semibold text-[#0F766E] dark:text-[#5EEAD4] inline-flex items-center gap-1.5"
-                >
-                  <Sparkles className="w-4 h-4" aria-hidden="true" />
-                  <span>Test with Beyond AI</span>
-                </Link>
               </div>
 
               {savedNotice && (

@@ -6,6 +6,7 @@ import type {
 import { normalizeOpportunityCategory } from '../shared/types.ts';
 import type { StoreData } from './store.ts';
 import { saveStore } from './store.ts';
+import { buildDigestEmailHtmlTemplate } from './emailTemplates.ts';
 
 const SIX_DAYS_MS = 6 * 24 * 60 * 60 * 1000;
 const TWENTY_HOURS_MS = 20 * 60 * 60 * 1000;
@@ -39,14 +40,6 @@ export interface DigestDispatchSummary {
   details: DigestDispatchItemDetail[];
 }
 
-function escapeHtml(raw: string): string {
-  return String(raw || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
 
 function formatReadableDate(iso: string | null): string {
   if (!iso) return 'Rolling / Not specified';
@@ -231,92 +224,7 @@ export function buildDigestEmailHtml(
   opportunities: Opportunity[],
   appUrl: string
 ): string {
-  const safeName = escapeHtml(sub.first_name || 'Student');
-  const cleanAppUrl = appUrl.replace(/\/+$/, '');
-  const unsubToken = sub.unsubscribe_token || '';
-  const unsubscribeUrl = unsubToken
-    ? `${cleanAppUrl}/api/newsletter/unsubscribe?token=${encodeURIComponent(unsubToken)}`
-    : `${cleanAppUrl}/notifications#newsletter-card-section`;
-  const preferencesUrl = `${cleanAppUrl}/notifications#newsletter-card-section`;
-
-  const cardsHtml = opportunities
-    .map((opp) => {
-      const oppUrl = `${cleanAppUrl}/opportunities/${encodeURIComponent(opp.slug)}`;
-      const deadlineLabel = formatReadableDate(opp.deadline_at);
-      return `
-        <tr>
-          <td style="padding:16px 20px;border:1px solid #E2E8F0;border-radius:16px;background-color:#FFFFFF;">
-            <p style="margin:0 0 6px 0;font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#0F766E;">
-              ${escapeHtml(opp.category)} · ${escapeHtml(opp.mode)}
-            </p>
-            <h3 style="margin:0 0 6px 0;font-size:16px;line-height:1.35;color:#0E2F23;font-weight:700;">
-              ${escapeHtml(opp.title)}
-            </h3>
-            <p style="margin:0 0 10px 0;font-size:13px;line-height:1.55;color:#475569;">
-              ${escapeHtml(opp.summary)}
-            </p>
-            <p style="margin:0 0 12px 0;font-size:12px;color:#64748B;">
-              <strong>Organiser:</strong> ${escapeHtml(opp.organiser)} &nbsp;|&nbsp;
-              <strong>Location:</strong> ${escapeHtml(opp.location)} &nbsp;|&nbsp;
-              <strong>Deadline:</strong> ${escapeHtml(deadlineLabel)}
-            </p>
-            <a href="${oppUrl}" style="display:inline-block;padding:9px 16px;border-radius:10px;background-color:#0F766E;color:#FFFFFF;font-size:12px;font-weight:600;text-decoration:none;">
-              View Details &amp; Apply
-            </a>
-          </td>
-        </tr>
-        <tr><td style="height:12px;font-size:0;line-height:0;">&nbsp;</td></tr>
-      `;
-    })
-    .join('');
-
-  return `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Your Beyond the Classroom Opportunity Digest</title>
-</head>
-<body style="margin:0;padding:0;background-color:#F8FAFC;color:#18181B;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#F8FAFC;padding:28px 14px;">
-    <tr>
-      <td align="center">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;background-color:#FBF6EE;border-radius:24px;overflow:hidden;border:1px solid #DFD7C8;">
-          <tr>
-            <td style="background-color:#0E2F23;padding:28px 28px 24px 28px;text-align:left;">
-              <p style="margin:0 0 8px 0;font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#5EEAD4;">
-                Beyond the Classroom · Verified Digest
-              </p>
-              <h1 style="margin:0;font-size:22px;line-height:1.3;color:#FBF6EE;font-weight:700;">
-                Hi ${safeName}, here are ${opportunities.length} verified ${opportunities.length === 1 ? 'opportunity' : 'opportunities'} for you
-              </h1>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:22px 24px 10px 24px;">
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
-                ${cardsHtml}
-              </table>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:14px 24px 26px 24px;border-top:1px solid #E2E8F0;font-size:12px;color:#52525B;line-height:1.6;">
-              <p style="margin:0 0 8px 0;">
-                You received this email because you subscribed to Beyond the Classroom updates${sub.location ? ` (${escapeHtml(sub.location)})` : ''}.
-              </p>
-              <p style="margin:0;">
-                <a href="${preferencesUrl}" style="color:#0F766E;font-weight:600;text-decoration:underline;">Manage categories &amp; alerts</a>
-                &nbsp;·&nbsp;
-                <a href="${unsubscribeUrl}" style="color:#64748B;text-decoration:underline;">Unsubscribe in one click</a>
-              </p>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
+  return buildDigestEmailHtmlTemplate(sub, opportunities, appUrl);
 }
 
 export function buildDigestEmailText(

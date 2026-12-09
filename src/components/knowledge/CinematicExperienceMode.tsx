@@ -90,6 +90,8 @@ export const CinematicExperienceMode: React.FC<CinematicExperienceModeProps> = (
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sceneRefs = useRef<Array<HTMLElement | null>>([]);
   const prevNarrationSecRef = useRef<number>(activeNarrationSectionIndex);
+  const onSceneFocusChangeRef = useRef(onSceneFocusChange);
+  onSceneFocusChangeRef.current = onSceneFocusChange;
   const totalScenes = article.sections.length + 2; // Opening + 4 chapters + Finale
 
   // Auto-open the currently narrated chapter's Follow-Along Reader so users immediately
@@ -177,7 +179,7 @@ export const CinematicExperienceMode: React.FC<CinematicExperienceModeProps> = (
                 idx === 0 ? 0 : idx > article.sections.length ? article.sections.length - 1 : idx - 1;
               const sec = article.sections[mappedSecIdx];
               if (sec) {
-                onSceneFocusChange(mappedSecIdx, sec.paragraphs[0]?.id || 'lead-intro');
+                onSceneFocusChangeRef.current(mappedSecIdx, sec.paragraphs[0]?.id || 'lead-intro');
               }
             }
           }
@@ -191,7 +193,7 @@ export const CinematicExperienceMode: React.FC<CinematicExperienceModeProps> = (
     });
 
     return () => observer.disconnect();
-  }, [article.sections, onSceneFocusChange]);
+  }, [article.sections]);
 
   const scrollToScene = (sceneIdx: number) => {
     const clamped = Math.max(0, Math.min(totalScenes - 1, sceneIdx));

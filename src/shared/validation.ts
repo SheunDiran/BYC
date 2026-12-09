@@ -456,5 +456,16 @@ export const curatedContentSchema = z.object({
   active: z.boolean().optional().default(true),
 });
 
+export const waitlistBroadcastSchema = z.object({
+  subject: z.string().trim().min(4, 'Enter an email subject').max(140),
+  headline: z.string().trim().min(4, 'Enter a headline').max(160),
+  message: z.string().trim().min(15, 'Enter an announcement message').max(2500),
+  ctaLabel: z.string().trim().max(60).optional().default('Explore Beyond the Classroom'),
+  ctaUrl: httpUrlSchema.optional(),
+  audience: z.enum(['opted_in', 'all_active']).optional().default('opted_in'),
+  festiveTheme: z.boolean().optional().default(true),
+});
+
+
 
 

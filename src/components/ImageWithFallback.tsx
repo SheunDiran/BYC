@@ -1,51 +1,44 @@
 import React, { useEffect, useRef, useState } from 'react';
-import aboutEditorialLibraryImg from '../assets/images/about_editorial_library_1796260771870.jpg';
-import careerHubEditorialImg from '../assets/images/career_hub_editorial_1796265433568.jpg';
-import futureVisionImg from '../assets/images/future_vision_hero_backdrop_1795782416188.jpg';
-import heroCareerInternshipImg from '../assets/images/hero_career_internship_1795779548836.jpg';
-import heroCommunityVolunteerImg from '../assets/images/hero_community_volunteer_1795779549098.jpg';
-import heroEditorialCorridorImg from '../assets/images/hero_editorial_corridor_1796260770170.jpg';
-import heroScholarshipStudyImg from '../assets/images/hero_scholarship_study_1795779550715.jpg';
-import heroTechSummitImg from '../assets/images/hero_tech_summit_1795779547798.jpg';
-import homeCampusHeroImg from '../assets/images/home_campus_hero_backdrop_1795782417421.jpg';
-import welcomeStudentsWorkshopImg from '../assets/images/welcome_students_workshop_1795779547728.jpg';
+import { Globe } from 'lucide-react';
 import { getCategoryIcon } from '../lib/categoryIcons.ts';
-
-const LOCAL_ASSET_MAP: Record<string, string> = {
-  '/src/assets/images/about_editorial_library_1796260771870.jpg': aboutEditorialLibraryImg,
-  '/src/assets/images/career_hub_editorial_1796265433568.jpg': careerHubEditorialImg,
-  '/src/assets/images/future_vision_hero_backdrop_1795782416188.jpg': futureVisionImg,
-  '/src/assets/images/hero_career_internship_1795779548836.jpg': heroCareerInternshipImg,
-  '/src/assets/images/hero_community_volunteer_1795779549098.jpg': heroCommunityVolunteerImg,
-  '/src/assets/images/hero_editorial_corridor_1796260770170.jpg': heroEditorialCorridorImg,
-  '/src/assets/images/hero_scholarship_study_1795779550715.jpg': heroScholarshipStudyImg,
-  '/src/assets/images/hero_tech_summit_1795779547798.jpg': heroTechSummitImg,
-  '/src/assets/images/home_campus_hero_backdrop_1795782417421.jpg': homeCampusHeroImg,
-  '/src/assets/images/welcome_students_workshop_1795779547728.jpg': welcomeStudentsWorkshopImg,
-};
 
 interface ImageWithFallbackProps {
   src?: string;
   alt: string;
   category?: string;
+  organiser?: string;
+  sourceUrl?: string;
   className?: string;
   aspectClassName?: string;
   priority?: boolean;
+}
+
+function getDisplayHost(rawUrl?: string): string {
+  if (!rawUrl) return '';
+  try {
+    return new URL(rawUrl).hostname.replace(/^www\./i, '');
+  } catch {
+    return '';
+  }
 }
 
 export const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
   src,
   alt,
   category,
+  organiser,
+  sourceUrl,
   className = '',
   aspectClassName = 'aspect-[16/10]',
   priority = false,
 }) => {
-  const resolvedSrc = src ? LOCAL_ASSET_MAP[src] || src : undefined;
+  const isLegacyLocalAi = Boolean(src && src.startsWith('/src/assets/images/'));
+  const resolvedSrc = src && !isLegacyLocalAi ? src : undefined;
   const imgRef = useRef<HTMLImageElement | null>(null);
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const Icon = getCategoryIcon(category);
+  const sourceHost = getDisplayHost(sourceUrl);
 
   useEffect(() => {
     setFailed(false);
@@ -61,12 +54,26 @@ export const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
       <div
         role="img"
         aria-label={alt}
-        className={`${aspectClassName} w-full bg-gradient-to-br from-[#F2ECE0] via-[#FBF9F5] to-[#ECFDF5] dark:from-[#0B221B] dark:via-[#111424] dark:to-[#1A1E36] flex flex-col items-center justify-center p-4 text-[#0F766E] dark:text-[#5EEAD4] ${className}`}
+        className={`${aspectClassName} w-full relative overflow-hidden bg-gradient-to-br from-[#F2ECE0] via-[#FBF9F5] to-[#ECFDF5] dark:from-[#0B221B] dark:via-[#111424] dark:to-[#1A1E36] flex flex-col items-center justify-center p-5 text-center text-[#0F766E] dark:text-[#5EEAD4] ${className}`}
       >
-        <Icon className="w-8 h-8 opacity-80" />
-        <span className="mt-2 text-xs font-medium tracking-wide text-[#52525B] dark:text-[#B9BFE3]">
-          {category || 'Beyond the Classroom'}
+        <span className="w-11 h-11 rounded-2xl border border-[#0F766E]/20 dark:border-[#5EEAD4]/20 bg-[#FFFFFF]/80 dark:bg-[#171A30]/80 flex items-center justify-center shadow-xs">
+          <Icon className="w-5 h-5" aria-hidden="true" />
         </span>
+        <span className="mt-2.5 text-xs font-semibold tracking-tight text-[#18181B] dark:text-[#FFFFFF] line-clamp-1 max-w-[90%]">
+          {organiser || category || 'Beyond the Classroom'}
+        </span>
+        {sourceHost ? (
+          <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-mono text-[#52525B] dark:text-[#B9BFE3] truncate max-w-[90%]">
+            <Globe className="w-3 h-3 shrink-0 opacity-75" aria-hidden="true" />
+            <span>{sourceHost}</span>
+          </span>
+        ) : (
+          category && (
+            <span className="mt-1 text-[11px] font-medium text-[#52525B] dark:text-[#B9BFE3]">
+              {category}
+            </span>
+          )
+        )}
       </div>
     );
   }

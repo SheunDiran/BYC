@@ -3,11 +3,12 @@ import { Link } from 'react-router-dom';
 import { CheckCircle2, HelpCircle, Mail, ShieldCheck } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { AppShell } from '../components/AppShell.tsx';
-import { WaitlistSection } from '../components/WaitlistSection.tsx';
+import { useWaitlistModal } from '../context/WaitlistContext.tsx';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
 
 export const AboutPage: React.FC = () => {
   const { savedIds } = useAppStorage();
+  const { openWaitlistModal } = useWaitlistModal();
   const shouldReduceMotion = useReducedMotion();
 
   return (
@@ -107,15 +108,23 @@ export const AboutPage: React.FC = () => {
               Spotted an expired link or want your university society onboarded? Flag any listing or open the Contributor Portal.
             </p>
           </div>
-          <Link
-            to="/contribute"
-            className="min-h-[44px] px-5 rounded-xl bg-[#FFFFFF] text-[#0F766E] hover:bg-[#F0FDFA] text-xs font-semibold inline-flex items-center justify-center shrink-0 transition-colors"
-          >
-            Open Contributor Portal
-          </Link>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => openWaitlistModal('about_waitlist')}
+              className="min-h-[44px] px-4 rounded-xl bg-[#FF6B4A] hover:bg-[#E85738] text-[#FFFFFF] text-xs font-semibold inline-flex items-center justify-center transition-colors"
+            >
+              Join the Waitlist
+            </button>
+            <Link
+              to="/contribute"
+              className="min-h-[44px] px-5 rounded-xl bg-[#FFFFFF] text-[#0F766E] hover:bg-[#F0FDFA] text-xs font-semibold inline-flex items-center justify-center transition-colors"
+            >
+              Open Contributor Portal
+            </Link>
+          </div>
         </motion.section>
       </div>
-      <WaitlistSection source="about_waitlist" />
     </AppShell>
   );
 };

@@ -56,6 +56,7 @@ import {
   adminReviewSubmission,
   adminRunDiscoveryCycle,
   adminSendDigest,
+  adminSendWaitlistBroadcast,
   adminUpdateAnnouncement,
   adminUpdateCategory,
   adminUpdateContributor,
@@ -291,6 +292,21 @@ export const AdminPage: React.FC = () => {
     frequency_hours: 12,
     notes: '',
   });
+
+  // Festive & Announcement Email Blast
+  const [broadcastSubject, setBroadcastSubject] = useState(
+    'December Party Era is Live at Beyond the Classroom!'
+  );
+  const [broadcastHeadline, setBroadcastHeadline] = useState(
+    'Celebrate December & Discover Verified Student Opportunities'
+  );
+  const [broadcastMessage, setBroadcastMessage] = useState(
+    "We're live with Beyond the Classroom! Explore verified scholarships, year-end hackathons, campus DevFests, festive December events, and curated growth opportunities built around your interests."
+  );
+  const [broadcastAudience, setBroadcastAudience] = useState<'opted_in' | 'all_active'>('opted_in');
+  const [broadcastFestive, setBroadcastFestive] = useState(true);
+  const [broadcastBusy, setBroadcastBusy] = useState(false);
+  const [broadcastFeedback, setBroadcastFeedback] = useState<string | null>(null);
 
   // Seasonal December Mode, Santa's Picks & Curated Content
   const [seasonalForm, setSeasonalForm] = useState<SeasonalConfig>(INITIAL_SEASONAL_CONFIG);
@@ -2626,6 +2642,117 @@ export const AdminPage: React.FC = () => {
                   </div>
                 </div>
 
+                {adminToken && (
+                  <div className="rounded-2xl border border-[#C9A24D]/50 dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-wider text-[#B45309] dark:text-[#FDE68A] inline-flex items-center gap-1.5">
+                          <Mail className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Festive &amp; Site-Live Subscriber Email Blast</span>
+                        </p>
+                        <p className="text-xs text-[#52525B] dark:text-[#A6B5AC] mt-0.5">
+                          Send a celebratory announcement or launch email to consenting waitlist &amp; newsletter subscribers.
+                        </p>
+                      </div>
+                      <label className="inline-flex items-center gap-2 text-xs font-medium text-[#173D32] dark:text-[#D8C39E]">
+                        <input
+                          type="checkbox"
+                          checked={broadcastFestive}
+                          onChange={(e) => setBroadcastFestive(e.target.checked)}
+                          className="rounded border-[#DFD7C8]"
+                        />
+                        <span>Festive December Theme</span>
+                      </label>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <input
+                        type="text"
+                        value={broadcastSubject}
+                        onChange={(e) => setBroadcastSubject(e.target.value)}
+                        placeholder="Email subject line"
+                        className="min-h-[40px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFFFF] dark:bg-[#0B1A15] px-3 text-xs"
+                      />
+                      <select
+                        value={broadcastAudience}
+                        onChange={(e) =>
+                          setBroadcastAudience(e.target.value as 'opted_in' | 'all_active')
+                        }
+                        className="min-h-[40px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFFFF] dark:bg-[#0B1A15] px-3 text-xs"
+                      >
+                        <option value="opted_in">Opted-in subscribers only (Recommended)</option>
+                        <option value="all_active">All active non-unsubscribed waitlist</option>
+                      </select>
+                    </div>
+
+                    <input
+                      type="text"
+                      value={broadcastHeadline}
+                      onChange={(e) => setBroadcastHeadline(e.target.value)}
+                      placeholder="Banner headline inside email"
+                      className="w-full min-h-[40px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFFFF] dark:bg-[#0B1A15] px-3 text-xs"
+                    />
+
+                    <textarea
+                      rows={3}
+                      value={broadcastMessage}
+                      onChange={(e) => setBroadcastMessage(e.target.value)}
+                      placeholder="Write your announcement or festive message..."
+                      className="w-full rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFFFF] dark:bg-[#0B1A15] p-3 text-xs"
+                    />
+
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      {broadcastFeedback ? (
+                        <p className="text-xs font-medium text-[#0F766E] dark:text-[#5EEAD4]">
+                          {broadcastFeedback}
+                        </p>
+                      ) : (
+                        <span className="text-[11px] text-[#747C75] dark:text-[#A6B5AC]">
+                          Uses RESEND_API_KEY when configured; otherwise runs a safe dry-run target check.
+                        </span>
+                      )}
+
+                      <button
+                        type="button"
+                        disabled={broadcastBusy}
+                        onClick={async () => {
+                          if (!adminToken) return;
+                          setBroadcastBusy(true);
+                          setBroadcastFeedback(null);
+                          try {
+                            const res = await adminSendWaitlistBroadcast(adminToken, {
+                              subject: broadcastSubject,
+                              headline: broadcastHeadline,
+                              message: broadcastMessage,
+                              audience: broadcastAudience,
+                              festiveTheme: broadcastFestive,
+                            });
+                            setBroadcastFeedback(
+                              res.dryRun
+                                ? `Dry-run complete for ${res.totalTargets} subscribers. Add RESEND_API_KEY in AI Studio Secrets to send live emails.`
+                                : `Delivered to ${res.sentCount} of ${res.totalTargets} subscribers (${res.failedCount} failed).`
+                            );
+                          } catch (err) {
+                            setBroadcastFeedback(
+                              err instanceof Error ? err.message : 'Broadcast failed.'
+                            );
+                          } finally {
+                            setBroadcastBusy(false);
+                          }
+                        }}
+                        className="min-h-[40px] px-4 rounded-xl bg-[#0F766E] hover:bg-[#0D5F59] text-[#FFFFFF] text-xs font-semibold inline-flex items-center gap-2 disabled:opacity-60"
+                      >
+                        {broadcastBusy ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Megaphone className="w-3.5 h-3.5" />
+                        )}
+                        <span>{broadcastBusy ? 'Sending...' : 'Send Festive Email Blast'}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {/* Filters + CSV Exports */}
                 <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-4 space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -3222,10 +3349,11 @@ export const AdminPage: React.FC = () => {
                           Latest Discovery Run ({discoveryOverview.runs[0].trigger}) ·{' '}
                           {formatWatDateTime(discoveryOverview.runs[0].completed_at)}
                         </p>
-                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                        <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
                           {[
                             { label: 'Sources Checked', val: discoveryOverview.runs[0].sources_checked },
                             { label: 'New Discoveries', val: discoveryOverview.runs[0].new_discoveries },
+                            { label: 'Auto-Published', val: discoveryOverview.runs[0].auto_published ?? 0 },
                             { label: 'Duplicates Skipped', val: discoveryOverview.runs[0].duplicates_skipped },
                             { label: 'Expired Flagged', val: discoveryOverview.runs[0].expired_marked },
                             { label: 'Errors', val: discoveryOverview.runs[0].errors.length },

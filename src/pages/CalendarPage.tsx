@@ -17,7 +17,7 @@ import { ScrollReveal } from '../components/ScrollReveal.tsx';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
 import { fetchOpportunities } from '../lib/api.ts';
 import { downloadOpportunityIcs, formatWatDateTime } from '../lib/dates.ts';
-import type { Opportunity } from '../shared/types.ts';
+import { PARTICIPATION_MODES, type Opportunity } from '../shared/types.ts';
 
 interface CalendarEntry {
   key: string;
@@ -26,6 +26,8 @@ interface CalendarEntry {
   iso: string;
   opportunity: Opportunity;
 }
+
+type TimeframeWindow = 'all' | 'today' | 'week' | 'month';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -41,8 +43,11 @@ export const CalendarPage: React.FC = () => {
   const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState<'month' | 'list'>('month');
+  const [timeframeFilter, setTimeframeFilter] = useState<TimeframeWindow>('all');
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [institutionFilter, setInstitutionFilter] = useState('All');
+  const [modeFilter, setModeFilter] = useState('All');
+  const [locationQuery, setLocationQuery] = useState('');
 
   const today = useMemo(() => new Date(), []);
   const [cursorMonth, setCursorMonth] = useState(
@@ -80,12 +85,36 @@ export const CalendarPage: React.FC = () => {
   }, [opportunities]);
 
   const calendarEntries = useMemo(() => {
+    const nowMs = Date.now();
+    const locTerm = locationQuery.trim().toLowerCase();
     const entries: CalendarEntry[] = [];
+
+    const matchesTimeframe = (iso: string): boolean => {
+      if (timeframeFilter === 'all') return true;
+      const ms = Date.parse(iso);
+      if (Number.isNaN(ms)) return false;
+      const diffDays = (ms - nowMs) / (24 * 60 * 60 * 1000);
+      if (timeframeFilter === 'today') return diffDays >= -0.35 && diffDays <= 1;
+      if (timeframeFilter === 'week') return diffDays >= -0.35 && diffDays <= 7;
+      if (timeframeFilter === 'month') return diffDays >= -0.35 && diffDays <= 30;
+      return true;
+    };
+
     for (const opp of opportunities) {
       if (categoryFilter !== 'All' && opp.category !== categoryFilter) continue;
       if (institutionFilter !== 'All' && opp.institution !== institutionFilter) continue;
+      if (modeFilter !== 'All' && opp.mode !== modeFilter) continue;
+      if (locTerm) {
+        const matchLoc =
+          opp.location.toLowerCase().includes(locTerm) ||
+          opp.institution.toLowerCase().includes(locTerm) ||
+          Boolean(opp.opportunity_location?.city?.toLowerCase().includes(locTerm)) ||
+          Boolean(opp.opportunity_location?.venue?.toLowerCase().includes(locTerm)) ||
+          Boolean(opp.opportunity_location?.country?.toLowerCase().includes(locTerm));
+        if (!matchLoc) continue;
+      }
 
-      if (opp.start_at) {
+      if (opp.start_at && matchesTimeframe(opp.start_at)) {
         const d = new Date(opp.start_at);
         if (!Number.isNaN(d.getTime())) {
           entries.push({
@@ -97,7 +126,7 @@ export const CalendarPage: React.FC = () => {
           });
         }
       }
-      if (opp.deadline_at) {
+      if (opp.deadline_at && matchesTimeframe(opp.deadline_at)) {
         const d = new Date(opp.deadline_at);
         if (!Number.isNaN(d.getTime())) {
           entries.push({
@@ -111,7 +140,14 @@ export const CalendarPage: React.FC = () => {
       }
     }
     return entries.sort((a, b) => Date.parse(a.iso) - Date.parse(b.iso));
-  }, [opportunities, categoryFilter, institutionFilter]);
+  }, [
+    opportunities,
+    categoryFilter,
+    institutionFilter,
+    modeFilter,
+    locationQuery,
+    timeframeFilter,
+  ]);
 
   const entriesByDate = useMemo(() => {
     const map = new Map<string, CalendarEntry[]>();
@@ -155,7 +191,7 @@ export const CalendarPage: React.FC = () => {
         imageAlt="Students participating in a university tech summit and hackathon"
         eyebrow="Schedule & Cut-offs (WAT)"
         title="Events & Deadlines Calendar"
-        subtitle="Track conferences, hackathons, workshops, and submission cut-offs across universities—with one-click .ics exports."
+        subtitle="Distinguish live event start dates and campus venues from application deadlines—across Today, This Week, and This Month."
         compact
         rightSlot={
           <div className="inline-flex rounded-xl border border-[#FFFFFF]/25 bg-[#0B221B]/80 backdrop-blur-md p-1">
@@ -189,40 +225,111 @@ export const CalendarPage: React.FC = () => {
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
         <ScrollReveal>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="cal-cat" className="sr-only">
-                Filter by category
-              </label>
-              <select
-                id="cal-cat"
-                value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
-                className="w-full min-h-[44px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] px-3 text-sm text-[#18181B] dark:text-[#F4F6FF]"
-              >
-                {categories.map((c) => (
-                  <option key={c} value={c}>
-                    {c === 'All' ? 'All categories' : c}
-                  </option>
-                ))}
-              </select>
+          <div className="space-y-4">
+            {/* Timeframe Switcher */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                {(
+                  [
+                    { id: 'all', label: 'All Upcoming' },
+                    { id: 'today', label: 'Today' },
+                    { id: 'week', label: 'This Week' },
+                    { id: 'month', label: 'This Month' },
+                  ] as const
+                ).map((tab) => {
+                  const active = timeframeFilter === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => {
+                        setTimeframeFilter(tab.id);
+                        if (tab.id !== 'all') setViewMode('list');
+                      }}
+                      className={`min-h-[40px] px-4 rounded-xl border text-xs font-semibold transition-colors ${
+                        active
+                          ? 'border-[#0F766E] bg-[#0F766E] text-[#FFFFFF]'
+                          : 'border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] text-[#52525B] dark:text-[#CBD5E1] hover:border-[#0F766E]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <p className="text-xs font-mono tabular-nums text-[#52525B] dark:text-[#94A3B8]">
+                {calendarEntries.length} scheduled item{calendarEntries.length === 1 ? '' : 's'}
+              </p>
             </div>
-            <div>
-              <label htmlFor="cal-inst" className="sr-only">
-                Filter by institution
-              </label>
-              <select
-                id="cal-inst"
-                value={institutionFilter}
-                onChange={(e) => setInstitutionFilter(e.target.value)}
-                className="w-full min-h-[44px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] px-3 text-sm text-[#18181B] dark:text-[#F4F6FF]"
-              >
-                {institutions.map((inst) => (
-                  <option key={inst} value={inst}>
-                    {inst === 'All' ? 'All institutions' : inst}
-                  </option>
-                ))}
-              </select>
+
+            {/* Category, Institution, Mode & City Filters */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div>
+                <label htmlFor="cal-cat" className="sr-only">
+                  Filter by category
+                </label>
+                <select
+                  id="cal-cat"
+                  value={categoryFilter}
+                  onChange={(e) => setCategoryFilter(e.target.value)}
+                  className="w-full min-h-[44px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] px-3 text-sm text-[#18181B] dark:text-[#F4F6FF]"
+                >
+                  {categories.map((c) => (
+                    <option key={c} value={c}>
+                      {c === 'All' ? 'All categories' : c}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="cal-inst" className="sr-only">
+                  Filter by institution
+                </label>
+                <select
+                  id="cal-inst"
+                  value={institutionFilter}
+                  onChange={(e) => setInstitutionFilter(e.target.value)}
+                  className="w-full min-h-[44px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] px-3 text-sm text-[#18181B] dark:text-[#F4F6FF]"
+                >
+                  {institutions.map((inst) => (
+                    <option key={inst} value={inst}>
+                      {inst === 'All' ? 'All institutions' : inst}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="cal-mode" className="sr-only">
+                  Filter by delivery mode
+                </label>
+                <select
+                  id="cal-mode"
+                  value={modeFilter}
+                  onChange={(e) => setModeFilter(e.target.value)}
+                  className="w-full min-h-[44px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] px-3 text-sm text-[#18181B] dark:text-[#F4F6FF]"
+                >
+                  <option value="All">All formats (Online &amp; Campus)</option>
+                  {PARTICIPATION_MODES.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="cal-loc" className="sr-only">
+                  Filter by city or campus venue
+                </label>
+                <input
+                  id="cal-loc"
+                  type="text"
+                  value={locationQuery}
+                  onChange={(e) => setLocationQuery(e.target.value)}
+                  placeholder="City or venue (e.g. Lagos, OAU)"
+                  className="w-full min-h-[44px] rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] px-3 text-sm text-[#18181B] dark:text-[#F4F6FF] placeholder:text-[#71717A]"
+                />
+              </div>
             </div>
           </div>
         </ScrollReveal>
@@ -324,13 +431,23 @@ export const CalendarPage: React.FC = () => {
                 <div className="space-y-3">
                   {selectedDayEntries.map((entry) => {
                     const isSaved = savedIds.includes(entry.opportunity.id);
+                    const isEventStart = entry.kind === 'Event Start';
+                    const venueText =
+                      entry.opportunity.opportunity_location?.venue ||
+                      entry.opportunity.location;
                     return (
                       <div
                         key={entry.key}
                         className="rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] p-3.5 space-y-2"
                       >
                         <div className="flex items-center justify-between gap-2 text-[11px] font-semibold">
-                          <span className="text-[#0F766E] dark:text-[#5EEAD4]">
+                          <span
+                            className={
+                              isEventStart
+                                ? 'text-[#3948D8] dark:text-[#A5B4FC]'
+                                : 'text-[#0F766E] dark:text-[#5EEAD4]'
+                            }
+                          >
                             {entry.kind} · {entry.opportunity.category}
                           </span>
                           <button
@@ -352,7 +469,7 @@ export const CalendarPage: React.FC = () => {
                           {entry.opportunity.title}
                         </Link>
                         <p className="text-xs text-[#52525B] dark:text-[#B9BFE3]">
-                          {entry.opportunity.institution} · {formatWatDateTime(entry.iso)}
+                          {venueText} · {formatWatDateTime(entry.iso)}
                         </p>
                         <button
                           type="button"
@@ -369,58 +486,79 @@ export const CalendarPage: React.FC = () => {
               )}
             </aside>
           </div>
+        ) : calendarEntries.length === 0 ? (
+          <div className="rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-8 text-center space-y-3">
+            <h2 className="font-display text-lg font-semibold text-[#18181B] dark:text-[#F4F6FF]">
+              No scheduled items matched this filter
+            </h2>
+            <p className="text-sm text-[#52525B] dark:text-[#B9BFE3]">
+              Try switching to All Upcoming or clearing location/category filters.
+            </p>
+          </div>
         ) : (
           <div className="space-y-3">
-            {calendarEntries.map((entry) => (
-              <div
-                key={entry.key}
-                className="rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-              >
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#52525B] dark:text-[#B9BFE3]">
-                    <span className="font-semibold text-[#0F766E] dark:text-[#5EEAD4]">
-                      {entry.kind}
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span>{entry.opportunity.category}</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-mono tabular-nums inline-flex items-center gap-1">
-                      <Clock className="w-3.5 h-3.5" />
-                      {formatWatDateTime(entry.iso)}
-                    </span>
+            {calendarEntries.map((entry) => {
+              const isEventStart = entry.kind === 'Event Start';
+              const venueText =
+                entry.opportunity.opportunity_location?.venue ||
+                entry.opportunity.location;
+              return (
+                <div
+                  key={entry.key}
+                  className="rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#52525B] dark:text-[#B9BFE3]">
+                      <span
+                        className={`font-semibold ${
+                          isEventStart
+                            ? 'text-[#3948D8] dark:text-[#A5B4FC]'
+                            : 'text-[#0F766E] dark:text-[#5EEAD4]'
+                        }`}
+                      >
+                        {entry.kind}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>{entry.opportunity.category}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono tabular-nums inline-flex items-center gap-1">
+                        <Clock className="w-3.5 h-3.5" />
+                        {formatWatDateTime(entry.iso)}
+                      </span>
+                    </div>
+                    <Link
+                      to={`/opportunities/${entry.opportunity.slug}`}
+                      className="block font-display text-base font-semibold text-[#18181B] dark:text-[#F4F6FF] hover:underline"
+                    >
+                      {entry.opportunity.title}
+                    </Link>
+                    <p className="text-xs text-[#52525B] dark:text-[#B9BFE3] flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5" />
+                      <span>
+                        {entry.opportunity.institution} · {venueText} ({entry.opportunity.mode})
+                      </span>
+                    </p>
                   </div>
-                  <Link
-                    to={`/opportunities/${entry.opportunity.slug}`}
-                    className="block font-display text-base font-semibold text-[#18181B] dark:text-[#F4F6FF] hover:underline"
-                  >
-                    {entry.opportunity.title}
-                  </Link>
-                  <p className="text-xs text-[#52525B] dark:text-[#B9BFE3] flex items-center gap-1.5">
-                    <MapPin className="w-3.5 h-3.5" />
-                    <span>
-                      {entry.opportunity.institution} · {entry.opportunity.location}
-                    </span>
-                  </p>
-                </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => downloadOpportunityIcs(entry.opportunity)}
-                    className="min-h-[40px] px-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] text-xs font-semibold inline-flex items-center gap-1.5 hover:border-[#0F766E]"
-                  >
-                    <CalendarPlus className="w-3.5 h-3.5" />
-                    <span>Export .ics</span>
-                  </button>
-                  <Link
-                    to={`/opportunities/${entry.opportunity.slug}`}
-                    className="min-h-[40px] px-4 rounded-xl bg-[#0F766E] text-[#FFFFFF] text-xs font-semibold inline-flex items-center hover:bg-[#0D5F59]"
-                  >
-                    View
-                  </Link>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => downloadOpportunityIcs(entry.opportunity)}
+                      className="min-h-[40px] px-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] text-xs font-semibold inline-flex items-center gap-1.5 hover:border-[#0F766E]"
+                    >
+                      <CalendarPlus className="w-3.5 h-3.5" />
+                      <span>Export .ics</span>
+                    </button>
+                    <Link
+                      to={`/opportunities/${entry.opportunity.slug}`}
+                      className="min-h-[40px] px-4 rounded-xl bg-[#0F766E] text-[#FFFFFF] text-xs font-semibold inline-flex items-center hover:bg-[#0D5F59]"
+                    >
+                      View
+                    </Link>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

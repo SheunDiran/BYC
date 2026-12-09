@@ -185,7 +185,7 @@ export function computeAdminAnalytics(
     .sort((a, b) => b.total - a.total || a.label.localeCompare(b.label))
     .slice(0, 10);
 
-  // Top student interests (standard + custom interests across student accounts)
+  // Top student interests (standard + custom interests across student accounts and waitlist preferences)
   const interestMap = new Map<string, number>();
   for (const u of users) {
     const combined = [
@@ -199,6 +199,21 @@ export function computeAdminAnalytics(
       const lower = cleaned.toLowerCase();
       if (seenForUser.has(lower)) continue;
       seenForUser.add(lower);
+      interestMap.set(cleaned, (interestMap.get(cleaned) || 0) + 1);
+    }
+  }
+  for (const w of waitlist) {
+    const combined = [
+      ...(Array.isArray(w.categories) ? w.categories : []),
+      ...(Array.isArray(w.interests) ? w.interests : []),
+    ];
+    const seenForSubscriber = new Set<string>();
+    for (const rawPref of combined) {
+      const cleaned = typeof rawPref === 'string' ? rawPref.trim() : '';
+      if (!cleaned) continue;
+      const lower = cleaned.toLowerCase();
+      if (seenForSubscriber.has(lower)) continue;
+      seenForSubscriber.add(lower);
       interestMap.set(cleaned, (interestMap.get(cleaned) || 0) + 1);
     }
   }
@@ -295,6 +310,8 @@ export interface CloudWaitlistAnalyticsInput {
   country: string;
   state: string;
   city: string;
+  categories?: string[];
+  interests?: string[];
   marketing_consent: boolean;
   status: 'active' | 'invited' | 'converted' | 'unsubscribed';
   source: string;
@@ -328,6 +345,8 @@ export function computeCloudAdminAnalytics(
     country: w.country,
     state: w.state,
     city: w.city,
+    categories: Array.isArray(w.categories) ? w.categories : [],
+    interests: Array.isArray(w.interests) ? w.interests : [],
     marketing_consent: w.marketing_consent,
     status: w.status,
     source: w.source,

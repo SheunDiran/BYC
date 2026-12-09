@@ -26,7 +26,6 @@ import {
 } from 'lucide-react';
 import { AppShell } from '../components/AppShell.tsx';
 import { ImageWithFallback } from '../components/ImageWithFallback.tsx';
-import { OpportunityAssistant } from '../components/OpportunityAssistant.tsx';
 import { OpportunityCard } from '../components/OpportunityCard.tsx';
 import { ScrollReveal } from '../components/ScrollReveal.tsx';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
@@ -47,6 +46,7 @@ import {
   getOpportunityStatusInfo,
 } from '../lib/opportunityIntelligence.ts';
 import {
+  getCategoryPillarBySubcategory,
   TRACKER_STATUSES,
   type Opportunity,
   type TrackerStatus,
@@ -360,12 +360,21 @@ export const DetailPage: React.FC = () => {
               src={opportunity.banner_url}
               alt={`${opportunity.title} — ${opportunity.organiser}`}
               category={opportunity.category}
+              organiser={opportunity.organiser}
+              sourceUrl={opportunity.official_website || opportunity.source_url}
               aspectClassName="aspect-[16/8] sm:aspect-[21/8]"
               priority
             />
 
             <div className="p-6 sm:p-8 space-y-4">
               <div className="flex flex-wrap items-center gap-2 text-xs text-[#52525B] dark:text-[#B9BFE3]">
+                <Link
+                  to={`/opportunities/category/${getCategoryPillarBySubcategory(opportunity.category).slug}`}
+                  className="font-semibold text-[#18181B] dark:text-[#E2E8F0] hover:underline"
+                >
+                  {getCategoryPillarBySubcategory(opportunity.category).shortTitle}
+                </Link>
+                <span aria-hidden="true">·</span>
                 <Link
                   to={`/opportunities?category=${encodeURIComponent(opportunity.category)}`}
                   className="font-semibold text-[#0F766E] dark:text-[#5EEAD4] hover:underline"
@@ -401,7 +410,10 @@ export const DetailPage: React.FC = () => {
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <MapPin className="w-4 h-4" aria-hidden="true" />
-                  {opportunity.mode} · {opportunity.location}
+                  {opportunity.mode} ·{' '}
+                  {opportunity.opportunity_location?.venue
+                    ? `${opportunity.opportunity_location.venue} (${opportunity.location})`
+                    : opportunity.location}
                 </span>
               </div>
 
@@ -729,12 +741,6 @@ export const DetailPage: React.FC = () => {
                 </div>
               </section>
             </ScrollReveal>
-
-            {/* Beyond AI Companion */}
-            <OpportunityAssistant
-              opportunityId={opportunity.id}
-              opportunityTitle={opportunity.title}
-            />
           </div>
 
           {/* Right 4 cols */}

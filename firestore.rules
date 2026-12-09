@@ -49,6 +49,8 @@ service cloud.firestore {
           'country',
           'state',
           'city',
+          'categories',
+          'interests',
           'marketing_consent',
           'status',
           'source',
@@ -63,6 +65,8 @@ service cloud.firestore {
           'country',
           'state',
           'city',
+          'categories',
+          'interests',
           'marketing_consent',
           'status',
           'source',
@@ -77,6 +81,10 @@ service cloud.firestore {
         && data.country is string && data.country.size() <= 100
         && data.state is string && data.state.size() <= 100
         && data.city is string && data.city.size() <= 100
+        && data.categories is list && data.categories.size() <= 20
+          && (data.categories.size() == 0 || (data.categories[0] is string && data.categories[0].size() <= 64))
+        && data.interests is list && data.interests.size() <= 30
+          && (data.interests.size() == 0 || (data.interests[0] is string && data.interests[0].size() <= 64))
         && data.marketing_consent is bool
         && data.status is string && data.status in ['active', 'invited', 'converted', 'unsubscribed']
         && data.source is string && data.source.size() >= 1 && data.source.size() <= 80

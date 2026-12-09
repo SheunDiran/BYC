@@ -43,6 +43,189 @@ export function normalizeOpportunityCategory(raw: unknown): string {
   return LEGACY_CATEGORY_ALIASES[trimmed] || trimmed;
 }
 
+export type CategoryPillarSlug =
+  | 'education-funding'
+  | 'career-employment'
+  | 'technology-competitions'
+  | 'events-experiences'
+  | 'leadership-community'
+  | 'entrepreneurship-creativity'
+  | 'learning-development';
+
+export type CategoryPillarAccentTone =
+  | 'emerald'
+  | 'indigo'
+  | 'vermilion'
+  | 'amber'
+  | 'violet'
+  | 'teal'
+  | 'slate';
+
+export interface CategoryPillar {
+  code: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G';
+  slug: CategoryPillarSlug;
+  title: string;
+  shortTitle: string;
+  tagline: string;
+  description: string;
+  categories: string[];
+  featuredTags: string[];
+  accentTone: CategoryPillarAccentTone;
+}
+
+export const CATEGORY_PILLARS: CategoryPillar[] = [
+  {
+    code: 'A',
+    slug: 'education-funding',
+    title: 'Education and Funding',
+    shortTitle: 'Education & Funding',
+    tagline: 'Scholarships, bursaries, fellowships & global study',
+    description:
+      'Merit and need-based tuition scholarships, research micro-grants, mentored fellowships, exchange semesters, and funded study abroad pathways.',
+    categories: [
+      'Scholarships',
+      'Grants',
+      'Fellowships',
+      'Exchange Programmes',
+      'Study Abroad Opportunities',
+      'Research Opportunities',
+    ],
+    featuredTags: ['Undergraduate', 'Postgraduate', 'Fully funded', 'Research'],
+    accentTone: 'emerald',
+  },
+  {
+    code: 'B',
+    slug: 'career-employment',
+    title: 'Career and Employment',
+    shortTitle: 'Career & Work',
+    tagline: 'Internships, SIWES, graduate schemes & mentorship',
+    description:
+      'Paid internships, SIWES industry placements, graduate trainee rotations, and structured practitioner mentorship built for students and recent graduates.',
+    categories: [
+      'Internships',
+      'Graduate Trainee Programmes',
+      'Mentorship Programmes',
+    ],
+    featuredTags: ['Paid', 'Remote', 'Business', 'Engineering'],
+    accentTone: 'indigo',
+  },
+  {
+    code: 'C',
+    slug: 'technology-competitions',
+    title: 'Technology and Competitions',
+    shortTitle: 'Tech & Challenges',
+    tagline: 'Hackathons, coding sprints, case contests & awards',
+    description:
+      'Buildathons, engineering challenges, global student design prizes, and interdisciplinary competitions with cash prizes and industry exposure.',
+    categories: [
+      'Hackathons',
+      'Competitions',
+      'Awards',
+    ],
+    featuredTags: ['Technology', 'Design', 'Engineering', 'Free'],
+    accentTone: 'violet',
+  },
+  {
+    code: 'D',
+    slug: 'events-experiences',
+    title: 'Events and Experiences',
+    shortTitle: 'Events & Campus Life',
+    tagline: 'Campus parties, concerts, DevFests, summits & mixers',
+    description:
+      'Student festivals, live campus concerts, festive year-end parties, DevFests, career summits, networking socials, and hands-on studio workshops.',
+    categories: [
+      'Student Events',
+      'Conferences',
+      'Workshops',
+    ],
+    featuredTags: ['Campus', 'Networking', 'Free', 'Community Development'],
+    accentTone: 'vermilion',
+  },
+  {
+    code: 'E',
+    slug: 'leadership-community',
+    title: 'Leadership and Community',
+    shortTitle: 'Leadership & Impact',
+    tagline: 'Campus leadership tracks, civic action & volunteering',
+    description:
+      'Student ambassador fellowships, governance forums, SDG volunteering networks, and community service initiatives driving measurable impact.',
+    categories: [
+      'Leadership Programmes',
+      'Volunteering',
+    ],
+    featuredTags: ['Leadership', 'Community Development', 'Policy & Governance'],
+    accentTone: 'teal',
+  },
+  {
+    code: 'F',
+    slug: 'entrepreneurship-creativity',
+    title: 'Entrepreneurship and Creativity',
+    shortTitle: 'Ventures & Creative',
+    tagline: 'Startup incubators, founder labs & venture accelerators',
+    description:
+      'University venture incubators, social enterprise challenges, startup accelerators, and creative maker programmes turning ideas into real ventures.',
+    categories: [
+      'Entrepreneurship Programmes',
+      'Accelerator Programmes',
+    ],
+    featuredTags: ['Entrepreneurship', 'Creative Arts', 'Business'],
+    accentTone: 'amber',
+  },
+  {
+    code: 'G',
+    slug: 'learning-development',
+    title: 'Learning and Personal Development',
+    shortTitle: 'Bootcamps & Skills',
+    tagline: 'Technical academies, bootcamps & free skill cohorts',
+    description:
+      'Intensive engineering academies, AI and data bootcamps, practical certificate programmes, and continuous personal growth cohorts.',
+    categories: [
+      'Bootcamps',
+      'Training Programmes',
+      'Other Opportunities',
+    ],
+    featuredTags: ['Remote', 'Free', 'Technology', 'Beginner'],
+    accentTone: 'slate',
+  },
+];
+
+export function findCategoryPillar(slugOrTitle: string | null | undefined): CategoryPillar | null {
+  if (!slugOrTitle) return null;
+  const normalized = slugOrTitle.trim().toLowerCase();
+  if (!normalized || normalized === 'all') return null;
+  return (
+    CATEGORY_PILLARS.find(
+      (p) =>
+        p.slug === normalized ||
+        p.title.toLowerCase() === normalized ||
+        p.shortTitle.toLowerCase() === normalized ||
+        p.code.toLowerCase() === normalized
+    ) || null
+  );
+}
+
+export function getCategoryPillarBySubcategory(category: string | null | undefined): CategoryPillar {
+  const canonical = normalizeOpportunityCategory(category).toLowerCase();
+  return (
+    CATEGORY_PILLARS.find((p) =>
+      p.categories.some((c) => c.toLowerCase() === canonical)
+    ) || CATEGORY_PILLARS[CATEGORY_PILLARS.length - 1]
+  );
+}
+
+export function isEventOrExperienceOpportunity(
+  opp: Pick<Opportunity, 'category' | 'interest_keywords' | 'title'>
+): boolean {
+  const canonical = normalizeOpportunityCategory(opp.category);
+  if (canonical === 'Student Events' || canonical === 'Conferences' || canonical === 'Workshops') {
+    return true;
+  }
+  const text = `${opp.title} ${(opp.interest_keywords || []).join(' ')}`.toLowerCase();
+  return /\b(party|concert|festival|hangout|mixer|devfest|showcase|meetup|gala|summit|carnival)\b/.test(
+    text
+  );
+}
+
 export type OpportunityCategory = string;
 
 export type ParticipationMode = 'Physical' | 'Online' | 'Hybrid';
@@ -338,6 +521,8 @@ export interface WaitlistSubscriber {
   country?: string;
   state?: string;
   city?: string;
+  categories?: string[];
+  interests?: string[];
   marketing_consent: boolean;
   status: WaitlistStatus;
   source: string;
@@ -523,6 +708,7 @@ export interface RawDiscoveryRecord {
     age_requirements?: string;
     benefits_coverage?: string;
     event_duration?: string;
+    interest_keywords?: string[];
     missing_fields?: string[];
   };
   verification_checks: VerificationCheckDetail[];
@@ -548,6 +734,7 @@ export interface DiscoveryRunRecord {
   new_discoveries: number;
   duplicates_skipped: number;
   verified_queued: number;
+  auto_published?: number;
   expired_marked: number;
   errors: string[];
 }

@@ -23,7 +23,7 @@ const ROADMAP_PHASES = [
     points: [
       '20 structured opportunity categories with A–G multi-facet, mode, funding, and deadline filters',
       'Personal Saved & Application Deadline Tracker with .ics calendar export',
-      'Beyond AI Opportunity Intelligence Assistant & Career Readiness Hub',
+      'Personalised Opportunity Recommendations & Career Readiness Guides',
       'Authenticated Contributor Portal with duplicate check & Admin moderation queue',
     ],
   },

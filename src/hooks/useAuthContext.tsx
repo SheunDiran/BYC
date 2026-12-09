@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import type { PublicContributor, PublicStudentUser } from '../shared/types.ts';
 
 interface AuthSessionContextValue {
@@ -22,35 +22,46 @@ export function AuthSessionProvider({ children }: { children: ReactNode }) {
   const [studentToken, setStudentToken] = useState<string | null>(null);
   const [studentUser, setStudentUser] = useState<PublicStudentUser | null>(null);
 
-  const setContributorSession = (
-    token: string | null,
-    nextContributor: PublicContributor | null
-  ) => {
-    setContributorToken(token);
-    setContributor(nextContributor);
-  };
+  const setContributorSession = useCallback(
+    (token: string | null, nextContributor: PublicContributor | null) => {
+      setContributorToken(token);
+      setContributor(nextContributor);
+    },
+    []
+  );
 
-  const setStudentSession = (
-    token: string | null,
-    nextStudent: PublicStudentUser | null
-  ) => {
-    setStudentToken(token);
-    setStudentUser(nextStudent);
-  };
+  const setStudentSession = useCallback(
+    (token: string | null, nextStudent: PublicStudentUser | null) => {
+      setStudentToken(token);
+      setStudentUser(nextStudent);
+    },
+    []
+  );
+
+  const value = useMemo<AuthSessionContextValue>(
+    () => ({
+      adminToken,
+      setAdminToken,
+      contributorToken,
+      contributor,
+      setContributorSession,
+      studentToken,
+      studentUser,
+      setStudentSession,
+    }),
+    [
+      adminToken,
+      contributorToken,
+      contributor,
+      setContributorSession,
+      studentToken,
+      studentUser,
+      setStudentSession,
+    ]
+  );
 
   return (
-    <AuthSessionContext.Provider
-      value={{
-        adminToken,
-        setAdminToken,
-        contributorToken,
-        contributor,
-        setContributorSession,
-        studentToken,
-        studentUser,
-        setStudentSession,
-      }}
-    >
+    <AuthSessionContext.Provider value={value}>
       {children}
     </AuthSessionContext.Provider>
   );

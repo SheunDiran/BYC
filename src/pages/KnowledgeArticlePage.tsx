@@ -673,6 +673,17 @@ export const KnowledgeArticlePage: React.FC = () => {
     });
   }, []);
 
+  const handleSceneFocusChange = useCallback(
+    (secIdx: number, segId: string) => {
+      setActiveSectionIndex(secIdx);
+      if (!isPlayingRef.current) {
+        const foundIdx = flatSegments.findIndex((s) => s.segmentId === segId);
+        if (foundIdx >= 0) setActiveSegmentIdx(foundIdx);
+      }
+    },
+    [flatSegments]
+  );
+
   return (
     <AppShell pageTitle="Knowledge Hub" savedCount={savedIds.length}>
       {mode === 'cinematic' ? (
@@ -709,13 +720,7 @@ export const KnowledgeArticlePage: React.FC = () => {
           onTogglePlayPause={handleTogglePlayPause}
           onPrevSection={handlePrevSection}
           onNextSection={handleNextSection}
-          onSceneFocusChange={(secIdx, segId) => {
-            setActiveSectionIndex(secIdx);
-            if (!isPlaying) {
-              const foundIdx = flatSegments.findIndex((s) => s.segmentId === segId);
-              if (foundIdx >= 0) setActiveSegmentIdx(foundIdx);
-            }
-          }}
+          onSceneFocusChange={handleSceneFocusChange}
           onExitToRead={handleExitCinematicToRead}
           onSwitchToListen={handleSwitchCinematicToListen}
         />

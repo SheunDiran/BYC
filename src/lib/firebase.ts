@@ -181,6 +181,8 @@ export async function saveWaitlistSubscriberToFirestore(input: {
   country?: string;
   state?: string;
   city?: string;
+  categories?: string[];
+  interests?: string[];
   marketing_consent: boolean;
   source?: string;
 }): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
@@ -189,6 +191,12 @@ export async function saveWaitlistSubscriberToFirestore(input: {
   }
   const docId = sanitizeSafeDocId(input.id);
   const path = `waitlist_subscribers/${docId}`;
+  const cleanCategories = Array.from(
+    new Set((input.categories || []).map((c) => clampString(c, 64)).filter(Boolean))
+  ).slice(0, 20);
+  const cleanInterests = Array.from(
+    new Set((input.interests || []).map((i) => clampString(i, 64)).filter(Boolean))
+  ).slice(0, 30);
   try {
     await setDoc(doc(db, 'waitlist_subscribers', docId), {
       id: docId,
@@ -198,6 +206,8 @@ export async function saveWaitlistSubscriberToFirestore(input: {
       country: clampString(input.country, 100),
       state: clampString(input.state, 100),
       city: clampString(input.city, 100),
+      categories: cleanCategories,
+      interests: cleanInterests,
       marketing_consent: Boolean(input.marketing_consent),
       status: 'active',
       source: clampString(input.source || 'landing_waitlist', 80) || 'landing_waitlist',
@@ -318,6 +328,8 @@ export interface CloudWaitlistDoc {
   country: string;
   state: string;
   city: string;
+  categories: string[];
+  interests: string[];
   marketing_consent: boolean;
   status: WaitlistStatus;
   source: string;
@@ -370,6 +382,8 @@ export async function fetchAdminFirestoreAnalyticsData(): Promise<{
         country: String(data.country || ''),
         state: String(data.state || ''),
         city: String(data.city || ''),
+        categories: Array.isArray(data.categories) ? data.categories.map((c) => String(c)) : [],
+        interests: Array.isArray(data.interests) ? data.interests.map((i) => String(i)) : [],
         marketing_consent: Boolean(data.marketing_consent),
         status: (data.status as WaitlistStatus) || 'active',
         source: String(data.source || 'landing_waitlist'),

@@ -1,12 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowRight, ArrowUpRight, Menu, Music2, VolumeX, WifiOff, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Menu, Music2, SkipForward, VolumeX, WifiOff, X } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion, useScroll, useSpring } from 'motion/react';
 import { useSeasonal } from '../context/SeasonalContext.tsx';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
 import { useAuthSession } from '../hooks/useAuthContext.tsx';
 import { useOnlineStatus } from '../hooks/useOnlineStatus.ts';
-import { BeyondAIFloatingTrigger } from './BeyondAIFloatingTrigger.tsx';
 import { BrandMark } from './BrandMark.tsx';
 import { ChristmasSnowfall } from './ChristmasSnowfall.tsx';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
@@ -43,7 +42,9 @@ export const AppShell: React.FC<AppShellProps> = ({
     config: seasonalConfig,
     christmasMusicEnabled,
     christmasMusicPlaying,
+    currentChristmasTrack,
     toggleChristmasMusic,
+    nextChristmasTrack,
   } = useSeasonal();
   const isDecember = seasonalConfig.december_mode_enabled;
   const shouldReduceMotion = useReducedMotion();
@@ -123,18 +124,18 @@ export const AppShell: React.FC<AppShellProps> = ({
         />
       )}
 
-      {/* Desktop Header — Crisp White Glass 3-Zone Top Bar */}
+      {/* Desktop Header — Crisp Glass 3-Zone Top Bar (lg: 1024px+) */}
       <header
-        className={`hidden md:block ${
+        className={`hidden lg:block ${
           transparentHero ? 'fixed top-0 left-0 right-0' : 'sticky top-0'
         } z-40 transition-all duration-200 ${desktopHeaderSurface}`}
       >
-        <div className="max-w-7xl mx-auto px-6 h-[68px] flex items-center justify-between gap-6">
+        <div className="max-w-7xl mx-auto px-5 xl:px-6 h-[68px] flex items-center justify-between gap-4 xl:gap-8">
           <Link to="/home" className="whitespace-nowrap shrink-0 focus-visible:rounded-lg">
             <BrandMark variant="lockup" tone="auto" size="sm" />
           </Link>
 
-          <nav aria-label="Primary navigation" className="flex items-center gap-5 lg:gap-7">
+          <nav aria-label="Primary navigation" className="flex items-center gap-5 xl:gap-7 min-w-0">
             {desktopNavItems.map((item) => (
               <Link key={item.to} to={item.to} className={getDesktopLinkClass(item.active)}>
                 <span>{item.label}</span>
@@ -148,7 +149,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             ))}
           </nav>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 xl:gap-2.5 shrink-0">
             <Link
               to={studentUser ? '/profile' : '/profile?mode=login'}
               className="text-sm font-medium whitespace-nowrap shrink-0 px-2.5 py-2 text-[#18181B] dark:text-[#FFFFFF] hover:text-[#0F766E] dark:hover:text-[#5EEAD4] transition-colors"
@@ -158,59 +159,69 @@ export const AppShell: React.FC<AppShellProps> = ({
 
             <Link
               to="/interests"
-              className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold whitespace-nowrap shrink-0 min-h-[40px] bg-[#18181B] text-[#FFFFFF] hover:bg-[#0F766E] dark:bg-[#0F766E] dark:hover:bg-[#14B8A6] transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-xl px-3.5 xl:px-4 py-2 text-xs font-semibold whitespace-nowrap shrink-0 min-h-[38px] bg-[#18181B] text-[#FFFFFF] hover:bg-[#0F766E] dark:bg-[#0F766E] dark:hover:bg-[#14B8A6] transition-colors"
             >
               <span>{studentUser ? 'Personalise' : 'Get started'}</span>
               <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </Link>
 
             {isDecember && (
-              <button
-                type="button"
-                onClick={toggleChristmasMusic}
-                aria-pressed={christmasMusicEnabled}
-                aria-label={christmasMusicEnabled ? 'Mute Christmas background music' : 'Play Christmas background music'}
-                title={
-                  christmasMusicEnabled
-                    ? christmasMusicPlaying
-                      ? 'Christmas beat playing — click to mute'
-                      : 'Christmas beat armed — click to toggle'
-                    : 'Play Christmas background beat'
-                }
-                className={`min-h-[40px] px-3 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
-                  christmasMusicEnabled
-                    ? 'border-[#C9A24D]/75 bg-[#FFFBF2] dark:bg-[#1A2622] text-[#0E2F23] dark:text-[#FDE68A]'
-                    : 'border-[#E2E8F0] dark:border-[#2E325C] text-[#52525B] dark:text-[#B9BFE3] hover:border-[#0F766E]'
-                }`}
-              >
-                {christmasMusicEnabled ? (
-                  <>
-                    <Music2 className="w-4 h-4 text-[#DC2626] dark:text-[#FDE68A]" aria-hidden="true" />
-                    <span className="hidden lg:inline whitespace-nowrap">
-                      {christmasMusicPlaying ? 'Carol On' : 'Play Beat'}
-                    </span>
-                  </>
-                ) : (
-                  <>
+              <div className="inline-flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={toggleChristmasMusic}
+                  aria-pressed={christmasMusicEnabled}
+                  aria-label={christmasMusicEnabled ? 'Mute Christmas background music' : 'Play Christmas background music'}
+                  title={
+                    christmasMusicEnabled
+                      ? `${currentChristmasTrack.title} (${currentChristmasTrack.vibe}) — click to mute`
+                      : 'Play Christmas background playlist'
+                  }
+                  className={`min-h-[38px] min-w-[38px] px-2 rounded-xl border text-xs font-semibold inline-flex items-center justify-center transition-colors ${
+                    christmasMusicEnabled
+                      ? 'border-[#C9A24D]/75 bg-[#FFFBF2] dark:bg-[#1A2622] text-[#0E2F23] dark:text-[#FDE68A]'
+                      : 'border-[#E2E8F0] dark:border-[#2E325C] text-[#52525B] dark:text-[#B9BFE3] hover:border-[#0F766E]'
+                  }`}
+                >
+                  {christmasMusicEnabled ? (
+                    <Music2
+                      className={`w-4 h-4 text-[#DC2626] dark:text-[#FDE68A] shrink-0 ${
+                        christmasMusicPlaying ? 'animate-pulse' : ''
+                      }`}
+                      aria-hidden="true"
+                    />
+                  ) : (
                     <VolumeX className="w-4 h-4 opacity-70" aria-hidden="true" />
-                    <span className="hidden lg:inline whitespace-nowrap">Muted</span>
-                  </>
+                  )}
+                </button>
+                {christmasMusicEnabled && (
+                  <button
+                    type="button"
+                    onClick={nextChristmasTrack}
+                    aria-label="Next Christmas song"
+                    title={`Next Christmas track: ${currentChristmasTrack.title} (${currentChristmasTrack.index + 1}/${currentChristmasTrack.total})`}
+                    className="min-h-[38px] min-w-[34px] px-1.5 rounded-xl border border-[#C9A24D]/75 bg-[#FFFBF2] dark:bg-[#1A2622] text-[#0E2F23] dark:text-[#FDE68A] hover:border-[#0F766E] inline-flex items-center justify-center transition-colors"
+                  >
+                    <SkipForward className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
                 )}
-              </button>
+              </div>
             )}
 
-            <ThemeToggle className="!min-h-[40px] !min-w-[40px]" />
+            <PWAInstallButton variant="header" />
+
+            <ThemeToggle className="!min-h-[38px] !min-w-[38px]" />
           </div>
         </div>
       </header>
 
-      {/* Mobile Compact Header */}
+      {/* Mobile & Tablet Compact Header (< 1024px) */}
       <header
-        className={`md:hidden ${
+        className={`lg:hidden ${
           transparentHero ? 'fixed top-0 left-0 right-0' : 'sticky top-0'
         } z-40 transition-colors duration-200 bg-[#FFFFFF]/95 dark:bg-[#111424]/95 backdrop-blur-md border-b border-[#E2E8F0] dark:border-[#2E325C] text-[#18181B] dark:text-[#FFFFFF]`}
       >
-        <div className="px-4 h-14 flex items-center justify-between gap-2">
+        <div className="px-4 sm:px-6 h-14 flex items-center justify-between gap-2">
           <Link to="/home" className="min-w-0 flex items-center gap-2">
             <BrandMark variant="icon" tone="auto" size="sm" />
             <span className="font-display text-sm font-semibold tracking-tight truncate">
@@ -220,24 +231,43 @@ export const AppShell: React.FC<AppShellProps> = ({
 
           <div className="flex items-center gap-1.5 shrink-0">
             {isDecember && (
-              <button
-                type="button"
-                onClick={toggleChristmasMusic}
-                aria-pressed={christmasMusicEnabled}
-                aria-label={christmasMusicEnabled ? 'Mute Christmas music' : 'Play Christmas music'}
-                className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border transition-colors ${
-                  christmasMusicEnabled
-                    ? 'border-[#C9A24D]/65 bg-[#FFFBF2] dark:bg-[#1A2622] text-[#DC2626] dark:text-[#FDE68A]'
-                    : 'border-[#E2E8F0] dark:border-[#2E325C] text-[#52525B] dark:text-[#B9BFE3]'
-                }`}
-              >
-                {christmasMusicEnabled ? (
-                  <Music2 className="w-4 h-4" aria-hidden="true" />
-                ) : (
-                  <VolumeX className="w-4 h-4 opacity-70" aria-hidden="true" />
+              <div className="inline-flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={toggleChristmasMusic}
+                  aria-pressed={christmasMusicEnabled}
+                  aria-label={christmasMusicEnabled ? 'Mute Christmas music' : 'Play Christmas music'}
+                  title={
+                    christmasMusicEnabled
+                      ? `${currentChristmasTrack.title} (${currentChristmasTrack.vibe})`
+                      : 'Enable Christmas music'
+                  }
+                  className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border transition-colors ${
+                    christmasMusicEnabled
+                      ? 'border-[#C9A24D]/65 bg-[#FFFBF2] dark:bg-[#1A2622] text-[#DC2626] dark:text-[#FDE68A]'
+                      : 'border-[#E2E8F0] dark:border-[#2E325C] text-[#52525B] dark:text-[#B9BFE3]'
+                  }`}
+                >
+                  {christmasMusicEnabled ? (
+                    <Music2 className="w-4 h-4" aria-hidden="true" />
+                  ) : (
+                    <VolumeX className="w-4 h-4 opacity-70" aria-hidden="true" />
+                  )}
+                </button>
+                {christmasMusicEnabled && (
+                  <button
+                    type="button"
+                    onClick={nextChristmasTrack}
+                    aria-label="Next Christmas song"
+                    title="Skip to next Christmas track"
+                    className="min-h-[38px] min-w-[34px] flex items-center justify-center rounded-xl border border-[#C9A24D]/65 bg-[#FFFBF2] dark:bg-[#1A2622] text-[#0E2F23] dark:text-[#FDE68A]"
+                  >
+                    <SkipForward className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
                 )}
-              </button>
+              </div>
             )}
+            <PWAInstallButton variant="header" />
             <ThemeToggle className="!min-h-[38px] !min-w-[38px]" />
             <Link
               to="/contribute"
@@ -263,7 +293,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           role="status"
           aria-live="polite"
           className={`bg-[#18181B] text-[#FFFFFF] px-4 py-2 text-xs font-medium flex items-center justify-center gap-2 border-b border-[#27272A] ${
-            transparentHero ? 'mt-14 md:mt-[68px]' : ''
+            transparentHero ? 'mt-14 lg:mt-[68px]' : ''
           }`}
         >
           <WifiOff className="w-3.5 h-3.5 text-[#5EEAD4]" aria-hidden="true" />
@@ -338,11 +368,6 @@ export const AppShell: React.FC<AppShellProps> = ({
                     Alerts{unreadCount > 0 ? ` (${unreadCount})` : ''}
                   </Link>
                 </li>
-                <li>
-                  <Link to="/assistant" className="hover:text-[#0F766E] dark:hover:text-[#FFFFFF]">
-                    Beyond AI Assistant
-                  </Link>
-                </li>
               </ul>
             </div>
 
@@ -409,8 +434,6 @@ export const AppShell: React.FC<AppShellProps> = ({
         </div>
       </footer>
 
-      <BeyondAIFloatingTrigger />
-
       {/* Mobile Fixed 4-Tab Thumb Bar with prominent Know.Hub direct cinematic entry */}
       {!hideBottomNav && (
         <nav
@@ -457,7 +480,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         </nav>
       )}
 
-      {/* Bright Light-First Mobile Menu Drawer */}
+      {/* Bright Light-First Navigation Drawer (< 1024px) */}
       <AnimatePresence>
         {drawerOpen && (
           <motion.div
@@ -465,7 +488,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -12 }}
             transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-            className="fixed inset-0 z-50 md:hidden bg-[#FFFFFF] dark:bg-[#111424] text-[#18181B] dark:text-[#FFFFFF] flex flex-col justify-between overflow-y-auto"
+            className="fixed inset-0 z-50 lg:hidden bg-[#FFFFFF] dark:bg-[#111424] text-[#18181B] dark:text-[#FFFFFF] flex flex-col justify-between overflow-y-auto"
           >
             <div>
               <div className="px-5 h-16 flex items-center justify-between border-b border-[#E2E8F0] dark:border-[#2E325C]">
@@ -501,6 +524,12 @@ export const AppShell: React.FC<AppShellProps> = ({
                       to: '/about',
                       label: 'About',
                       active: location.pathname === '/about',
+                    },
+                    {
+                      num: '05',
+                      to: '/contribute',
+                      label: 'Post an Opportunity',
+                      active: location.pathname === '/contribute',
                     },
                   ].map((item) => (
                     <li key={item.to}>
@@ -560,7 +589,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                     { to: '/knowledge', label: 'Knowledge Hub Index' },
                     { to: '/saved', label: `Saved (${savedCount})` },
                     { to: '/tracker', label: 'Deadline Tracker' },
-                    { to: '/assistant', label: 'Beyond AI' },
+                    { to: '/calendar', label: 'Deadline Calendar' },
                     { to: '/resources', label: 'Prep Guides' },
                     { to: '/notifications', label: `Alerts (${unreadCount})` },
                     { to: '/profile', label: 'Profile' },

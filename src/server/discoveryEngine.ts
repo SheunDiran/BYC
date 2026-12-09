@@ -8,13 +8,14 @@ import {
   normalizeOpportunityCategory,
   type DiscoveryRunRecord,
   type InterestTag,
+  type Opportunity,
   type ParticipationMode,
   type RawDiscoveryRecord,
   type SourceAccessMethod,
   type SourceRegistryEntry,
   type VerificationCheckDetail,
 } from '../shared/types.ts';
-import { saveStore, type StoreData } from './store.ts';
+import { makeUniqueSlug, saveStore, type StoreData } from './store.ts';
 
 const BLOCKED_HOSTNAMES = new Set([
   'localhost',
@@ -291,11 +292,177 @@ function extractXmlTag(block: string, tag: string): string {
   return match ? stripTagsAndEntities(match[1]) : '';
 }
 
+function decodeBasicHtmlEntities(raw: string): string {
+  return raw
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .trim();
+}
+
+export function sanitizeExtractedImageUrl(
+  rawUrl: string | null | undefined,
+  baseUrl: string
+): string | null {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  const trimmed = decodeBasicHtmlEntities(rawUrl);
+  if (!trimmed || trimmed.startsWith('data:') || trimmed.startsWith('javascript:')) return null;
+  if (trimmed.includes('/src/assets/images/')) return null;
+
+  try {
+    const abs = new URL(trimmed, baseUrl);
+    if (abs.protocol !== 'http:' && abs.protocol !== 'https:') return null;
+    const host = abs.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    if (!host || BLOCKED_HOSTNAMES.has(host) || host.endsWith('.local') || host.endsWith('.internal')) {
+      return null;
+    }
+    if (net.isIP(host) && isPrivateOrReservedIp(host)) {
+      return null;
+    }
+    const lowerUrl = abs.toString().toLowerCase();
+    if (
+      /(\/1x1\.|\/pixel\.|\/spacer\.|doubleclick\.net|facebook\.com\/tr|googletagmanager\.com|favicon\.ico)/i.test(
+        lowerUrl
+      )
+    ) {
+      return null;
+    }
+    return abs.toString();
+  } catch {
+    return null;
+  }
+}
+
+function getAttr(tag: string, attrName: string): string {
+  const re = new RegExp(`\\b${attrName}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i');
+  const m = tag.match(re);
+  return m ? (m[1] ?? m[2] ?? m[3] ?? '').trim() : '';
+}
+
+export function extractImageFromHtml(html: string, baseUrl: string): string | null {
+  if (!html) return null;
+
+  const metaTags = html.match(/<meta\b[^>]*>/gi) || [];
+  const metaMatches: Record<string, string> = {};
+  for (const tag of metaTags) {
+    const prop = (getAttr(tag, 'property') || getAttr(tag, 'name') || getAttr(tag, 'itemprop')).toLowerCase();
+    const content = getAttr(tag, 'content');
+    if (prop && content && !metaMatches[prop]) {
+      metaMatches[prop] = content;
+    }
+  }
+
+  const priorityMetaKeys = [
+    'og:image:secure_url',
+    'og:image:url',
+    'og:image',
+    'twitter:image:src',
+    'twitter:image',
+    'image',
+  ];
+  for (const key of priorityMetaKeys) {
+    const candidate = sanitizeExtractedImageUrl(metaMatches[key], baseUrl);
+    if (candidate) return candidate;
+  }
+
+  const linkTags = html.match(/<link\b[^>]*>/gi) || [];
+  for (const tag of linkTags) {
+    const rel = getAttr(tag, 'rel').toLowerCase();
+    if (rel === 'image_src') {
+      const candidate = sanitizeExtractedImageUrl(getAttr(tag, 'href'), baseUrl);
+      if (candidate) return candidate;
+    }
+  }
+
+  // Fallback to first substantial content image on the source page
+  const imgTags = html.match(/<img\b[^>]*>/gi) || [];
+  for (const tag of imgTags.slice(0, 25)) {
+    const src = getAttr(tag, 'src') || getAttr(tag, 'data-src');
+    const alt = getAttr(tag, 'alt').toLowerCase();
+    const candidate = sanitizeExtractedImageUrl(src, baseUrl);
+    if (!candidate) continue;
+    const lower = candidate.toLowerCase();
+    if (
+      lower.endsWith('.svg') ||
+      /(spinner|loader|avatar|gravatar|emoji|badge|flag|sprite|pixel)/i.test(lower) ||
+      /(spinner|loader|avatar|emoji)/i.test(alt)
+    ) {
+      continue;
+    }
+    const w = Number.parseInt(getAttr(tag, 'width') || '0', 10);
+    const h = Number.parseInt(getAttr(tag, 'height') || '0', 10);
+    if ((w > 0 && w < 80) || (h > 0 && h < 80)) continue;
+    return candidate;
+  }
+
+  // Last-resort crisp high-res apple-touch-icon / large icon from official site
+  for (const tag of linkTags) {
+    const rel = getAttr(tag, 'rel').toLowerCase();
+    if (rel.includes('apple-touch-icon')) {
+      const candidate = sanitizeExtractedImageUrl(getAttr(tag, 'href'), baseUrl);
+      if (candidate) return candidate;
+    }
+  }
+
+  return null;
+}
+
+export async function fetchImageFromSourcePage(
+  pageUrl: string,
+  fallbackUrls: Array<string | undefined | null> = []
+): Promise<string | null> {
+  const seen = new Set<string>();
+  const candidates: string[] = [];
+
+  for (const raw of [pageUrl, ...fallbackUrls]) {
+    if (!raw || typeof raw !== 'string') continue;
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const canon = canonicalizeUrl(trimmed);
+    if (!seen.has(canon)) {
+      seen.add(canon);
+      candidates.push(trimmed);
+    }
+  }
+
+  // Also include root origin as fallback if deep link blocks or lacks og:image
+  try {
+    const origin = new URL(pageUrl).origin;
+    const originCanon = canonicalizeUrl(origin);
+    if (!seen.has(originCanon)) {
+      seen.add(originCanon);
+      candidates.push(origin);
+    }
+  } catch {
+    // Ignore invalid origin
+  }
+
+  for (const target of candidates.slice(0, 3)) {
+    const resp = await safeFetchPublicUrl(target, {
+      method: 'GET',
+      timeoutMs: 6500,
+      maxBytes: 420_000,
+    });
+    if (!resp.ok || !resp.body) continue;
+    const extracted = extractImageFromHtml(resp.body, resp.finalUrl || target);
+    if (!extracted) continue;
+    try {
+      await assertSafePublicUrl(extracted);
+      return extracted;
+    } catch {
+      // Skip unsafe or private image targets
+    }
+  }
+
+  return null;
+}
+
 export interface ParsedSourceItem {
   title: string;
   url: string;
   excerpt: string;
   publishedAt: string | null;
+  imageUrl?: string | null;
 }
 
 export function parseFeedOrHtmlLinks(
@@ -319,6 +486,8 @@ export function parseFeedOrHtmlLinks(
           summary?: string;
           content_text?: string;
           date_published?: string;
+          image?: string;
+          banner_image?: string;
         }>;
       };
       if (Array.isArray(json.items)) {
@@ -330,11 +499,13 @@ export function parseFeedOrHtmlLinks(
             const canon = canonicalizeUrl(abs);
             if (seenUrls.has(canon)) continue;
             seenUrls.add(canon);
+            const imgCandidate = sanitizeExtractedImageUrl(item.banner_image || item.image, abs);
             items.push({
               title: stripTagsAndEntities(item.title).slice(0, 180),
               url: abs,
               excerpt: stripTagsAndEntities(item.summary || item.content_text || '').slice(0, 1200),
               publishedAt: item.date_published || null,
+              imageUrl: imgCandidate,
             });
           } catch {
             // Skip invalid item link
@@ -346,6 +517,27 @@ export function parseFeedOrHtmlLinks(
       // Fallback below
     }
   }
+
+  const extractBlockImage = (block: string, itemBaseUrl: string): string | null => {
+    const mediaTag =
+      block.match(/<media:(?:content|thumbnail)\b[^>]*>/i)?.[0] ||
+      block.match(/<itunes:image\b[^>]*>/i)?.[0] ||
+      '';
+    if (mediaTag) {
+      const mediaUrl = sanitizeExtractedImageUrl(
+        getAttr(mediaTag, 'url') || getAttr(mediaTag, 'href'),
+        itemBaseUrl
+      );
+      if (mediaUrl) return mediaUrl;
+    }
+    const encMatch = block.match(/<enclosure\b[^>]*>/i)?.[0];
+    if (encMatch && /image\//i.test(getAttr(encMatch, 'type'))) {
+      const encUrl = sanitizeExtractedImageUrl(getAttr(encMatch, 'url'), itemBaseUrl);
+      if (encUrl) return encUrl;
+    }
+    const htmlImg = block.match(/<img\b[^>]*src=["']([^"']+)["']/i)?.[1];
+    return sanitizeExtractedImageUrl(htmlImg, itemBaseUrl);
+  };
 
   // RSS 2.0 <item> or Atom <entry>
   const rssMatches = body.match(/<item[\s>][\s\S]*?<\/item>/gi) || [];
@@ -378,6 +570,7 @@ export function parseFeedOrHtmlLinks(
           url: abs,
           excerpt: desc.slice(0, 1500),
           publishedAt: pubDate && !Number.isNaN(Date.parse(pubDate)) ? new Date(pubDate).toISOString() : null,
+          imageUrl: extractBlockImage(block, abs),
         });
       } catch {
         // Ignore invalid URL
@@ -407,6 +600,7 @@ export function parseFeedOrHtmlLinks(
           url: abs,
           excerpt: desc.slice(0, 1500),
           publishedAt: updated && !Number.isNaN(Date.parse(updated)) ? new Date(updated).toISOString() : null,
+          imageUrl: extractBlockImage(block, abs),
         });
       } catch {
         // Ignore invalid URL
@@ -435,6 +629,7 @@ export function parseFeedOrHtmlLinks(
         url: abs,
         excerpt: `${anchorText} — discovered on public page ${baseUrl}`,
         publishedAt: null,
+        imageUrl: null,
       });
     } catch {
       // Skip invalid href
@@ -596,6 +791,9 @@ function heuristicExtract(
   else if (lower.includes('conference') || lower.includes('summit')) category = 'Conferences';
   else if (lower.includes('bootcamp')) category = 'Bootcamps';
   else if (lower.includes('workshop')) category = 'Workshops';
+  else if (lower.includes('mentorship') || lower.includes('mentor cohort')) {
+    category = 'Mentorship Programmes';
+  } else if (lower.includes('accelerator')) category = 'Accelerator Programmes';
   else if (lower.includes('training programme') || lower.includes('training')) {
     category = 'Training Programmes';
   } else if (lower.includes('volunteer')) category = 'Volunteering';
@@ -603,13 +801,20 @@ function heuristicExtract(
   else if (lower.includes('entrepreneur')) category = 'Entrepreneurship Programmes';
   else if (lower.includes('exchange')) category = 'Exchange Programmes';
   else if (lower.includes('research')) category = 'Research Opportunities';
-  else if (lower.includes('student event') || lower.includes('meetup')) category = 'Student Events';
+  else if (
+    /\b(student event|meetup|party|concert|festival|hangout|mixer|devfest|showcase|gala|carnival)\b/.test(
+      lower
+    )
+  ) {
+    category = 'Student Events';
+  }
 
   let mode: ParticipationMode = 'Online';
   if (lower.includes('hybrid')) mode = 'Hybrid';
   else if (
     lower.includes('campus') ||
     lower.includes('auditorium') ||
+    lower.includes('hall') ||
     lower.includes('in-person') ||
     lower.includes('in person')
   ) {
@@ -618,6 +823,7 @@ function heuristicExtract(
 
   // Try to parse an explicit ISO or recognizable date if stated cleanly
   let deadlineAt: string | null = null;
+  let startAt: string | null = null;
   const isoMatch = cleanText.match(/\b(202[5-9]-\d{2}-\d{2})\b/);
   if (isoMatch) {
     const parsedMs = Date.parse(`${isoMatch[1]}T23:59:00+01:00`);
@@ -632,6 +838,17 @@ function heuristicExtract(
     }
   }
 
+  const eventDateMatch = cleanText.match(
+    /(?:event date|date|when|starts?|held on)[:\s-]*(\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+202[5-9]|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2},?\s+202[5-9])/i
+  );
+  if (eventDateMatch) {
+    const parsedStart = Date.parse(eventDateMatch[1]);
+    if (!Number.isNaN(parsedStart)) startAt = new Date(parsedStart).toISOString();
+  }
+
+  const venueMatch = cleanText.match(/(?:venue|location|held at)[:\s-]+([^.\n;|]{4,90})/i);
+  const extractedVenue = venueMatch ? venueMatch[1].trim() : '';
+
   const tags: InterestTag[] = [];
   if (/(tech|software|code|ai|data|hack|cloud)/i.test(lower)) tags.push('Technology');
   if (/(business|finance|startup|entrepreneur|market)/i.test(lower)) tags.push('Business');
@@ -640,9 +857,10 @@ function heuristicExtract(
   if (/(leader|fellow|youth|civic|sdg)/i.test(lower)) tags.push('Leadership');
   if (/(volunteer|community|impact)/i.test(lower)) tags.push('Community Development');
   if (/(engineer|stem|hardware)/i.test(lower)) tags.push('Engineering');
+  if (/(concert|music|creative|art|film|showcase|party)/i.test(lower)) tags.push('Creative Arts');
 
   const missing: string[] = [];
-  if (!deadlineAt) missing.push('deadline_at');
+  if (!deadlineAt && !startAt) missing.push('deadline_at');
   if (!sourceUrl) missing.push('source_url');
 
   const summary = cleanText.slice(0, 230) || `${firstLine} — discovered via ${sourceName}.`;
@@ -665,12 +883,18 @@ function heuristicExtract(
       source_url: sourceUrl,
       registration_url: sourceUrl,
       official_website: officialWebsite,
-      location: mode === 'Online' ? 'Online / Remote' : 'Verify location from source',
+      location:
+        extractedVenue || (mode === 'Online' ? 'Online / Remote' : 'Verify location from source'),
       mode,
       eligibility: 'Check official source eligibility criteria',
       fee: lower.includes('free') ? 'Free' : '',
+      start_at: startAt,
       deadline_at: deadlineAt,
+      opportunity_location: extractedVenue
+        ? { venue: extractedVenue, city: '', state: '', country: '' }
+        : null,
       interest_tags: tags.slice(0, 4),
+      interest_keywords: [],
       missing_fields: missing,
     },
   };
@@ -735,11 +959,16 @@ export async function extractOpportunityWithAIOrHeuristic(
             age_requirements: { type: Type.STRING },
             benefits_coverage: { type: Type.STRING },
             fee: { type: Type.STRING },
+            start_iso: { type: Type.STRING },
             deadline_iso: { type: Type.STRING },
+            venue: { type: Type.STRING },
+            city: { type: Type.STRING },
+            country: { type: Type.STRING },
             event_duration: { type: Type.STRING },
             required_documents: { type: Type.ARRAY, items: { type: Type.STRING } },
             application_instructions: { type: Type.STRING },
             interest_tags: { type: Type.ARRAY, items: { type: Type.STRING } },
+            interest_keywords: { type: Type.ARRAY, items: { type: Type.STRING } },
             missing_fields: { type: Type.ARRAY, items: { type: Type.STRING } },
           },
         },
@@ -755,6 +984,12 @@ export async function extractOpportunityWithAIOrHeuristic(
         ? rawMode
         : (heuristic.mode || 'Online');
 
+    const startStr = typeof parsed.start_iso === 'string' ? parsed.start_iso.trim() : '';
+    const validStart =
+      startStr && !Number.isNaN(Date.parse(startStr))
+        ? new Date(startStr).toISOString()
+        : heuristic.start_at ?? null;
+
     const deadlineStr = typeof parsed.deadline_iso === 'string' ? parsed.deadline_iso.trim() : '';
     const validDeadline =
       deadlineStr && !Number.isNaN(Date.parse(deadlineStr))
@@ -766,6 +1001,23 @@ export async function extractOpportunityWithAIOrHeuristic(
           INTEREST_TAGS.includes(t as InterestTag)
         ) as InterestTag[])
       : (heuristic.interest_tags || []);
+
+    const venue = typeof parsed.venue === 'string' ? parsed.venue.trim().slice(0, 120) : '';
+    const city = typeof parsed.city === 'string' ? parsed.city.trim().slice(0, 80) : '';
+    const country = typeof parsed.country === 'string' ? parsed.country.trim().slice(0, 80) : '';
+    const oppLocation =
+      venue || city || country
+        ? {
+            city: city || '',
+            state: '',
+            country: country || '',
+            ...(venue ? { venue } : {}),
+          }
+        : heuristic.opportunity_location ?? null;
+
+    const interestKeywords = Array.isArray(parsed.interest_keywords)
+      ? parsed.interest_keywords.map((k) => String(k).trim()).filter(Boolean).slice(0, 8)
+      : heuristic.interest_keywords || [];
 
     return {
       mode: 'gemini-structured',
@@ -798,7 +1050,9 @@ export async function extractOpportunityWithAIOrHeuristic(
         age_requirements: typeof parsed.age_requirements === 'string' ? parsed.age_requirements : undefined,
         benefits_coverage: typeof parsed.benefits_coverage === 'string' ? parsed.benefits_coverage : undefined,
         fee: String(parsed.fee || heuristic.fee || '').slice(0, 80),
+        start_at: validStart,
         deadline_at: validDeadline,
+        opportunity_location: oppLocation,
         event_duration: typeof parsed.event_duration === 'string' ? parsed.event_duration : undefined,
         required_documents: Array.isArray(parsed.required_documents)
           ? parsed.required_documents.map((x) => String(x)).filter(Boolean).slice(0, 12)
@@ -806,6 +1060,7 @@ export async function extractOpportunityWithAIOrHeuristic(
         application_instructions:
           typeof parsed.application_instructions === 'string' ? parsed.application_instructions : undefined,
         interest_tags: validTags,
+        interest_keywords: interestKeywords,
         missing_fields: Array.isArray(parsed.missing_fields)
           ? parsed.missing_fields.map((x) => String(x)).filter(Boolean)
           : heuristic.missing_fields,
@@ -978,6 +1233,7 @@ export async function inspectSingleSource(
 ): Promise<{
   newDiscoveries: number;
   duplicatesSkipped: number;
+  autoPublished: number;
   error?: string;
 }> {
   const nowIso = new Date().toISOString();
@@ -986,7 +1242,7 @@ export async function inspectSingleSource(
   if (source.access_method === 'manual_submission') {
     source.status = 'restricted';
     source.last_error = 'Restricted social/messaging source — use manual submission inbox instead of scraping.';
-    return { newDiscoveries: 0, duplicatesSkipped: 0 };
+    return { newDiscoveries: 0, duplicatesSkipped: 0, autoPublished: 0 };
   }
 
   const resp = await safeFetchPublicUrl(source.url, { method: 'GET', timeoutMs: 9000 });
@@ -996,6 +1252,7 @@ export async function inspectSingleSource(
     return {
       newDiscoveries: 0,
       duplicatesSkipped: 0,
+      autoPublished: 0,
       error: `${source.name}: ${source.last_error}`,
     };
   }
@@ -1013,6 +1270,8 @@ export async function inspectSingleSource(
 
   let newDiscoveries = 0;
   let duplicatesSkipped = 0;
+  let autoPublished = 0;
+  const existingSlugs = new Set(store.opportunities.map((o) => o.slug));
 
   for (const item of parsedItems.slice(0, 8)) {
     const canon = canonicalizeUrl(item.url);
@@ -1035,7 +1294,7 @@ export async function inspectSingleSource(
       source.organisation || source.name
     );
 
-    const verification = await runVerificationChecks(
+    const initialVerification = await runVerificationChecks(
       {
         title: extraction.extracted.title || item.title,
         organiser: extraction.extracted.organiser || source.organisation,
@@ -1051,13 +1310,144 @@ export async function inspectSingleSource(
       { checkNetwork: false }
     );
 
-    if (verification.duplicates.some((d) => d.score >= 0.92)) {
+    if (initialVerification.duplicates.some((d) => d.score >= 0.92)) {
       duplicatesSkipped += 1;
       continue;
     }
 
+    // Live-verify link reachability when initial quality & duplicate checks look strong
+    let verification = initialVerification;
+    const preCheckErrors = initialVerification.checks.some(
+      (c) => c.severity === 'error' && !c.passed
+    );
+    if (
+      !preCheckErrors &&
+      initialVerification.confidenceScore >= 85 &&
+      initialVerification.duplicates.length === 0
+    ) {
+      verification = await runVerificationChecks(
+        {
+          title: extraction.extracted.title || item.title,
+          organiser: extraction.extracted.organiser || source.organisation,
+          raw_url: item.url,
+          registration_url: extraction.extracted.registration_url || item.url,
+          summary: extraction.extracted.summary,
+          description: extraction.extracted.description,
+          deadline_at: extraction.extracted.deadline_at ?? null,
+          fee: extraction.extracted.fee,
+          raw_text: rawText,
+        },
+        store,
+        { checkNetwork: true }
+      );
+    }
+
+    const hasErrorFlag = verification.checks.some((c) => c.severity === 'error' && !c.passed);
+    const urlCheck = verification.checks.find((c) => c.check === 'link_reachability');
+    const urlLiveReachable = urlCheck ? urlCheck.passed : false;
+
+    const qualifiesForAutoPublish =
+      verification.recommendedStatus === 'verified' &&
+      verification.confidenceScore >= 85 &&
+      verification.duplicates.length === 0 &&
+      !hasErrorFlag &&
+      urlLiveReachable &&
+      (source.reliability === 'high' || verification.confidenceScore >= 90);
+
+    const discId = `disc-${crypto.randomUUID().slice(0, 10)}`;
+    const ef = extraction.extracted;
+    if (!ef.banner_url || ef.banner_url.startsWith('/src/assets/images/')) {
+      const fetchedImg =
+        item.imageUrl ||
+        (!hasErrorFlag
+          ? await fetchImageFromSourcePage(ef.source_url || item.url, [
+              ef.registration_url,
+              ef.official_website,
+            ])
+          : null);
+      ef.banner_url = fetchedImg || '';
+    }
+    const oppTitle = (ef.title || item.title || 'Student Opportunity').trim();
+    let linkedOppId: string | null = null;
+    let pipelineStatus: RawDiscoveryRecord['pipeline_status'] = verification.recommendedStatus;
+    let reviewNote =
+      source.reliability === 'high' && verification.recommendedStatus === 'verified'
+        ? 'High-reliability source checks passed; ready for moderator review.'
+        : 'Awaiting human moderator review.';
+
+    if (qualifiesForAutoPublish) {
+      const slug = makeUniqueSlug(oppTitle, existingSlugs);
+      existingSlugs.add(slug);
+      const newOpp: Opportunity = {
+        id: `opp-${crypto.randomUUID()}`,
+        slug,
+        title: oppTitle,
+        summary: ef.summary || `${oppTitle} — verified from ${source.name}.`,
+        description: ef.description || item.excerpt || oppTitle,
+        category: normalizeOpportunityCategory(ef.category),
+        organiser: ef.organiser || source.organisation || source.name,
+        institution: ef.institution || 'Multi-institution / Open',
+        banner_url: ef.banner_url || '',
+        source_url: ef.source_url || item.url,
+        registration_url: ef.registration_url || item.url,
+        official_website: ef.official_website,
+        eligibility: ef.eligibility || 'Check official source eligibility criteria',
+        eligible_countries: ef.eligible_countries,
+        academic_level: ef.academic_level,
+        eligible_courses: ef.eligible_courses,
+        age_requirements: ef.age_requirements,
+        benefits_coverage: ef.benefits_coverage,
+        event_duration: ef.event_duration,
+        qualifications: ef.qualifications || [],
+        required_skills: ef.required_skills || [],
+        required_documents: ef.required_documents || [],
+        benefits: ef.benefits || [],
+        application_instructions: ef.application_instructions || '',
+        contact_info: ef.contact_info || '',
+        opening_at: ef.opening_at ?? null,
+        start_at: ef.start_at ?? null,
+        deadline_at: ef.deadline_at ?? null,
+        location: ef.location || 'Online / Remote',
+        mode: ef.mode || 'Online',
+        fee: ef.fee || 'Free / Not specified',
+        interest_tags: (ef.interest_tags || []) as InterestTag[],
+        opportunity_location: ef.opportunity_location ?? null,
+        interest_keywords: ef.interest_keywords || [],
+        status: 'published',
+        is_sample: false,
+        featured: false,
+        is_santas_pick: false,
+        discovered_at: nowIso,
+        verification_status: 'verified',
+        evidence_urls: [item.url, source.url],
+        verification_history: [
+          {
+            timestamp: nowIso,
+            status: 'verified',
+            note: `Auto-verified (${verification.confidenceScore}% confidence) and published from ${source.name}.`,
+            actor: 'DiscoveryEngine',
+          },
+        ],
+        source_registry_id: source.id,
+        contributor_id: null,
+        rejection_reason: null,
+        verified_at: nowIso,
+        published_at: nowIso,
+        created_at: nowIso,
+        updated_at: nowIso,
+      };
+      store.opportunities.unshift(newOpp);
+      linkedOppId = newOpp.id;
+      pipelineStatus = 'published';
+      reviewNote = `Auto-verified (${verification.confidenceScore}%) and published automatically.`;
+      autoPublished += 1;
+    } else if (pipelineStatus === 'verified') {
+      // Hold unverified-network or borderline candidates in under_review queue
+      pipelineStatus = 'under_review';
+    }
+
     const record: RawDiscoveryRecord = {
-      id: `disc-${crypto.randomUUID().slice(0, 10)}`,
+      id: discId,
       source_id: source.id,
       source_name: source.name,
       raw_url: item.url,
@@ -1065,18 +1455,15 @@ export async function inspectSingleSource(
       raw_title: item.title,
       raw_excerpt: item.excerpt.slice(0, 1000),
       discovered_at: nowIso,
-      pipeline_status: verification.recommendedStatus,
+      pipeline_status: pipelineStatus,
       extractor_mode: extraction.mode,
       extracted_fields: extraction.extracted,
       verification_checks: verification.checks,
       duplicate_matches: verification.duplicates,
       evidence_urls: [item.url, source.url],
       confidence_score: verification.confidenceScore,
-      review_note:
-        source.reliability === 'high' && verification.recommendedStatus === 'verified'
-          ? 'High-reliability source checks passed; ready for moderator publish.'
-          : 'Awaiting human moderator review.',
-      opportunity_id: null,
+      review_note: reviewNote,
+      opportunity_id: linkedOppId,
       updated_at: nowIso,
     };
 
@@ -1089,7 +1476,7 @@ export async function inspectSingleSource(
     store.raw_discoveries = store.raw_discoveries.slice(0, 250);
   }
 
-  return { newDiscoveries, duplicatesSkipped };
+  return { newDiscoveries, duplicatesSkipped, autoPublished };
 }
 
 export async function runScheduledDiscoveryCycle(
@@ -1107,6 +1494,7 @@ export async function runScheduledDiscoveryCycle(
   let sourcesChecked = 0;
   let newDiscoveries = 0;
   let duplicatesSkipped = 0;
+  let autoPublished = 0;
   let expiredMarked = 0;
 
   try {
@@ -1140,6 +1528,7 @@ export async function runScheduledDiscoveryCycle(
       const result = await inspectSingleSource(src, store);
       newDiscoveries += result.newDiscoveries;
       duplicatesSkipped += result.duplicatesSkipped;
+      autoPublished += result.autoPublished;
       if (result.error) errors.push(result.error);
     }
 
@@ -1179,6 +1568,7 @@ export async function runScheduledDiscoveryCycle(
       new_discoveries: newDiscoveries,
       duplicates_skipped: duplicatesSkipped,
       verified_queued: verifiedQueued,
+      auto_published: autoPublished,
       expired_marked: expiredMarked,
       errors: errors.slice(0, 15),
     };
@@ -1191,9 +1581,65 @@ export async function runScheduledDiscoveryCycle(
       store.discovery_runs = store.discovery_runs.slice(0, 50);
     }
 
+    await enrichMissingOpportunityImages(store, { maxPerRun: 12, save: false });
+
     saveStore(store);
     return runRecord;
   } finally {
     isCycleRunning = false;
   }
+}
+
+export async function enrichMissingOpportunityImages(
+  store: StoreData,
+  opts?: { maxPerRun?: number; save?: boolean }
+): Promise<{ checked: number; updated: number }> {
+  const maxPerRun = Math.max(1, opts?.maxPerRun ?? 20);
+  let cleanedLegacy = false;
+
+  for (const opp of store.opportunities) {
+    if (opp.banner_url && opp.banner_url.startsWith('/src/assets/images/')) {
+      opp.banner_url = '';
+      cleanedLegacy = true;
+    }
+  }
+
+  const candidates = store.opportunities
+    .filter(
+      (o) =>
+        (o.status === 'published' || o.status === 'expired') &&
+        !o.is_sample &&
+        !o.banner_url &&
+        Boolean(o.source_url || o.registration_url || o.official_website)
+    )
+    .slice(0, maxPerRun);
+
+  let checked = 0;
+  let updated = 0;
+  const batchSize = 4;
+
+  for (let i = 0; i < candidates.length; i += batchSize) {
+    const batch = candidates.slice(i, i + batchSize);
+    await Promise.allSettled(
+      batch.map(async (opp) => {
+        checked += 1;
+        const primaryUrl = opp.source_url || opp.registration_url || opp.official_website || '';
+        const imageUrl = await fetchImageFromSourcePage(primaryUrl, [
+          opp.registration_url,
+          opp.official_website,
+        ]);
+        if (imageUrl) {
+          opp.banner_url = imageUrl;
+          opp.updated_at = new Date().toISOString();
+          updated += 1;
+        }
+      })
+    );
+  }
+
+  if ((cleanedLegacy || updated > 0) && opts?.save !== false) {
+    saveStore(store);
+  }
+
+  return { checked, updated };
 }

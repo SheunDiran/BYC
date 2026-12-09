@@ -4,6 +4,7 @@ import dotenv from 'dotenv';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import {
   claimInitialAdminPasscode,
@@ -52,12 +53,20 @@ import {
 } from './src/shared/types.ts';
 import {
   assertSafePublicUrl,
+  enrichMissingOpportunityImages,
+  fetchImageFromSourcePage,
   inspectSingleSource,
   runScheduledDiscoveryCycle,
   runVerificationChecks,
 } from './src/server/discoveryEngine.ts';
 import { runDigestDispatchCycle } from './src/server/digestEngine.ts';
 import {
+  buildBroadcastEmailHtml,
+  buildNewsletterConfirmationEmailHtml,
+  buildWaitlistWelcomeEmailHtml,
+} from './src/server/emailTemplates.ts';
+import {
+  computeCategoryAndPillarCounts,
   deriveOpportunityFacets,
   filterOpportunitiesList,
   sortOpportunitiesList,
@@ -92,14 +101,23 @@ import {
   studentProfileUpdateSchema,
   studentRegisterSchema,
   submissionSchema,
+  waitlistBroadcastSchema,
   waitlistSignupSchema,
 } from './src/shared/validation.ts';
 import { getKnowledgeSegmentText } from './src/data/knowledgeArticles.ts';
 
 dotenv.config();
 
+const IS_VERCEL = Boolean(process.env.VERCEL);
+
+function getWritableDataDir(...segments: string[]): string {
+  const base = IS_VERCEL ? path.resolve(os.tmpdir(), 'btc-data') : path.resolve(process.cwd(), 'data');
+  return path.resolve(base, ...segments);
+}
+
 const app = express();
 app.disable('x-powered-by');
+app.set('trust proxy', 1);
 app.use(express.json({ limit: '150kb' }));
 
 // Baseline HTTP security headers
@@ -290,13 +308,17 @@ function wrapPcmAsWavIfNeeded(buf: Buffer, mimeType?: string): Buffer {
 
 // Brand voiceover audio via Gemini TTS (cached in data/brand-intro.wav & public/brand-intro.wav)
 let brandAudioCache: Buffer | null = null;
-const BRAND_AUDIO_PATH = path.resolve(process.cwd(), 'data', 'brand-intro.wav');
+const BUNDLED_BRAND_AUDIO_PATH = path.resolve(process.cwd(), 'data', 'brand-intro.wav');
+const BRAND_AUDIO_PATH = getWritableDataDir('brand-intro.wav');
 const PUBLIC_AUDIO_PATH = path.resolve(process.cwd(), 'public', 'brand-intro.wav');
 
 app.get('/api/brand-audio', async (_req: Request, res: Response) => {
   try {
     if (!brandAudioCache && fs.existsSync(BRAND_AUDIO_PATH)) {
       brandAudioCache = fs.readFileSync(BRAND_AUDIO_PATH);
+    }
+    if (!brandAudioCache && fs.existsSync(BUNDLED_BRAND_AUDIO_PATH)) {
+      brandAudioCache = fs.readFileSync(BUNDLED_BRAND_AUDIO_PATH);
     }
     if (!brandAudioCache && fs.existsSync(PUBLIC_AUDIO_PATH)) {
       brandAudioCache = fs.readFileSync(PUBLIC_AUDIO_PATH);
@@ -358,11 +380,15 @@ app.get('/api/brand-audio', async (_req: Request, res: Response) => {
     const rawBuffer = Buffer.from(base64Audio, 'base64');
     const wavBuffer = wrapPcmAsWavIfNeeded(rawBuffer, mimeType);
 
-    const dataDir = path.dirname(BRAND_AUDIO_PATH);
-    if (!fs.existsSync(dataDir)) {
-      fs.mkdirSync(dataDir, { recursive: true });
+    try {
+      const dataDir = path.dirname(BRAND_AUDIO_PATH);
+      if (!fs.existsSync(dataDir)) {
+        fs.mkdirSync(dataDir, { recursive: true });
+      }
+      fs.writeFileSync(BRAND_AUDIO_PATH, wavBuffer);
+    } catch {
+      // Non-fatal on read-only serverless filesystems; memory cache still holds audio
     }
-    fs.writeFileSync(BRAND_AUDIO_PATH, wavBuffer);
     brandAudioCache = wavBuffer;
 
     res.setHeader('Content-Type', 'audio/wav');
@@ -422,9 +448,15 @@ app.get('/api/intro-voice/:act', async (req: Request, res: Response) => {
       return res.send(memCached);
     }
 
-    const diskPath = path.resolve(process.cwd(), 'data', `intro-voice-act-${act}.wav`);
-    if (fs.existsSync(diskPath)) {
-      const diskBuf = fs.readFileSync(diskPath);
+    const diskPath = getWritableDataDir(`intro-voice-act-${act}.wav`);
+    const bundledDiskPath = path.resolve(process.cwd(), 'data', `intro-voice-act-${act}.wav`);
+    const readableDiskPath = fs.existsSync(diskPath)
+      ? diskPath
+      : fs.existsSync(bundledDiskPath)
+        ? bundledDiskPath
+        : null;
+    if (readableDiskPath) {
+      const diskBuf = fs.readFileSync(readableDiskPath);
       if (diskBuf.length > 44) {
         introVoiceMemoryCache.set(act, diskBuf);
         res.setHeader('Content-Type', 'audio/wav');
@@ -480,11 +512,15 @@ app.get('/api/intro-voice/:act', async (req: Request, res: Response) => {
 
         const rawBuffer = Buffer.from(base64Audio, 'base64');
         const wavBuffer = wrapPcmAsWavIfNeeded(rawBuffer, mimeType);
-        const dataDir = path.dirname(diskPath);
-        if (!fs.existsSync(dataDir)) {
-          fs.mkdirSync(dataDir, { recursive: true });
+        try {
+          const dataDir = path.dirname(diskPath);
+          if (!fs.existsSync(dataDir)) {
+            fs.mkdirSync(dataDir, { recursive: true });
+          }
+          fs.writeFileSync(diskPath, wavBuffer);
+        } catch {
+          // Non-fatal on read-only serverless filesystems
         }
-        fs.writeFileSync(diskPath, wavBuffer);
         introVoiceMemoryCache.set(act, wavBuffer);
         return wavBuffer;
       })().finally(() => {
@@ -538,10 +574,16 @@ app.get('/api/knowledge/tts/:slug/:voice/:segmentId', async (req: Request, res: 
       return res.send(memCached);
     }
 
-    const ttsDir = path.resolve(process.cwd(), 'data', 'knowledge-tts');
+    const ttsDir = getWritableDataDir('knowledge-tts');
     const diskPath = path.resolve(ttsDir, `${cacheKey}.wav`);
-    if (fs.existsSync(diskPath)) {
-      const diskBuf = fs.readFileSync(diskPath);
+    const bundledDiskPath = path.resolve(process.cwd(), 'data', 'knowledge-tts', `${cacheKey}.wav`);
+    const readableDiskPath = fs.existsSync(diskPath)
+      ? diskPath
+      : fs.existsSync(bundledDiskPath)
+        ? bundledDiskPath
+        : null;
+    if (readableDiskPath) {
+      const diskBuf = fs.readFileSync(readableDiskPath);
       if (diskBuf.length > 44) {
         knowledgeTtsMemoryCache.set(cacheKey, diskBuf);
         res.setHeader('Content-Type', 'audio/wav');
@@ -597,10 +639,14 @@ app.get('/api/knowledge/tts/:slug/:voice/:segmentId', async (req: Request, res: 
 
         const rawBuffer = Buffer.from(base64Audio, 'base64');
         const wavBuffer = wrapPcmAsWavIfNeeded(rawBuffer, mimeType);
-        if (!fs.existsSync(ttsDir)) {
-          fs.mkdirSync(ttsDir, { recursive: true });
+        try {
+          if (!fs.existsSync(ttsDir)) {
+            fs.mkdirSync(ttsDir, { recursive: true });
+          }
+          fs.writeFileSync(diskPath, wavBuffer);
+        } catch {
+          // Non-fatal on read-only serverless filesystems
         }
-        fs.writeFileSync(diskPath, wavBuffer);
         if (knowledgeTtsMemoryCache.size > 120) {
           const oldest = knowledgeTtsMemoryCache.keys().next().value;
           if (oldest) knowledgeTtsMemoryCache.delete(oldest);
@@ -695,9 +741,11 @@ app.get('/api/opportunities', (req: Request, res: Response) => {
     typeof req.query[name] === 'string' ? (req.query[name] as string).trim() : '';
 
   const q = strParam('q');
+  const pillar = strParam('pillar');
   const category = strParam('category');
   const mode = strParam('mode');
   const tag = strParam('tag');
+  const timeframe = strParam('timeframe');
   const location = strParam('location');
   const locationGroup = strParam('locationGroup');
   const institution = strParam('institution');
@@ -717,9 +765,11 @@ app.get('/api/opportunities', (req: Request, res: Response) => {
 
   const filtered = filterOpportunitiesList(store.opportunities, {
     q,
+    pillar,
     category,
     mode,
     tag,
+    timeframe,
     location,
     locationGroup,
     institution,
@@ -739,17 +789,14 @@ app.get('/api/opportunities', (req: Request, res: Response) => {
   const startIdx = (safePage - 1) * limit;
   const paged = sorted.slice(startIdx, startIdx + limit);
 
-  // Compute open category counts and active facet availability from live public opportunities
+  // Compute open category counts, pillar counts, and active facet availability from live public opportunities
   const publicPool = store.opportunities.filter((o) =>
     includeClosed
       ? o.status === 'published' || o.status === 'expired' || o.status === 'cancelled'
       : o.status === 'published'
   );
 
-  const categoryCounts: Record<string, number> = {};
-  for (const cat of DEFAULT_OPPORTUNITY_CATEGORIES) {
-    categoryCounts[cat] = 0;
-  }
+  const { categoryCounts, pillarCounts } = computeCategoryAndPillarCounts(publicPool);
   const facetCounts = {
     locationGroups: {} as Record<string, number>,
     academicLevels: {} as Record<string, number>,
@@ -760,8 +807,6 @@ app.get('/api/opportunities', (req: Request, res: Response) => {
   };
 
   for (const item of publicPool) {
-    const canonicalCat = normalizeOpportunityCategory(item.category);
-    categoryCounts[canonicalCat] = (categoryCounts[canonicalCat] || 0) + 1;
     const f = deriveOpportunityFacets(item);
     for (const lg of f.locationGroups) {
       facetCounts.locationGroups[lg] = (facetCounts.locationGroups[lg] || 0) + 1;
@@ -789,6 +834,7 @@ app.get('/api/opportunities', (req: Request, res: Response) => {
     totalPages,
     hasMore: safePage < totalPages,
     categoryCounts,
+    pillarCounts,
     facetCounts,
   });
 });
@@ -1229,144 +1275,65 @@ function escapeHtml(raw: string): string {
     .replace(/'/g, '&#39;');
 }
 
-function buildWaitlistWelcomeEmailHtml(params: {
-  firstName: string;
-  fullName: string;
-  institution?: string;
-  marketingConsent: boolean;
-  appUrl: string;
-}): string {
-  const safeFirst = escapeHtml(params.firstName);
-  const safeFull = escapeHtml(params.fullName);
-  const safeInstitution = params.institution ? escapeHtml(params.institution) : '';
-  const interestsUrl = `${params.appUrl}/interests`;
-  const exploreUrl = `${params.appUrl}/home`;
-  const knowledgeUrl = `${params.appUrl}/knowledge/leadership-in-motion-sdgs?mode=cinematic`;
+function selectWaitlistMatchedOpportunities(
+  subscriber: WaitlistSubscriber,
+  opportunities: Opportunity[]
+): Opportunity[] {
+  const nowMs = Date.now();
+  const openPool = opportunities.filter(
+    (o) =>
+      o.status === 'published' &&
+      (!o.deadline_at ||
+        Number.isNaN(Date.parse(o.deadline_at)) ||
+        Date.parse(o.deadline_at) >= nowMs)
+  );
+  const wantCategories = new Set(
+    (subscriber.categories || []).map((c) => normalizeOpportunityCategory(c).toLowerCase())
+  );
+  const wantRawEvents = (subscriber.categories || []).some(
+    (c) => c.trim().toLowerCase() === 'events'
+  );
+  const wantInterests = (subscriber.interests || [])
+    .map((i) => i.trim().toLowerCase())
+    .filter(Boolean);
+  const locTokens = [subscriber.city, subscriber.state, subscriber.country]
+    .map((s) => (s || '').trim().toLowerCase())
+    .filter((s) => s.length >= 3);
 
-  return `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>You're on the list — Beyond the Classroom</title>
-</head>
-<body style="margin:0;padding:0;background-color:#F8FAFC;color:#18181B;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#F8FAFC;padding:32px 16px;">
-    <tr>
-      <td align="center">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;background-color:#FFFFFF;border-radius:24px;overflow:hidden;border:1px solid #E2E8F0;box-shadow:0 16px 40px -24px rgba(15,23,42,0.18);">
-          <!-- Top Accent Bar -->
-          <tr>
-            <td style="height:5px;background:linear-gradient(90deg,#0F766E 0%,#34D399 55%,#FF6B4A 100%);font-size:0;line-height:0;">&nbsp;</td>
-          </tr>
-          <!-- Deep Forest Emerald Hero Header -->
-          <tr>
-            <td style="background-color:#06231B;padding:34px 32px 30px 32px;text-align:left;">
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
-                <tr>
-                  <td>
-                    <span style="display:inline-block;padding:5px 12px;border-radius:999px;background-color:#0D3D30;border:1px solid rgba(52,211,153,0.35);color:#5EEAD4;font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;">
-                      Beyond the Classroom · Early Access
-                    </span>
-                  </td>
-                  <td align="right">
-                    <span style="display:inline-block;padding:5px 11px;border-radius:999px;background-color:#FF6B4A;color:#FFFFFF;font-size:11px;font-weight:700;letter-spacing:0.03em;">
-                      Waitlist Confirmed
-                    </span>
-                  </td>
-                </tr>
-              </table>
-              <h1 style="margin:20px 0 8px 0;font-size:28px;line-height:1.18;font-weight:800;color:#FFFFFF;letter-spacing:-0.02em;">
-                You're on the list, ${safeFirst}.
-              </h1>
-              <p style="margin:0;font-size:15px;line-height:1.6;color:#D1FAE5;">
-                Your next opportunity starts here. We'll keep you updated as Beyond the Classroom grows and new verified opportunities open up.
-              </p>
-            </td>
-          </tr>
-          <!-- Main Body -->
-          <tr>
-            <td style="padding:30px 32px 26px 32px;background-color:#FFFFFF;">
-              <p style="margin:0 0 18px 0;font-size:15px;line-height:1.65;color:#3F3F46;">
-                Hi <strong style="color:#18181B;">${safeFull}</strong>, welcome to the student community going beyond lectures, noticeboards, and forwarded group-chat links.
-              </p>
-              ${
-                safeInstitution
-                  ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 20px 0;background-color:#F0FDFA;border:1px solid #99F6E4;border-radius:14px;">
-                      <tr>
-                        <td style="padding:12px 16px;font-size:13px;color:#0F766E;">
-                          <strong>Campus Track Saved:</strong> ${safeInstitution} — we'll prioritise openings and events relevant to your school.
-                        </td>
-                      </tr>
-                    </table>`
-                  : ''
-              }
-              <!-- 3 Highlights -->
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 24px 0;">
-                <tr>
-                  <td style="padding:12px 14px;background-color:#F8FAFC;border:1px solid #E2E8F0;border-radius:14px;">
-                    <p style="margin:0 0 8px 0;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#0F766E;">
-                      What You Can Do Right Now
-                    </p>
-                    <p style="margin:0 0 6px 0;font-size:13.5px;line-height:1.55;color:#18181B;">
-                      <strong style="color:#0F766E;">01 ·</strong> Personalise your interests, school &amp; location in 60 seconds.
-                    </p>
-                    <p style="margin:0 0 6px 0;font-size:13.5px;line-height:1.55;color:#18181B;">
-                      <strong style="color:#0F766E;">02 ·</strong> Browse verified scholarships, internships, volunteering &amp; hackathons.
-                    </p>
-                    <p style="margin:0;font-size:13.5px;line-height:1.55;color:#18181B;">
-                      <strong style="color:#0F766E;">03 ·</strong> Experience our interactive <a href="${knowledgeUrl}" style="color:#0F766E;font-weight:600;text-decoration:underline;">Knowledge Hub</a> stories with voice narration.
-                    </p>
-                  </td>
-                </tr>
-              </table>
-              <!-- Primary CTA -->
-              <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 20px 0;">
-                <tr>
-                  <td style="border-radius:12px;background-color:#0F766E;">
-                    <a href="${interestsUrl}" style="display:inline-block;padding:13px 22px;font-size:14px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:12px;">
-                      Personalise Your Interests &rarr;
-                    </a>
-                  </td>
-                  <td style="width:12px;">&nbsp;</td>
-                  <td style="border-radius:12px;border:1px solid #E2E8F0;background-color:#FFFFFF;">
-                    <a href="${exploreUrl}" style="display:inline-block;padding:13px 18px;font-size:13px;font-weight:600;color:#18181B;text-decoration:none;border-radius:12px;">
-                      Explore Opportunities
-                    </a>
-                  </td>
-                </tr>
-              </table>
-              <p style="margin:0;font-size:12px;line-height:1.6;color:#71717A;">
-                <strong>Preference note:</strong> ${
-                  params.marketingConsent
-                    ? 'You opted in to occasional BTC newsletters and curated opportunity digests.'
-                    : 'Waitlist-only membership saved — we will not send promotional newsletters unless you opt in.'
-                }
-              </p>
-            </td>
-          </tr>
-          <!-- Footer -->
-          <tr>
-            <td style="background-color:#F8FAFC;border-top:1px solid #E2E8F0;padding:18px 32px;text-align:center;">
-              <p style="margin:0 0 4px 0;font-size:12px;font-weight:700;color:#0F766E;">
-                Beyond the Classroom
-              </p>
-              <p style="margin:0;font-size:11.5px;color:#71717A;">
-                Discover opportunities. Go further.
-              </p>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
+  const scored = openPool.map((opp) => {
+    let score = opp.is_santas_pick ? 2 : opp.featured ? 1 : 0;
+    const catLower = normalizeOpportunityCategory(opp.category).toLowerCase();
+    const rawLower = opp.category.trim().toLowerCase();
+    if (wantCategories.has(catLower)) score += 6;
+    if (
+      wantRawEvents &&
+      (catLower === 'student events' || catLower === 'conferences' || rawLower === 'events')
+    ) {
+      score += 6;
+    }
+    const haystack = `${opp.title} ${opp.summary} ${(opp.interest_tags || []).join(' ')}`.toLowerCase();
+    for (const interest of wantInterests) {
+      if (haystack.includes(interest)) score += 4;
+    }
+    const locStr = `${opp.location} ${opp.institution} ${opp.mode}`.toLowerCase();
+    for (const loc of locTokens) {
+      if (locStr.includes(loc)) score += 3;
+    }
+    if (opp.mode === 'Online') score += 1;
+    return { opp, score };
+  });
+
+  return scored
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3)
+    .map((entry) => entry.opp);
 }
+
 
 async function dispatchWaitlistWelcomeEmail(
   subscriber: WaitlistSubscriber,
-  req: Request
+  req: Request,
+  options?: { matchedOpportunities?: Opportunity[]; unsubscribeToken?: string }
 ): Promise<boolean> {
   const resendKey = process.env.RESEND_API_KEY?.trim();
   if (!resendKey) return false;
@@ -1377,13 +1344,33 @@ async function dispatchWaitlistWelcomeEmail(
     process.env.APP_URL?.trim()?.replace(/\/+$/, '') ||
     `${req.protocol}://${req.get('host') || 'localhost:3000'}`;
   const firstName = subscriber.full_name.split(/\s+/)[0] || subscriber.full_name;
+  const matched = (options?.matchedOpportunities || []).slice(0, 3);
+  const unsubscribeUrl = options?.unsubscribeToken
+    ? `${appUrl}/api/newsletter/unsubscribe?token=${encodeURIComponent(options.unsubscribeToken)}`
+    : undefined;
+
   const html = buildWaitlistWelcomeEmailHtml({
     firstName,
     fullName: subscriber.full_name,
     institution: subscriber.institution,
+    categories: subscriber.categories,
+    interests: subscriber.interests,
+    matchedOpportunities: matched,
     marketingConsent: subscriber.marketing_consent,
+    unsubscribeUrl,
     appUrl,
   });
+
+  const matchedText =
+    matched.length > 0
+      ? [
+          '',
+          'Top opportunities matched for your track:',
+          ...matched.map(
+            (o) => `- ${o.title} (${o.category}) — ${appUrl}/opportunities/${o.slug}`
+          ),
+        ]
+      : [];
 
   try {
     const resp = await fetch('https://api.resend.com/emails', {
@@ -1401,15 +1388,17 @@ async function dispatchWaitlistWelcomeEmail(
           `You're on the list, ${firstName}!`,
           '',
           `Hi ${subscriber.full_name},`,
-          "We'll keep you updated as Beyond the Classroom grows and new verified opportunities become available.",
+          "We've saved your preferences and lined up verified opportunities on Beyond the Classroom.",
           subscriber.institution ? `Institution saved: ${subscriber.institution}` : '',
+          ...matchedText,
           '',
-          `Personalise your interests: ${appUrl}/interests`,
-          `Explore opportunities: ${appUrl}/home`,
+          `Explore opportunities: ${appUrl}/opportunities`,
+          `Update your interests: ${appUrl}/interests`,
           '',
           subscriber.marketing_consent
-            ? 'Newsletter preference: Opted in to occasional updates.'
+            ? 'Newsletter preference: Opted in to personalised alerts & announcements.'
             : 'Newsletter preference: Waitlist-only (no promotional emails).',
+          unsubscribeUrl ? `Unsubscribe: ${unsubscribeUrl}` : '',
         ]
           .filter(Boolean)
           .join('\n'),
@@ -1436,11 +1425,23 @@ async function dispatchNewsletterEmail(
   const verifyLink = sub.verification_token
     ? `${appUrl}/api/newsletter/verify?token=${encodeURIComponent(sub.verification_token)}`
     : appUrl;
+  const preferencesUrl = `${appUrl}/notifications#newsletter-card-section`;
   const unsubLink = sub.unsubscribe_token
     ? `${appUrl}/api/newsletter/unsubscribe?token=${encodeURIComponent(sub.unsubscribe_token)}`
-    : `${appUrl}/notifications#newsletter-card-section`;
+    : preferencesUrl;
   const categorySummary =
     sub.categories.length > 0 ? sub.categories.join(', ') : 'All verified categories';
+
+  const html = buildNewsletterConfirmationEmailHtml({
+    firstName: sub.first_name,
+    frequency: sub.frequency,
+    categories: sub.categories,
+    location: sub.location,
+    verifyUrl: verifyLink,
+    preferencesUrl,
+    unsubscribeUrl: unsubLink,
+    appUrl,
+  });
 
   try {
     const resp = await fetch('https://api.resend.com/emails', {
@@ -1453,6 +1454,7 @@ async function dispatchNewsletterEmail(
         from: fromEmail,
         to: [sub.email],
         subject: 'Confirm your Beyond the Classroom opportunity updates',
+        html,
         text: [
           `Hi ${sub.first_name},`,
           '',
@@ -2896,6 +2898,8 @@ app.post('/api/waitlist', rateLimit(15, 10 * 60 * 1000), async (req: Request, re
     country: data.country.trim(),
     state: data.state.trim(),
     city: data.city.trim(),
+    categories: Array.from(new Set((data.categories || []).map((c) => c.trim()).filter(Boolean))),
+    interests: Array.from(new Set((data.interests || []).map((i) => i.trim()).filter(Boolean))),
     marketing_consent: Boolean(data.marketing_consent),
     status: 'active',
     source: data.source.trim() || 'landing_waitlist',
@@ -2905,6 +2909,7 @@ app.post('/api/waitlist', rateLimit(15, 10 * 60 * 1000), async (req: Request, re
 
   store.waitlist_subscribers.unshift(subscriber);
 
+  let unsubscribeToken: string | undefined;
   // Only add a separate newsletter consent record when the user explicitly opted in
   if (subscriber.marketing_consent) {
     const locationSummary = [subscriber.city, subscriber.state, subscriber.country]
@@ -2914,13 +2919,14 @@ app.post('/api/waitlist', rateLimit(15, 10 * 60 * 1000), async (req: Request, re
       (n) => n.email.toLowerCase() === normalizedEmail
     );
     if (!existingNl) {
+      unsubscribeToken = crypto.randomBytes(18).toString('hex');
       store.newsletter.unshift({
         id: `nl-${crypto.randomUUID()}`,
         first_name: subscriber.full_name.split(/\s+/)[0] || subscriber.full_name,
         email: normalizedEmail,
         consent: true,
-        categories: data.categories || [],
-        interests: data.interests || [],
+        categories: subscriber.categories || [],
+        interests: subscriber.interests || [],
         location: locationSummary,
         frequency: 'weekly',
         notify_matching_opportunities: true,
@@ -2929,7 +2935,7 @@ app.post('/api/waitlist', rateLimit(15, 10 * 60 * 1000), async (req: Request, re
         notify_saved_updates: true,
         notify_weekly_digest: true,
         verified: false,
-        unsubscribe_token: crypto.randomBytes(18).toString('hex'),
+        unsubscribe_token: unsubscribeToken,
         last_digest_sent_at: null,
         sent_opportunity_ids: [],
         source: 'waitlist_opt_in',
@@ -2938,17 +2944,25 @@ app.post('/api/waitlist', rateLimit(15, 10 * 60 * 1000), async (req: Request, re
       });
     } else {
       existingNl.consent = true;
-      if (data.categories?.length) existingNl.categories = data.categories;
-      if (data.interests?.length) existingNl.interests = data.interests;
+      if (subscriber.categories?.length) existingNl.categories = subscriber.categories;
+      if (subscriber.interests?.length) existingNl.interests = subscriber.interests;
       if (locationSummary) existingNl.location = locationSummary;
+      if (!existingNl.unsubscribe_token) {
+        existingNl.unsubscribe_token = crypto.randomBytes(18).toString('hex');
+      }
+      unsubscribeToken = existingNl.unsubscribe_token;
       existingNl.updated_at = nowIso;
     }
   }
 
   saveStore(store);
 
+  const matchedOpportunities = selectWaitlistMatchedOpportunities(subscriber, store.opportunities);
   const emailServiceConfigured = Boolean(process.env.RESEND_API_KEY?.trim());
-  const emailDispatched = await dispatchWaitlistWelcomeEmail(subscriber, req);
+  const emailDispatched = await dispatchWaitlistWelcomeEmail(subscriber, req, {
+    matchedOpportunities,
+    unsubscribeToken,
+  });
 
   return res.status(201).json({
     ok: true,
@@ -2957,14 +2971,17 @@ app.post('/api/waitlist', rateLimit(15, 10 * 60 * 1000), async (req: Request, re
       full_name: subscriber.full_name,
       email: subscriber.email,
       institution: subscriber.institution,
+      categories: subscriber.categories,
+      interests: subscriber.interests,
       marketing_consent: subscriber.marketing_consent,
       status: subscriber.status,
       created_at: subscriber.created_at,
     },
+    matchedOpportunitiesCount: matchedOpportunities.length,
     emailServiceConfigured,
     emailDispatched,
     message:
-      "You're on the list! We'll keep you updated as BTC grows and new opportunities become available.",
+      "You're on the list! We've saved your preferences and lined up verified opportunities for you.",
   });
 });
 
@@ -3127,6 +3144,131 @@ app.get('/api/admin/analytics', requireAdmin, (_req: Request, res: Response) => 
   return res.json(computeAdminAnalytics(store));
 });
 
+app.post('/api/admin/waitlist/broadcast', requireAdmin, async (req: Request, res: Response) => {
+  const parsed = waitlistBroadcastSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: parsed.error.issues[0]?.message || 'Check your announcement details.',
+      fieldErrors: parsed.error.flatten().fieldErrors,
+    });
+  }
+
+  const store = getStore();
+  const { subject, headline, message, ctaLabel, ctaUrl, audience, festiveTheme } = parsed.data;
+  const appUrl =
+    process.env.APP_URL?.trim()?.replace(/\/+$/, '') ||
+    `${req.protocol}://${req.get('host') || 'localhost:3000'}`;
+  const resolvedCtaUrl = ctaUrl || `${appUrl}/opportunities`;
+
+  const unsubscribedEmails = new Set(
+    store.waitlist_subscribers
+      .filter((w) => w.status === 'unsubscribed')
+      .map((w) => w.email.toLowerCase())
+  );
+
+  // Deduplicate consenting recipients across waitlist & newsletter lists
+  const recipients = new Map<string, { email: string; name: string; unsubscribeUrl?: string }>();
+  for (const w of store.waitlist_subscribers) {
+    const email = w.email.trim().toLowerCase();
+    if (!email || w.status === 'unsubscribed') continue;
+    if (audience === 'opted_in' && !w.marketing_consent) continue;
+    recipients.set(email, {
+      email,
+      name: w.full_name.split(/\s+/)[0] || w.full_name || 'Student',
+    });
+  }
+  for (const nl of store.newsletter) {
+    const email = nl.email.trim().toLowerCase();
+    if (!email || !nl.consent || unsubscribedEmails.has(email)) continue;
+    const unsubUrl = nl.unsubscribe_token
+      ? `${appUrl}/api/newsletter/unsubscribe?token=${encodeURIComponent(nl.unsubscribe_token)}`
+      : `${appUrl}/notifications`;
+    const existing = recipients.get(email);
+    recipients.set(email, {
+      email,
+      name: existing?.name || nl.first_name || 'Student',
+      unsubscribeUrl: unsubUrl,
+    });
+  }
+
+  const targetList = Array.from(recipients.values());
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  const fromEmail =
+    process.env.RESEND_FROM_EMAIL?.trim() ||
+    'Beyond the Classroom <onboarding@resend.dev>';
+
+  let sentCount = 0;
+  let failedCount = 0;
+  const emailServiceConfigured = Boolean(resendKey);
+
+  if (resendKey && targetList.length > 0) {
+    for (const recipient of targetList) {
+      const html = buildBroadcastEmailHtml({
+        recipientName: recipient.name,
+        headline,
+        message,
+        ctaLabel,
+        ctaUrl: resolvedCtaUrl,
+        festiveTheme,
+        unsubscribeUrl: recipient.unsubscribeUrl,
+        appUrl,
+      });
+      try {
+        const resp = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${resendKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            from: fromEmail,
+            to: [recipient.email],
+            subject,
+            html,
+            text: [
+              headline,
+              '',
+              `Hi ${recipient.name},`,
+              '',
+              message,
+              '',
+              `${ctaLabel}: ${resolvedCtaUrl}`,
+              recipient.unsubscribeUrl ? `Unsubscribe: ${recipient.unsubscribeUrl}` : '',
+            ]
+              .filter(Boolean)
+              .join('\n'),
+          }),
+        });
+        if (resp.ok) sentCount += 1;
+        else failedCount += 1;
+      } catch {
+        failedCount += 1;
+      }
+    }
+  }
+
+  appendAuditLog(store, {
+    action: 'waitlist_broadcast_sent',
+    target_type: 'subscriber',
+    target_id: 'broadcast',
+    target_label: subject,
+    note: emailServiceConfigured
+      ? `Targeted ${targetList.length} recipients (${sentCount} sent, ${failedCount} failed).`
+      : `Previewed for ${targetList.length} recipients (RESEND_API_KEY not configured).`,
+    actor: 'Moderator',
+  });
+  saveStore(store);
+
+  return res.json({
+    ok: true,
+    emailServiceConfigured,
+    dryRun: !emailServiceConfigured,
+    totalTargets: targetList.length,
+    sentCount,
+    failedCount,
+  });
+});
+
 // ============================================================
 // DISCOVERY ENGINE, SOURCE REGISTRY, SEASONAL & CURATED CONTENT
 // ============================================================
@@ -3278,7 +3420,9 @@ app.post('/api/admin/sources/:id/check', requireAdmin, async (req: Request, res:
     target_type: 'source',
     target_id: source.id,
     target_label: source.name,
-    note: result.error || `${result.newDiscoveries} discovered, ${result.duplicatesSkipped} skipped`,
+    note:
+      result.error ||
+      `${result.newDiscoveries} discovered, ${result.autoPublished} auto-published, ${result.duplicatesSkipped} skipped`,
     actor: 'Moderator',
   });
   saveStore(store);
@@ -3294,7 +3438,7 @@ app.post('/api/admin/discovery/run', requireAdmin, async (_req: Request, res: Re
       target_type: 'discovery',
       target_id: run.id,
       target_label: `Checked ${run.sources_checked} sources`,
-      note: `${run.new_discoveries} discovered · ${run.expired_marked} expired`,
+      note: `${run.new_discoveries} discovered · ${run.auto_published || 0} auto-published · ${run.expired_marked} expired`,
       actor: 'Moderator',
     });
     saveStore(store);
@@ -3389,8 +3533,17 @@ app.post(
       return res.json({ discovery: disc });
     }
 
-    // Publish into live catalog
+    // Publish into live catalog (enrich real source image if missing)
     const ef = disc.extracted_fields;
+    let resolvedBanner = ef.banner_url || '';
+    if (!resolvedBanner || resolvedBanner.startsWith('/src/assets/images/')) {
+      resolvedBanner =
+        (await fetchImageFromSourcePage(ef.source_url || disc.raw_url, [
+          ef.registration_url,
+          ef.official_website,
+        ])) || '';
+      ef.banner_url = resolvedBanner;
+    }
     const existingSlugs = new Set(store.opportunities.map((o) => o.slug));
     const title = (ef.title || disc.raw_title || 'Student Opportunity').trim();
     const opp: Opportunity = {
@@ -3402,7 +3555,7 @@ app.post(
       category: normalizeOpportunityCategory(ef.category),
       organiser: ef.organiser || disc.source_name,
       institution: ef.institution || 'Multi-institution / Open',
-      banner_url: ef.banner_url || '',
+      banner_url: resolvedBanner,
       source_url: ef.source_url || disc.raw_url,
       registration_url: ef.registration_url || disc.raw_url,
       official_website: ef.official_website,
@@ -3474,6 +3627,21 @@ app.post(
     return res.json({ discovery: disc, opportunity: opp });
   }
 );
+
+app.post('/api/admin/opportunities/refresh-images', requireAdmin, async (_req: Request, res: Response) => {
+  const store = getStore();
+  const result = await enrichMissingOpportunityImages(store, { maxPerRun: 30, save: true });
+  appendAuditLog(store, {
+    action: 'opportunity_images_refreshed',
+    target_type: 'opportunity',
+    target_id: 'batch',
+    target_label: `Checked ${result.checked} sites · updated ${result.updated} images`,
+    note: 'Fetched real source website images (og:image / twitter:image)',
+    actor: 'Moderator',
+  });
+  saveStore(store);
+  return res.json(result);
+});
 
 app.patch('/api/admin/seasonal', requireAdmin, (req: Request, res: Response) => {
   const parsed = seasonalConfigSchema.safeParse(req.body);
@@ -3570,10 +3738,30 @@ app.delete('/api/admin/content/:id', requireAdmin, (req: Request, res: Response)
 
 // Protected Digest Preview & Dispatch Endpoints (Part 11)
 function resolveAppBaseUrl(req: Request): string {
-  return (
-    process.env.APP_URL?.trim()?.replace(/\/+$/, '') ||
-    `${req.protocol}://${req.get('host') || 'localhost:3000'}`
-  );
+  const configured = process.env.APP_URL?.trim()?.replace(/\/+$/, '');
+  if (configured && configured !== 'MY_APP_URL') {
+    return configured;
+  }
+  const forwardedHost = (req.headers['x-forwarded-host'] as string)?.split(',')[0]?.trim();
+  const forwardedProto = (req.headers['x-forwarded-proto'] as string)?.split(',')[0]?.trim();
+  if (forwardedHost) {
+    return `${forwardedProto || 'https'}://${forwardedHost}`;
+  }
+  const vercelUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL;
+  if (vercelUrl) {
+    return `https://${vercelUrl.replace(/^https?:\/\//, '').replace(/\/+$/, '')}`;
+  }
+  return `${req.protocol}://${req.get('host') || 'localhost:3000'}`;
+}
+
+function hasValidCronAuthorization(req: Request): boolean {
+  const cronSecret = process.env.CRON_SECRET?.trim();
+  if (!cronSecret) return false;
+  const authHeader = req.headers.authorization || '';
+  const expected = `Bearer ${cronSecret}`;
+  const a = crypto.createHash('sha256').update(authHeader).digest();
+  const b = crypto.createHash('sha256').update(expected).digest();
+  return crypto.timingSafeEqual(a, b);
 }
 
 app.get('/api/admin/digest/preview', requireAdmin, async (req: Request, res: Response) => {
@@ -3607,10 +3795,8 @@ app.post('/api/admin/digest/send', requireAdmin, async (req: Request, res: Respo
   return res.json(summary);
 });
 
-app.post('/api/cron/digest', async (req: Request, res: Response, next: NextFunction) => {
-  const cronSecret = process.env.CRON_SECRET?.trim();
-  const authHeader = req.headers.authorization || '';
-  if (cronSecret && authHeader === `Bearer ${cronSecret}`) {
+async function handleCronDigest(req: Request, res: Response) {
+  if (hasValidCronAuthorization(req)) {
     const store = getStore();
     const summary = await runDigestDispatchCycle(store, resolveAppBaseUrl(req), {
       dryRun: false,
@@ -3624,13 +3810,14 @@ app.post('/api/cron/digest', async (req: Request, res: Response, next: NextFunct
     });
     return res.json({ ok: true, ...summary });
   });
-});
+}
+
+app.get('/api/cron/digest', handleCronDigest);
+app.post('/api/cron/digest', handleCronDigest);
 
 // Protected Cron endpoint (can be called by Cloud Scheduler / Vercel Cron / GitHub Actions with CRON_SECRET)
-app.post('/api/cron/discovery', async (req: Request, res: Response, next: NextFunction) => {
-  const cronSecret = process.env.CRON_SECRET?.trim();
-  const authHeader = req.headers.authorization || '';
-  if (cronSecret && authHeader === `Bearer ${cronSecret}`) {
+async function handleCronDiscovery(req: Request, res: Response) {
+  const execute = async () => {
     try {
       const store = getStore();
       const run = await runScheduledDiscoveryCycle(store, 'cron_api');
@@ -3640,19 +3827,15 @@ app.post('/api/cron/discovery', async (req: Request, res: Response, next: NextFu
         error: err instanceof Error ? err.message : 'Discovery cycle busy.',
       });
     }
+  };
+  if (hasValidCronAuthorization(req)) {
+    return execute();
   }
-  return requireAdmin(req, res, async () => {
-    try {
-      const store = getStore();
-      const run = await runScheduledDiscoveryCycle(store, 'cron_api');
-      return res.json({ ok: true, run });
-    } catch (err) {
-      return res.status(409).json({
-        error: err instanceof Error ? err.message : 'Discovery cycle busy.',
-      });
-    }
-  });
-});
+  return requireAdmin(req, res, execute);
+}
+
+app.get('/api/cron/discovery', handleCronDiscovery);
+app.post('/api/cron/discovery', handleCronDiscovery);
 
 // Student Account Registration & Login + Backend Personalisation Persistence
 app.post('/api/auth/register', rateLimit(12, 10 * 60 * 1000), (req: Request, res: Response) => {
@@ -3866,26 +4049,6 @@ async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';
 
   if (!isProd) {
-    // Self-heal any browser holding a stale dev Service Worker from earlier builds
-    app.get(['/dev-sw.js', '/sw.js'], (_req: Request, res: Response) => {
-      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
-      res.setHeader('Cache-Control', 'no-store, max-age=0');
-      res.send(
-        [
-          "self.addEventListener('install', () => self.skipWaiting());",
-          "self.addEventListener('activate', (event) => {",
-          '  event.waitUntil(',
-          '    caches.keys()',
-          '      .then((keys) => Promise.all(keys.map((key) => caches.delete(key))))',
-          '      .then(() => self.registration.unregister())',
-          "      .then(() => self.clients.matchAll({ type: 'window' }))",
-          '      .then((clients) => clients.forEach((client) => client.navigate(client.url)))',
-          '  );',
-          '});',
-        ].join('\n')
-      );
-    });
-
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -3927,6 +4090,24 @@ async function startServer() {
   });
 
   if (process.env.NODE_ENV !== 'test' && process.env.BTC_DISABLE_SCHEDULER !== 'true') {
+    const imageStartupTimer = setTimeout(() => {
+      void enrichMissingOpportunityImages(getStore(), { maxPerRun: 25, save: true }).catch((err) => {
+        console.error('Startup image enrichment failed:', err instanceof Error ? err.message : err);
+      });
+    }, 2_500);
+    if (typeof imageStartupTimer.unref === 'function') {
+      imageStartupTimer.unref();
+    }
+
+    const startupTimer = setTimeout(() => {
+      void runScheduledDiscoveryCycle(getStore(), 'scheduled').catch((err) => {
+        console.error('Initial background discovery cycle failed:', err instanceof Error ? err.message : err);
+      });
+    }, 20_000);
+    if (typeof startupTimer.unref === 'function') {
+      startupTimer.unref();
+    }
+
     const intervalMs = 30 * 60 * 1000;
     const timer = setInterval(() => {
       void runScheduledDiscoveryCycle(getStore(), 'scheduled').catch((err) => {
@@ -3939,7 +4120,11 @@ async function startServer() {
   }
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+if (!IS_VERCEL && process.env.NODE_ENV !== 'test') {
+  startServer().catch((err) => {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  });
+}
+
+export default app;

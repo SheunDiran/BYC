@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   ChevronDown,
@@ -29,8 +29,10 @@ import {
 import { deriveInAppUpdates } from '../lib/updates.ts';
 import { INITIAL_CATEGORIES } from '../server/seedData.ts';
 import {
+  CATEGORY_PILLARS,
   DEFAULT_OPPORTUNITY_CATEGORIES,
   PARTICIPATION_MODES,
+  findCategoryPillar,
   normalizeOpportunityCategory,
   type CategoryEntry,
   type Opportunity,
@@ -40,12 +42,8 @@ const PAGE_LIMIT = 10;
 
 const FEATURED_TRACKS = [
   'Scholarships',
-  'Fellowships',
-  'Internships',
   'Hackathons',
-  'Training Programmes',
-  'Volunteering',
-  'Competitions',
+  'Events',
 ];
 
 const LOCATION_GROUP_OPTIONS = [
@@ -134,6 +132,8 @@ const EVENT_CHALLENGE_CATEGORIES = new Set([
 
 export const ExplorerPage: React.FC = () => {
   const location = useLocation();
+  const navigate = useNavigate();
+  const { pillarSlug } = useParams<{ pillarSlug?: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const {
     preferences,
@@ -150,14 +150,26 @@ export const ExplorerPage: React.FC = () => {
 
   const initialQ = searchParams.get('q') || '';
   const initialLocation = searchParams.get('location') || '';
+  const initialPillar = pillarSlug || searchParams.get('pillar') || 'all';
+  const initialTag = searchParams.get('tag') || '';
+  const initialTimeframe = searchParams.get('timeframe') || 'all';
 
   const [q, setQ] = useState(initialQ);
   const [debouncedQ, setDebouncedQ] = useState(initialQ);
   const [searchFocused, setSearchFocused] = useState(false);
 
+  const [pillar, setPillar] = useState(() => {
+    const resolved = findCategoryPillar(initialPillar);
+    return resolved ? resolved.slug : 'all';
+  });
+  const [tagFilter, setTagFilter] = useState(initialTag);
+  const [timeframe, setTimeframe] = useState(initialTimeframe);
+
   const [category, setCategory] = useState(() => {
-    const raw = searchParams.get('category') || 'All';
-    return raw === 'All' ? 'All' : normalizeOpportunityCategory(raw);
+    const raw = (searchParams.get('category') || 'All').trim();
+    if (raw === 'All') return 'All';
+    if (raw.toLowerCase() === 'events') return 'Events';
+    return normalizeOpportunityCategory(raw);
   });
   const [institution, setInstitution] = useState(searchParams.get('institution') || 'All');
   const [institutionType, setInstitutionType] = useState(searchParams.get('institutionType') || 'All');
@@ -184,6 +196,7 @@ export const ExplorerPage: React.FC = () => {
   const [total, setTotal] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [categoryCounts, setCategoryCounts] = useState<Record<string, number>>({});
+  const [pillarCounts, setPillarCounts] = useState<Record<string, number>>({});
   const [facetCounts, setFacetCounts] = useState<OpportunityFacetCounts>(EMPTY_FACETS);
 
   const [categories, setCategories] = useState<CategoryEntry[]>(INITIAL_CATEGORIES);
@@ -196,6 +209,18 @@ export const ExplorerPage: React.FC = () => {
 
   const searchContainerRef = useRef<HTMLDivElement | null>(null);
   const categoryMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const resolved = findCategoryPillar(pillarSlug || searchParams.get('pillar'));
+    const nextSlug = resolved ? resolved.slug : 'all';
+    if (pillarSlug && resolved && pillar !== resolved.slug) {
+      setPillar(resolved.slug);
+      setCategory('All');
+      setPage(1);
+    } else if (!pillarSlug && !searchParams.get('pillar') && pillar !== 'all' && nextSlug === 'all') {
+      setPillar('all');
+    }
+  }, [pillarSlug]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -245,6 +270,9 @@ export const ExplorerPage: React.FC = () => {
   useEffect(() => {
     const next = new URLSearchParams();
     if (debouncedQ.trim()) next.set('q', debouncedQ.trim());
+    if (!pillarSlug && pillar !== 'all') next.set('pillar', pillar);
+    if (tagFilter.trim()) next.set('tag', tagFilter.trim());
+    if (timeframe !== 'all') next.set('timeframe', timeframe);
     if (category !== 'All') next.set('category', category);
     if (institution !== 'All') next.set('institution', institution);
     if (institutionType !== 'All') next.set('institutionType', institutionType);
@@ -264,13 +292,17 @@ export const ExplorerPage: React.FC = () => {
       const qs = next.toString();
       window.sessionStorage.setItem(
         'btc_last_explore_url',
-        qs ? `/opportunities?${qs}` : '/opportunities'
+        qs ? `${location.pathname}?${qs}` : location.pathname
       );
     } catch {
       // Ignore storage errors cleanly
     }
   }, [
     debouncedQ,
+    pillar,
+    pillarSlug,
+    tagFilter,
+    timeframe,
     category,
     institution,
     institutionType,
@@ -284,6 +316,7 @@ export const ExplorerPage: React.FC = () => {
     experienceLevel,
     includeClosed,
     sort,
+    location.pathname,
     setSearchParams,
   ]);
 
@@ -303,6 +336,9 @@ export const ExplorerPage: React.FC = () => {
     fetchOpportunitiesPaginated(
       {
         q: debouncedQ.trim() || undefined,
+        pillar: pillar !== 'all' ? pillar : undefined,
+        tag: tagFilter.trim() || undefined,
+        timeframe: timeframe !== 'all' ? timeframe : undefined,
         category,
         institution,
         institutionType,
@@ -326,6 +362,7 @@ export const ExplorerPage: React.FC = () => {
         setTotal(res.total);
         setHasMore(res.hasMore);
         setCategoryCounts(res.categoryCounts);
+        if (res.pillarCounts) setPillarCounts(res.pillarCounts);
         setFacetCounts(res.facetCounts);
         setOpportunities((prev) => {
           if (page === 1) return res.opportunities;
@@ -354,6 +391,9 @@ export const ExplorerPage: React.FC = () => {
     };
   }, [
     debouncedQ,
+    pillar,
+    tagFilter,
+    timeframe,
     category,
     institution,
     institutionType,
@@ -442,9 +482,26 @@ export const ExplorerPage: React.FC = () => {
     setPage(1);
   };
 
+  const activePillar = useMemo(
+    () => (pillar !== 'all' ? findCategoryPillar(pillar) : null),
+    [pillar]
+  );
+
+  const selectPillar = (nextSlug: string) => {
+    setPillar(nextSlug);
+    setCategory('All');
+    setPage(1);
+    if (pillarSlug) {
+      navigate(nextSlug === 'all' ? '/opportunities' : `/opportunities/category/${nextSlug}`);
+    }
+  };
+
   const resetFilters = () => {
     setQ('');
     setDebouncedQ('');
+    setPillar('all');
+    setTagFilter('');
+    setTimeframe('all');
     setCategory('All');
     setInstitution('All');
     setInstitutionType('All');
@@ -460,10 +517,34 @@ export const ExplorerPage: React.FC = () => {
     setIncludeClosed(false);
     setSort('closing_soon');
     setPage(1);
+    if (pillarSlug) {
+      navigate('/opportunities');
+    }
   };
 
   const activeFilterChips = useMemo(() => {
     const chips: { key: string; label: string; onRemove: () => void }[] = [];
+    if (activePillar) {
+      chips.push({
+        key: 'pillar',
+        label: `${activePillar.code} · ${activePillar.shortTitle}`,
+        onRemove: () => selectPillar('all'),
+      });
+    }
+    if (tagFilter.trim()) {
+      chips.push({
+        key: 'tag',
+        label: `#${tagFilter.trim()}`,
+        onRemove: () => applyFilterChange(setTagFilter, ''),
+      });
+    }
+    if (timeframe !== 'all') {
+      chips.push({
+        key: 'timeframe',
+        label: `Window: ${timeframe}`,
+        onRemove: () => applyFilterChange(setTimeframe, 'all'),
+      });
+    }
     if (debouncedQ.trim()) {
       chips.push({
         key: 'q',
@@ -565,6 +646,9 @@ export const ExplorerPage: React.FC = () => {
     }
     return chips;
   }, [
+    activePillar,
+    tagFilter,
+    timeframe,
     debouncedQ,
     category,
     locationGroup,
@@ -663,6 +747,26 @@ export const ExplorerPage: React.FC = () => {
 
   const FilterControlsGrid = () => (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+      <div>
+        <label htmlFor="filter-pillar" className="block text-xs font-semibold text-[#1C1917] dark:text-[#F4F6FF] mb-1.5">
+          Category pillar
+        </label>
+        <select
+          id="filter-pillar"
+          value={pillar}
+          onChange={(e) => selectPillar(e.target.value)}
+          className="w-full min-h-[42px] rounded-xl border border-[#E5E0D5] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#111424] px-3 text-xs sm:text-sm text-[#1C1917] dark:text-[#F4F6FF]"
+        >
+          <option value="all">All {CATEGORY_PILLARS.length} pillars</option>
+          {CATEGORY_PILLARS.map((p) => (
+            <option key={p.slug} value={p.slug}>
+              {p.shortTitle}
+              {pillarCounts[p.slug] !== undefined ? ` (${pillarCounts[p.slug]})` : ''}
+            </option>
+          ))}
+        </select>
+      </div>
+
       <div>
         <label htmlFor="filter-mode" className="block text-xs font-semibold text-[#1C1917] dark:text-[#F4F6FF] mb-1.5">
           Delivery mode
@@ -881,39 +985,41 @@ export const ExplorerPage: React.FC = () => {
       unreadCount={unreadCount}
       savedCount={savedIds.length}
     >
-      {/* Clean Editorial Directory Masthead */}
+      {/* Clean Editorial Directory Masthead / Category Landing Header */}
       <section className="bg-[#FBF9F5] dark:bg-[#0E1220] border-b border-[#E5E0D5] dark:border-[#24294A] transition-colors">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 sm:py-14">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-            <div className="space-y-3 max-w-3xl">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#0F766E] dark:text-[#5EEAD4]">
-                Verified Opportunity Index
-              </p>
-              <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight leading-[1.08] text-[#1C1917] dark:text-[#FFFFFF] text-balance">
-                Opportunities organised by path, deadline, and merit.
-              </h1>
-              <p className="text-sm sm:text-base text-[#57534E] dark:text-[#B9BFE3] leading-relaxed max-w-2xl">
-                Every listing is source-verified against official portals with stated eligibility, transparent funding terms, and West Africa Time deadlines.
-              </p>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12">
+          <div className="space-y-3 max-w-3xl">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-[#0F766E] dark:text-[#5EEAD4]">
+              {activePillar ? (
+                <>
+                  <Link to="/opportunities" onClick={() => selectPillar('all')} className="hover:underline">
+                    Opportunity Index
+                  </Link>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    Pillar {activePillar.code} · {activePillar.shortTitle}
+                  </span>
+                </>
+              ) : (
+                <span>Verified Opportunity Index</span>
+              )}
             </div>
-
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono tabular-nums text-[#57534E] dark:text-[#B9BFE3] shrink-0">
-              <span className="font-semibold text-[#1C1917] dark:text-[#FFFFFF]">
-                {loading ? 'Loading index...' : `${total} active matching`}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>{allCategoryNames.length} tracks</span>
-              <span aria-hidden="true">·</span>
-              <Link to="/calendar" className="text-[#0F766E] dark:text-[#5EEAD4] hover:underline font-sans font-semibold">
-                Deadline Calendar →
-              </Link>
-            </div>
+            <h1 className="font-display text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight leading-[1.08] text-[#1C1917] dark:text-[#FFFFFF] text-balance">
+              {activePillar
+                ? activePillar.title
+                : 'Opportunities organised by path, deadline, and merit.'}
+            </h1>
+            <p className="text-sm sm:text-base text-[#57534E] dark:text-[#B9BFE3] leading-relaxed max-w-2xl">
+              {activePillar
+                ? activePillar.description
+                : 'Every listing is source-verified against official portals with stated eligibility, transparent funding terms, and West Africa Time deadlines.'}
+            </p>
           </div>
 
           {/* Unified Command Search + Track Selector + Layout Tabs */}
-          <div className="mt-8 space-y-4">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <div ref={searchContainerRef} className="relative flex-1 min-w-[240px]">
+          <div className="mt-7 space-y-4">
+            <div className="flex flex-col lg:flex-row lg:items-center gap-2.5">
+              <div ref={searchContainerRef} className="relative flex-1 min-w-0">
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -1082,87 +1188,89 @@ export const ExplorerPage: React.FC = () => {
                 </AnimatePresence>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setFiltersOpen((v) => !v)}
-                aria-expanded={filtersOpen}
-                className={`min-h-[46px] px-4 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap ${
-                  filtersOpen || activeFilterChips.length > 0
-                    ? 'border-[#0F766E] bg-[#ECFDF5] dark:bg-[#0D382B] text-[#0F766E] dark:text-[#5EEAD4]'
-                    : 'border-[#D6CEBE] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#171A30] text-[#1C1917] dark:text-[#FFFFFF] hover:border-[#0F766E]'
-                }`}
-              >
-                <SlidersHorizontal className="w-4 h-4" />
-                <span>
-                  Refine{activeFilterChips.length > 0 ? ` (${activeFilterChips.length})` : ''}
-                </span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setFiltersOpen((v) => !v)}
+                  aria-expanded={filtersOpen}
+                  className={`min-h-[46px] px-3.5 sm:px-4 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 ${
+                    filtersOpen || activeFilterChips.length > 0
+                      ? 'border-[#0F766E] bg-[#ECFDF5] dark:bg-[#0D382B] text-[#0F766E] dark:text-[#5EEAD4]'
+                      : 'border-[#D6CEBE] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#171A30] text-[#1C1917] dark:text-[#FFFFFF] hover:border-[#0F766E]'
+                  }`}
+                >
+                  <SlidersHorizontal className="w-4 h-4 shrink-0" />
+                  <span>
+                    Refine{activeFilterChips.length > 0 ? ` (${activeFilterChips.length})` : ''}
+                  </span>
+                </button>
 
-              <label htmlFor="explore-sort" className="sr-only">
-                Sort opportunities
-              </label>
-              <select
-                id="explore-sort"
-                value={sort}
-                onChange={(e) => applyFilterChange(setSort, e.target.value)}
-                className="min-h-[46px] rounded-xl border border-[#D6CEBE] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#171A30] px-3 text-xs sm:text-sm font-medium text-[#1C1917] dark:text-[#FFFFFF]"
-              >
-                <option value="closing_soon">Sort: Closing soonest</option>
-                <option value="relevance">Sort: Most relevant</option>
-                <option value="recently_added">Sort: Recently added</option>
-                <option value="newest">Sort: Newest verified</option>
-                <option value="deadline_furthest">Sort: Deadline furthest</option>
-                <option value="alphabetical">Sort: Alphabetical (A–Z)</option>
-              </select>
+                <label htmlFor="explore-sort" className="sr-only">
+                  Sort opportunities
+                </label>
+                <select
+                  id="explore-sort"
+                  value={sort}
+                  onChange={(e) => applyFilterChange(setSort, e.target.value)}
+                  className="min-h-[46px] rounded-xl border border-[#D6CEBE] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#171A30] px-3 text-xs sm:text-sm font-medium text-[#1C1917] dark:text-[#FFFFFF] shrink-0"
+                >
+                  <option value="closing_soon">Sort: Closing soonest</option>
+                  <option value="relevance">Sort: Most relevant</option>
+                  <option value="recently_added">Sort: Recently added</option>
+                  <option value="newest">Sort: Newest verified</option>
+                  <option value="deadline_furthest">Sort: Deadline furthest</option>
+                  <option value="alphabetical">Sort: Alphabetical (A–Z)</option>
+                </select>
 
-              {/* Clean Segmented Layout Switch */}
-              <div
-                role="tablist"
-                aria-label="Opportunity layout"
-                className="inline-flex items-center p-1 rounded-xl border border-[#D6CEBE] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#171A30]"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={viewMode === 'curated'}
-                  onClick={() => setViewMode('curated')}
-                  className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                    viewMode === 'curated'
-                      ? 'bg-[#0F766E] text-[#FFFFFF]'
-                      : 'text-[#57534E] dark:text-[#B9BFE3] hover:text-[#1C1917]'
-                  }`}
+                {/* Clean Segmented Layout Switch */}
+                <div
+                  role="tablist"
+                  aria-label="Opportunity layout"
+                  className="inline-flex items-center p-1 rounded-xl border border-[#D6CEBE] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#171A30] shrink-0"
                 >
-                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Curated</span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={viewMode === 'grid'}
-                  onClick={() => setViewMode('grid')}
-                  className={`min-h-[36px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                    viewMode === 'grid'
-                      ? 'bg-[#0F766E] text-[#FFFFFF]'
-                      : 'text-[#57534E] dark:text-[#B9BFE3] hover:text-[#1C1917]'
-                  }`}
-                >
-                  <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span className="hidden sm:inline">Grid</span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={viewMode === 'row'}
-                  onClick={() => setViewMode('row')}
-                  className={`min-h-[36px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                    viewMode === 'row'
-                      ? 'bg-[#0F766E] text-[#FFFFFF]'
-                      : 'text-[#57534E] dark:text-[#B9BFE3] hover:text-[#1C1917]'
-                  }`}
-                >
-                  <List className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span className="hidden sm:inline">Index</span>
-                </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={viewMode === 'curated'}
+                    onClick={() => setViewMode('curated')}
+                    className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                      viewMode === 'curated'
+                        ? 'bg-[#0F766E] text-[#FFFFFF]'
+                        : 'text-[#57534E] dark:text-[#B9BFE3] hover:text-[#1C1917]'
+                    }`}
+                  >
+                    <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Curated</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={viewMode === 'grid'}
+                    onClick={() => setViewMode('grid')}
+                    className={`min-h-[36px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                      viewMode === 'grid'
+                        ? 'bg-[#0F766E] text-[#FFFFFF]'
+                        : 'text-[#57534E] dark:text-[#B9BFE3] hover:text-[#1C1917]'
+                    }`}
+                  >
+                    <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">Grid</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={viewMode === 'row'}
+                    onClick={() => setViewMode('row')}
+                    className={`min-h-[36px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                      viewMode === 'row'
+                        ? 'bg-[#0F766E] text-[#FFFFFF]'
+                        : 'text-[#57534E] dark:text-[#B9BFE3] hover:text-[#1C1917]'
+                    }`}
+                  >
+                    <List className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">Index</span>
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -1218,7 +1326,7 @@ export const ExplorerPage: React.FC = () => {
                   <span>
                     {category !== 'All' && !FEATURED_TRACKS.includes(category)
                       ? category
-                      : `All ${allCategoryNames.length} categories`}
+                      : 'All'}
                   </span>
                   <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
@@ -1230,32 +1338,54 @@ export const ExplorerPage: React.FC = () => {
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: 4 }}
                       transition={{ duration: 0.14 }}
-                      className="absolute left-0 sm:right-0 sm:left-auto top-[calc(100%+6px)] z-30 w-72 sm:w-96 max-h-80 overflow-y-auto rounded-2xl border border-[#D6CEBE] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#171A30] shadow-xl p-2 grid grid-cols-1 sm:grid-cols-2 gap-1"
+                      className="absolute left-0 sm:right-0 sm:left-auto top-[calc(100%+6px)] z-30 w-72 sm:w-96 max-h-80 overflow-y-auto rounded-2xl border border-[#D6CEBE] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#171A30] shadow-xl p-2 space-y-1.5"
                     >
-                      {allCategoryNames.map((catName) => {
-                        const count = categoryCounts[catName] || 0;
-                        const active = category === catName;
-                        return (
-                          <button
-                            key={catName}
-                            type="button"
-                            onClick={() => {
-                              applyFilterChange(setCategory, catName);
-                              setAllCategoriesMenuOpen(false);
-                            }}
-                            className={`px-3 py-2 rounded-xl text-xs text-left flex items-center justify-between gap-2 transition-colors ${
-                              active
-                                ? 'bg-[#0F766E] text-[#FFFFFF] font-semibold'
-                                : 'text-[#1C1917] dark:text-[#FFFFFF] hover:bg-[#F5F2EA] dark:hover:bg-[#1E2340]'
-                            }`}
-                          >
-                            <span className="truncate">{catName}</span>
-                            <span className="font-mono text-[11px] opacity-75 tabular-nums">
-                              {count}
-                            </span>
-                          </button>
-                        );
-                      })}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          applyFilterChange(setCategory, 'All');
+                          setAllCategoriesMenuOpen(false);
+                        }}
+                        className={`w-full px-3 py-2 rounded-xl text-xs text-left flex items-center justify-between gap-2 transition-colors ${
+                          category === 'All'
+                            ? 'bg-[#0F766E] text-[#FFFFFF] font-semibold'
+                            : 'text-[#1C1917] dark:text-[#FFFFFF] hover:bg-[#F5F2EA] dark:hover:bg-[#1E2340]'
+                        }`}
+                      >
+                        <span>All Open Opportunities</span>
+                        <span className="font-mono text-[11px] opacity-75 tabular-nums">
+                          {totalCategoryPoolCount}
+                        </span>
+                      </button>
+
+                      <div className="border-t border-[#E5E0D5] dark:border-[#24294A] pt-1.5 grid grid-cols-1 sm:grid-cols-2 gap-1">
+                        {allCategoryNames
+                          .filter((catName) => !FEATURED_TRACKS.includes(catName))
+                          .map((catName) => {
+                            const count = categoryCounts[catName] || 0;
+                            const active = category === catName;
+                            return (
+                              <button
+                                key={catName}
+                                type="button"
+                                onClick={() => {
+                                  applyFilterChange(setCategory, catName);
+                                  setAllCategoriesMenuOpen(false);
+                                }}
+                                className={`px-3 py-2 rounded-xl text-xs text-left flex items-center justify-between gap-2 transition-colors ${
+                                  active
+                                    ? 'bg-[#0F766E] text-[#FFFFFF] font-semibold'
+                                    : 'text-[#1C1917] dark:text-[#FFFFFF] hover:bg-[#F5F2EA] dark:hover:bg-[#1E2340]'
+                                }`}
+                              >
+                                <span className="truncate">{catName}</span>
+                                <span className="font-mono text-[11px] opacity-75 tabular-nums">
+                                  {count}
+                                </span>
+                              </button>
+                            );
+                          })}
+                      </div>
                     </motion.div>
                   )}
                 </AnimatePresence>
@@ -1376,7 +1506,7 @@ export const ExplorerPage: React.FC = () => {
                 <div className="flex items-baseline justify-between border-b border-[#E5E0D5] dark:border-[#24294A] pb-3">
                   <div>
                     <p className="font-mono text-[11px] font-semibold uppercase tracking-widest text-[#0F766E] dark:text-[#5EEAD4]">
-                      01 / Priority Spotlight
+                      01 · Priority Spotlight
                     </p>
                     <h2 id="section-spotlight" className="font-display text-xl sm:text-2xl font-bold text-[#1C1917] dark:text-[#FFFFFF]">
                       Featured deadline this week
@@ -1399,8 +1529,8 @@ export const ExplorerPage: React.FC = () => {
               <section aria-labelledby="section-closing-soon" className="space-y-4">
                 <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[#E5E0D5] dark:border-[#24294A] pb-3">
                   <div>
-                    <p className="font-mono text-[11px] font-semibold uppercase tracking-widest text-[#FF6B4A]">
-                      02 / Closing Soon
+                    <p className="font-mono text-[11px] font-semibold uppercase tracking-widest text-[#B45309] dark:text-[#FBBF24]">
+                      02 · Closing Soon
                     </p>
                     <h2 id="section-closing-soon" className="font-display text-xl sm:text-2xl font-bold text-[#1C1917] dark:text-[#FFFFFF]">
                       Deadlines approaching within 14 days
@@ -1435,7 +1565,7 @@ export const ExplorerPage: React.FC = () => {
                 <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[#E5E0D5] dark:border-[#24294A] pb-3">
                   <div>
                     <p className="font-mono text-[11px] font-semibold uppercase tracking-widest text-[#0F766E] dark:text-[#5EEAD4]">
-                      03 / Academic &amp; Financial Support
+                      03 · Academic &amp; Financial Support
                     </p>
                     <h2 id="section-scholarships" className="font-display text-xl sm:text-2xl font-bold text-[#1C1917] dark:text-[#FFFFFF]">
                       Scholarships, grants &amp; funded study
@@ -1470,7 +1600,7 @@ export const ExplorerPage: React.FC = () => {
                 <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[#E5E0D5] dark:border-[#24294A] pb-3">
                   <div>
                     <p className="font-mono text-[11px] font-semibold uppercase tracking-widest text-[#0F766E] dark:text-[#5EEAD4]">
-                      04 / Career, Fellowships &amp; Research
+                      04 · Career, Fellowships &amp; Research
                     </p>
                     <h2 id="section-fellowships" className="font-display text-xl sm:text-2xl font-bold text-[#1C1917] dark:text-[#FFFFFF]">
                       Internships, fellowships &amp; graduate programmes
@@ -1504,7 +1634,7 @@ export const ExplorerPage: React.FC = () => {
                 <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[#E5E0D5] dark:border-[#24294A] pb-3">
                   <div>
                     <p className="font-mono text-[11px] font-semibold uppercase tracking-widest text-[#0F766E] dark:text-[#5EEAD4]">
-                      05 / Competitions, Skill Tracks &amp; Civic Impact
+                      05 · Competitions, Skill Tracks &amp; Civic Impact
                     </p>
                     <h2 id="section-community" className="font-display text-xl sm:text-2xl font-bold text-[#1C1917] dark:text-[#FFFFFF]">
                       Hackathons, bootcamps, competitions &amp; volunteering

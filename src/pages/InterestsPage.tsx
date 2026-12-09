@@ -23,6 +23,7 @@ import {
   type InstitutionLocationValue,
 } from '../components/InstitutionLocationPicker.tsx';
 import { useSeasonal } from '../context/SeasonalContext.tsx';
+import { useWaitlistModal } from '../context/WaitlistContext.tsx';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
 import { useAuthSession } from '../hooks/useAuthContext.tsx';
 import {
@@ -63,6 +64,7 @@ export const InterestsPage: React.FC = () => {
   } = useAppStorage();
   const { studentToken, studentUser, setStudentSession } = useAuthSession();
   const { config: seasonalConfig } = useSeasonal();
+  const { openWaitlistModal } = useWaitlistModal();
   const isDecember = seasonalConfig.december_mode_enabled;
 
   const [step, setStep] = useState<number>(() => {
@@ -495,12 +497,13 @@ export const InterestsPage: React.FC = () => {
                     >
                       Explore first
                     </button>
-                    <Link
-                      to="/home#waitlist"
+                    <button
+                      type="button"
+                      onClick={() => openWaitlistModal('interests_onboarding')}
                       className="min-h-[46px] px-5 rounded-xl border border-[#FF6B4A]/45 bg-[#FFF4F0] dark:bg-[#2D1B1A] text-sm font-semibold text-[#C2410C] dark:text-[#FF8A70] hover:border-[#FF6B4A] inline-flex items-center gap-1.5"
                     >
                       <span>Join the Waitlist</span>
-                    </Link>
+                    </button>
                   </div>
                   <button
                     type="button"

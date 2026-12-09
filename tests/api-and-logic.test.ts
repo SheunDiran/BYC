@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildOpportunityIcs } from '../src/lib/calendar.ts';
+import { KNOWLEDGE_ARTICLES } from '../src/data/knowledgeArticles.ts';
+import {
+  buildArticlePdfFilename,
+  estimatePdfSectionTitles,
+  sanitizePdfText,
+} from '../src/lib/knowledgePdfHelpers.ts';
 import {
   CV_READINESS_CATEGORIES,
   TOTAL_CV_CHECKLIST_ITEMS,
@@ -10,6 +16,7 @@ import {
 } from '../src/lib/cvReadiness.ts';
 import { formatWatDate, getTimeGreeting, getVerifiedRemainingTime } from '../src/lib/dates.ts';
 import {
+  computeCategoryAndPillarCounts,
   deriveOpportunityFacets,
   filterOpportunitiesList,
   findRelatedOpportunities,
@@ -27,11 +34,14 @@ import { deriveInAppUpdates } from '../src/lib/updates.ts';
 import {
   assertSafePublicUrl,
   canonicalizeUrl,
+  extractImageFromHtml,
   findMultiFactorDuplicates,
   isPrivateOrReservedIp,
   parseFeedOrHtmlLinks,
   runVerificationChecks,
+  sanitizeExtractedImageUrl,
 } from '../src/server/discoveryEngine.ts';
+import { CHRISTMAS_PLAYLIST } from '../src/lib/christmasMusic.ts';
 import {
   buildDigestEmailHtml,
   buildDigestEmailText,
@@ -39,13 +49,22 @@ import {
   selectDigestItemsForSubscriber,
 } from '../src/server/digestEngine.ts';
 import {
+  buildBroadcastEmailHtml,
+  buildNewsletterConfirmationEmailHtml,
+  buildWaitlistWelcomeEmailHtml,
+} from '../src/server/emailTemplates.ts';
+import {
   INITIAL_CATEGORIES,
   INITIAL_SAMPLE_OPPORTUNITIES,
   INITIAL_SEASONAL_CONFIG,
   INITIAL_SOURCE_REGISTRY,
 } from '../src/server/seedData.ts';
 import {
+  CATEGORY_PILLARS,
   DEFAULT_OPPORTUNITY_CATEGORIES,
+  findCategoryPillar,
+  getCategoryPillarBySubcategory,
+  isEventOrExperienceOpportunity,
   normalizeOpportunityCategory,
 } from '../src/shared/types.ts';
 import {
@@ -60,6 +79,7 @@ import {
   studentProfileUpdateSchema,
   studentRegisterSchema,
   submissionSchema,
+  waitlistBroadcastSchema,
   waitlistSignupSchema,
 } from '../src/shared/validation.ts';
 
@@ -1056,6 +1076,369 @@ test('Part 11 digestEngine filters by consent, cooldown, deduplication, location
   assert.equal(drySummary.skippedConsent, 1);
 });
 
+test('Events track filter matches Student Events and Conferences together', () => {
+  const futureDeadline = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
+  const samplePool = [
+    { ...INITIAL_SAMPLE_OPPORTUNITIES[0], id: 'ev-1', category: 'Student Events', deadline_at: futureDeadline, status: 'published' as const },
+    { ...INITIAL_SAMPLE_OPPORTUNITIES[0], id: 'ev-2', category: 'Conferences', deadline_at: futureDeadline, status: 'published' as const },
+    { ...INITIAL_SAMPLE_OPPORTUNITIES[0], id: 'ev-3', category: 'Scholarships', deadline_at: futureDeadline, status: 'published' as const },
+  ];
+  const filtered = filterOpportunitiesList(samplePool, { category: 'Events' });
+  assert.deepEqual(
+    filtered.map((o) => o.id),
+    ['ev-1', 'ev-2']
+  );
+});
 
+test('waitlistBroadcastSchema and waitlistSignupSchema enforce safe input bounds', () => {
+  const goodWaitlist = waitlistSignupSchema.safeParse({
+    full_name: 'Adaeze Nwosu',
+    email: 'adaeze@university.edu.ng',
+    categories: ['Scholarships', 'Events'],
+    interests: ['AI & Tech', 'Leadership'],
+    marketing_consent: true,
+  });
+  assert.equal(goodWaitlist.success, true);
 
+  const badBroadcast = waitlistBroadcastSchema.safeParse({
+    subject: 'Hi',
+    headline: 'Live',
+    message: 'Too short',
+  });
+  assert.equal(badBroadcast.success, false);
 
+  const goodBroadcast = waitlistBroadcastSchema.safeParse({
+    subject: 'December Party Era is Live!',
+    headline: 'Celebrate & Discover Verified Opportunities',
+    message: 'Our platform is live with festive student events, scholarships, and hackathons.',
+    audience: 'opted_in',
+    festiveTheme: true,
+  });
+  assert.equal(goodBroadcast.success, true);
+});
+
+test('computeAdminAnalytics tallies waitlist category and interest preferences into topInterests', () => {
+  const analytics = computeAdminAnalytics({
+    waitlist_subscribers: [
+      {
+        id: 'wl-a1',
+        full_name: 'Tunde Bello',
+        email: 'tunde@example.com',
+        institution: 'UNILAG',
+        country: 'Nigeria',
+        state: 'Lagos',
+        city: 'Lagos',
+        categories: ['Scholarships', 'Events'],
+        interests: ['AI & Tech', 'Leadership'],
+        marketing_consent: true,
+        status: 'active',
+        source: 'home_hero',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+    ],
+    newsletter: [],
+    users: [],
+    contributors: [],
+    opportunities: [],
+    submissions: [],
+    reports: [],
+  });
+  const labels = analytics.topInterests.map((i) => i.label);
+  assert.ok(labels.includes('Scholarships'));
+  assert.ok(labels.includes('AI & Tech'));
+
+  const cloudAnalytics = computeCloudAdminAnalytics(
+    [
+      {
+        id: 'wl-c1',
+        full_name: 'Amaka Obi',
+        email: 'amaka@example.com',
+        institution: 'UNN',
+        country: 'Nigeria',
+        state: 'Enugu',
+        city: 'Nsukka',
+        categories: ['Hackathons'],
+        interests: ['Software & Product'],
+        marketing_consent: true,
+        status: 'active',
+        source: 'home_hero',
+        createdAtIso: new Date().toISOString(),
+      },
+    ],
+    []
+  );
+  assert.ok(cloudAnalytics.topInterests.some((i) => i.label === 'Hackathons'));
+});
+
+test('sanitizeExtractedImageUrl rejects unsafe schemes, AI assets, private IPs, and tracking pixels', () => {
+  const base = 'https://opportunities.example.org/events/lagos';
+  assert.equal(
+    sanitizeExtractedImageUrl('/media/banner-hero.jpg', base),
+    'https://opportunities.example.org/media/banner-hero.jpg'
+  );
+  assert.equal(sanitizeExtractedImageUrl('javascript:alert(1)', base), null);
+  assert.equal(sanitizeExtractedImageUrl('data:image/png;base64,AAAA', base), null);
+  assert.equal(sanitizeExtractedImageUrl('/src/assets/images/hero_scholarship.jpg', base), null);
+  assert.equal(sanitizeExtractedImageUrl('http://127.0.0.1/internal.png', base), null);
+  assert.equal(sanitizeExtractedImageUrl('https://pixel.example.org/1x1.gif', base), null);
+});
+
+test('extractImageFromHtml extracts og:image, twitter:image, and real img fallback while skipping SVG/tiny icons', () => {
+  const base = 'https://scholarships.example.org/program';
+
+  const ogHtml = `
+    <html><head>
+      <meta content="/assets/share-card.png" property="og:image" />
+      <meta property="og:image:secure_url" content="https://cdn.example.org/secure-hero.jpg" />
+    </head></html>
+  `;
+  assert.equal(extractImageFromHtml(ogHtml, base), 'https://cdn.example.org/secure-hero.jpg');
+
+  const reversedAttrOgHtml = `
+    <html><head>
+      <meta content="/images/official-poster.webp" property="og:image" />
+    </head></html>
+  `;
+  assert.equal(
+    extractImageFromHtml(reversedAttrOgHtml, base),
+    'https://scholarships.example.org/images/official-poster.webp'
+  );
+
+  const twitterHtml = `
+    <html><head>
+      <meta name="twitter:image" content="https://scholarships.example.org/tw-banner.jpg" />
+    </head></html>
+  `;
+  assert.equal(
+    extractImageFromHtml(twitterHtml, base),
+    'https://scholarships.example.org/tw-banner.jpg'
+  );
+
+  const imgFallbackHtml = `
+    <html><body>
+      <img src="/icons/logo.svg" alt="logo" />
+      <img src="/icons/tiny.png" width="32" height="32" />
+      <img src="/uploads/conference-stage.jpg" width="1200" height="630" alt="Conference" />
+    </body></html>
+  `;
+  assert.equal(
+    extractImageFromHtml(imgFallbackHtml, base),
+    'https://scholarships.example.org/uploads/conference-stage.jpg'
+  );
+});
+
+test('parseFeedOrHtmlLinks extracts imageUrl from RSS media tags and JSON Feed banner_image', () => {
+  const rss = `
+    <rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
+      <channel>
+        <item>
+          <title>2026 Lagos Youth Innovation Scholarship</title>
+          <link>https://foundation.example.org/lagos-scholarship</link>
+          <description>Open for undergraduate students.</description>
+          <media:content url="https://foundation.example.org/assets/lagos-hero.jpg" medium="image" />
+        </item>
+        <item>
+          <title>Student Hackathon Finals 2026</title>
+          <link>https://hack.example.org/finals</link>
+          <enclosure url="/images/hack-poster.png" type="image/png" />
+        </item>
+      </channel>
+    </rss>
+  `;
+  const rssItems = parseFeedOrHtmlLinks(rss, 'https://hack.example.org/feed.xml', 'application/rss+xml', 'rss');
+  assert.equal(rssItems.length, 2);
+  assert.equal(rssItems[0].imageUrl, 'https://foundation.example.org/assets/lagos-hero.jpg');
+  assert.equal(rssItems[1].imageUrl, 'https://hack.example.org/images/hack-poster.png');
+
+  const jsonFeed = JSON.stringify({
+    version: 'https://jsonfeed.org/version/1.1',
+    items: [
+      {
+        id: '1',
+        title: 'Global Youth Summit 2026',
+        url: 'https://summit.example.org/2026',
+        summary: 'Annual global summit.',
+        banner_image: 'https://summit.example.org/hero.jpg',
+      },
+    ],
+  });
+  const jsonItems = parseFeedOrHtmlLinks(jsonFeed, 'https://summit.example.org/feed.json', 'application/feed+json', 'json_feed');
+  assert.equal(jsonItems.length, 1);
+  assert.equal(jsonItems[0].imageUrl, 'https://summit.example.org/hero.jpg');
+});
+
+test('CHRISTMAS_PLAYLIST provides 6 distinct multi-bar rotating festive arrangements', () => {
+  assert.equal(CHRISTMAS_PLAYLIST.length, 6);
+  const titles = new Set<string>();
+  for (const track of CHRISTMAS_PLAYLIST) {
+    assert.ok(track.id && track.title.trim().length > 0);
+    titles.add(track.title);
+    assert.equal(track.bars.length, 8);
+    assert.ok(track.loopsBeforeNext >= 1);
+    for (const bar of track.bars) {
+      assert.ok(bar.chord.length > 0);
+      assert.equal(bar.steps.length, 8);
+    }
+  }
+  assert.equal(titles.size, 6);
+});
+
+test('emailTemplates render editorial HTML with XSS escaping, HTTPS thumbnails, and safe CTAs', () => {
+  const sampleOpp = {
+    ...INITIAL_SAMPLE_OPPORTUNITIES[0],
+    banner_url: 'https://cdn.example.org/official-banner.jpg',
+  };
+  const legacyOpp = {
+    ...INITIAL_SAMPLE_OPPORTUNITIES[0],
+    id: 'opp-legacy-ai',
+    slug: 'opp-legacy-ai',
+    banner_url: '/src/assets/images/old_ai.jpg',
+  };
+
+  const welcomeHtml = buildWaitlistWelcomeEmailHtml({
+    firstName: 'Seun <Admin>',
+    fullName: 'Seun <Admin>',
+    institution: 'University of Lagos',
+    categories: ['Scholarships', 'Events'],
+    interests: ['AI & Tech'],
+    matchedOpportunities: [sampleOpp, legacyOpp],
+    marketingConsent: true,
+    unsubscribeUrl: 'https://btc.example.com/api/newsletter/unsubscribe?token=abc',
+    appUrl: 'https://btc.example.com/',
+  });
+  assert.ok(welcomeHtml.includes('Seun &lt;Admin&gt;'));
+  assert.equal(welcomeHtml.includes('<Admin>'), false);
+  assert.ok(welcomeHtml.includes('https://cdn.example.org/official-banner.jpg'));
+  assert.equal(welcomeHtml.includes('/src/assets/images/old_ai.jpg'), false);
+  assert.ok(welcomeHtml.includes('https://btc.example.com/opportunities'));
+
+  const confirmHtml = buildNewsletterConfirmationEmailHtml({
+    firstName: 'Ada',
+    frequency: 'weekly',
+    categories: ['Hackathons'],
+    location: 'Abuja',
+    verifyUrl: 'https://btc.example.com/api/newsletter/verify?token=t1',
+    preferencesUrl: 'https://btc.example.com/notifications#newsletter-card-section',
+    unsubscribeUrl: 'https://btc.example.com/api/newsletter/unsubscribe?token=t2',
+    appUrl: 'https://btc.example.com',
+  });
+  assert.ok(confirmHtml.includes('Confirm Opportunity Alerts'));
+  assert.ok(confirmHtml.includes('https://btc.example.com/api/newsletter/verify?token=t1'));
+
+  const broadcastHtml = buildBroadcastEmailHtml({
+    recipientName: 'Tunde',
+    headline: 'December Party Era Live',
+    message: 'Line 1\nLine 2 <script>',
+    ctaLabel: 'Open Events',
+    ctaUrl: 'https://btc.example.com/opportunities?category=Events',
+    festiveTheme: true,
+    appUrl: 'https://btc.example.com',
+  });
+  assert.ok(broadcastHtml.includes('Line 1<br/>Line 2 &lt;script&gt;'));
+  assert.equal(broadcastHtml.includes('<script>'), false);
+});
+
+test('CATEGORY_PILLARS cover all 22 default categories and have live seed listings in all 7 pillars', () => {
+  assert.equal(CATEGORY_PILLARS.length, 7);
+  const coveredCategories = new Set<string>();
+  for (const pillar of CATEGORY_PILLARS) {
+    assert.ok(findCategoryPillar(pillar.slug)?.slug === pillar.slug);
+    assert.ok(findCategoryPillar(pillar.title)?.slug === pillar.slug);
+    for (const sub of pillar.categories) {
+      coveredCategories.add(sub);
+      assert.equal(getCategoryPillarBySubcategory(sub).slug, pillar.slug);
+    }
+  }
+  for (const defCat of DEFAULT_OPPORTUNITY_CATEGORIES) {
+    assert.ok(
+      coveredCategories.has(defCat),
+      `Missing pillar mapping for default category: ${defCat}`
+    );
+  }
+
+  const nowMs = Date.parse('2026-12-09T12:00:00.000Z');
+  const openSeed = filterOpportunitiesList(INITIAL_SAMPLE_OPPORTUNITIES, {}, nowMs);
+  const { pillarCounts } = computeCategoryAndPillarCounts(openSeed);
+  for (const pillar of CATEGORY_PILLARS) {
+    assert.ok(
+      (pillarCounts[pillar.slug] || 0) >= 1,
+      `Expected at least 1 open seed listing in pillar ${pillar.slug}`
+    );
+  }
+});
+
+test('filterOpportunitiesList supports pillar, flexible tag, timeframe filtering and event detection', () => {
+  const nowMs = Date.parse('2026-12-09T12:00:00.000Z');
+
+  const eventsPillarResults = filterOpportunitiesList(
+    INITIAL_SAMPLE_OPPORTUNITIES,
+    { pillar: 'events-experiences' },
+    nowMs
+  );
+  assert.ok(eventsPillarResults.length >= 3);
+  assert.ok(
+    eventsPillarResults.every(
+      (opp) => getCategoryPillarBySubcategory(opp.category).slug === 'events-experiences'
+    )
+  );
+  assert.ok(eventsPillarResults.every((opp) => isEventOrExperienceOpportunity(opp)));
+
+  const weekItems = filterOpportunitiesList(
+    INITIAL_SAMPLE_OPPORTUNITIES,
+    { timeframe: 'week' },
+    nowMs
+  );
+  assert.ok(weekItems.length >= 2);
+  assert.ok(
+    weekItems.some((o) => o.slug === 'unilag-ai-engineering-cv-clinic-workshop-dec-2026')
+  );
+  assert.ok(
+    weekItems.some((o) => o.slug === 'oau-ife-campus-creators-acoustic-night-mixer-dec-2026')
+  );
+
+  const freeTagItems = filterOpportunitiesList(
+    INITIAL_SAMPLE_OPPORTUNITIES,
+    { tag: 'Free' },
+    nowMs
+  );
+  assert.ok(freeTagItems.length >= 4);
+
+  const remoteTagItems = filterOpportunitiesList(
+    INITIAL_SAMPLE_OPPORTUNITIES,
+    { tag: 'Remote' },
+    nowMs
+  );
+  assert.ok(remoteTagItems.every((o) => o.mode === 'Online' || o.mode === 'Hybrid'));
+
+  const keywordItems = filterOpportunitiesList(
+    INITIAL_SAMPLE_OPPORTUNITIES,
+    { tag: 'Concert' },
+    nowMs
+  );
+  assert.ok(
+    keywordItems.some((o) => o.slug === 'oau-ife-campus-creators-acoustic-night-mixer-dec-2026')
+  );
+});
+
+test('Knowledge Hub PDF helpers sanitize typography, format safe filenames, and include all chapters', () => {
+  const lead = KNOWLEDGE_ARTICLES[0];
+  assert.ok(lead);
+
+  assert.equal(
+    buildArticlePdfFilename(lead.slug),
+    'leadership-in-motion-sdgs-beyond-the-classroom.pdf'
+  );
+  assert.equal(
+    buildArticlePdfFilename('  /// Custom Article! '),
+    'custom-article-beyond-the-classroom.pdf'
+  );
+
+  const sanitized = sanitizePdfText('Purpose \u2192 People \u2014 \u201CReal Impact\u201D\u2026');
+  assert.equal(sanitized, 'Purpose -> People - "Real Impact"...');
+
+  const chapters = estimatePdfSectionTitles(lead);
+  assert.equal(chapters.length, 4);
+  assert.equal(chapters[0], '01. Young Leaders, Big Questions');
+  assert.equal(chapters[3], '04. From Intentions to Impact');
+});

@@ -1,6 +1,6 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { fetchSeasonalShowcase, type SeasonalShowcaseResponse } from '../lib/api.ts';
-import { christmasMusic } from '../lib/christmasMusic.ts';
+import { christmasMusic, type ChristmasTrackSummary } from '../lib/christmasMusic.ts';
 import { INITIAL_SEASONAL_CONFIG } from '../server/seedData.ts';
 import type { Opportunity, SeasonalConfig } from '../shared/types.ts';
 
@@ -12,7 +12,9 @@ interface SeasonalContextValue {
   refreshSeasonal: () => Promise<void>;
   christmasMusicEnabled: boolean;
   christmasMusicPlaying: boolean;
+  currentChristmasTrack: ChristmasTrackSummary;
   toggleChristmasMusic: () => void;
+  nextChristmasTrack: () => void;
 }
 
 const DEFAULT_VALUE: SeasonalContextValue = {
@@ -23,7 +25,9 @@ const DEFAULT_VALUE: SeasonalContextValue = {
   refreshSeasonal: async () => {},
   christmasMusicEnabled: true,
   christmasMusicPlaying: false,
+  currentChristmasTrack: christmasMusic.getCurrentTrack(),
   toggleChristmasMusic: () => {},
+  nextChristmasTrack: () => {},
 };
 
 const SeasonalContext = createContext<SeasonalContextValue | null>(null);
@@ -40,6 +44,9 @@ export const SeasonalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
   const [christmasMusicPlaying, setChristmasMusicPlaying] = useState<boolean>(() =>
     christmasMusic.isActivelyPlaying()
+  );
+  const [currentChristmasTrack, setCurrentChristmasTrack] = useState<ChristmasTrackSummary>(() =>
+    christmasMusic.getCurrentTrack()
   );
 
   const refreshSeasonal = useCallback(async () => {
@@ -72,10 +79,26 @@ export const SeasonalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   useEffect(() => {
     const syncState = () => {
-      setChristmasMusicEnabled(christmasMusic.isUserEnabled());
-      setChristmasMusicPlaying(christmasMusic.isActivelyPlaying());
+      const nextEnabled = christmasMusic.isUserEnabled();
+      const nextPlaying = christmasMusic.isActivelyPlaying();
+      const nextTrack = christmasMusic.getCurrentTrack();
+      setChristmasMusicEnabled((prev) => (prev === nextEnabled ? prev : nextEnabled));
+      setChristmasMusicPlaying((prev) => (prev === nextPlaying ? prev : nextPlaying));
+      setCurrentChristmasTrack((prev) =>
+        prev.id === nextTrack.id &&
+        prev.index === nextTrack.index &&
+        prev.total === nextTrack.total
+          ? prev
+          : nextTrack
+      );
     };
     const unsubscribe = christmasMusic.subscribe(syncState);
+
+    // Attempt immediate autoplay if browser allows it; otherwise unlock on earliest interaction anywhere
+    void christmasMusic.unlockAndStart().then((started) => {
+      syncState();
+      if (started) return;
+    });
 
     const onGestureUnlock = async () => {
       const ok = await christmasMusic.unlockAndStart();
@@ -105,21 +128,49 @@ export const SeasonalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const next = christmasMusic.toggle();
     setChristmasMusicEnabled(next);
     setChristmasMusicPlaying(christmasMusic.isActivelyPlaying());
+    const track = christmasMusic.getCurrentTrack();
+    setCurrentChristmasTrack((prev) =>
+      prev.id === track.id && prev.index === track.index ? prev : track
+    );
   }, []);
 
+  const nextChristmasTrack = useCallback(() => {
+    void christmasMusic.unlockAndStart().then(() => {
+      const next = christmasMusic.nextTrack();
+      setCurrentChristmasTrack(next);
+      setChristmasMusicPlaying(christmasMusic.isActivelyPlaying());
+    });
+  }, []);
+
+  const contextValue = useMemo<SeasonalContextValue>(
+    () => ({
+      config: data.config,
+      santasPicks: data.santasPicks,
+      decemberEvents: data.decemberEvents,
+      loading,
+      refreshSeasonal,
+      christmasMusicEnabled,
+      christmasMusicPlaying,
+      currentChristmasTrack,
+      toggleChristmasMusic,
+      nextChristmasTrack,
+    }),
+    [
+      data.config,
+      data.santasPicks,
+      data.decemberEvents,
+      loading,
+      refreshSeasonal,
+      christmasMusicEnabled,
+      christmasMusicPlaying,
+      currentChristmasTrack,
+      toggleChristmasMusic,
+      nextChristmasTrack,
+    ]
+  );
+
   return (
-    <SeasonalContext.Provider
-      value={{
-        config: data.config,
-        santasPicks: data.santasPicks,
-        decemberEvents: data.decemberEvents,
-        loading,
-        refreshSeasonal,
-        christmasMusicEnabled,
-        christmasMusicPlaying,
-        toggleChristmasMusic,
-      }}
-    >
+    <SeasonalContext.Provider value={contextValue}>
       {children}
     </SeasonalContext.Provider>
   );
@@ -132,4 +183,3 @@ export function useSeasonal(): SeasonalContextValue {
 export function useOptionalSeasonalConfig(): SeasonalConfig | null {
   return useContext(SeasonalContext)?.config ?? null;
 }
-

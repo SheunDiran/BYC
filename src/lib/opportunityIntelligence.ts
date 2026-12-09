@@ -1,4 +1,6 @@
 import {
+  findCategoryPillar,
+  getCategoryPillarBySubcategory,
   normalizeOpportunityCategory,
   type ComputedOpportunityLifecycle,
   type Opportunity,
@@ -7,9 +9,11 @@ import {
 
 export interface OpportunityFilterParams {
   q?: string;
+  pillar?: string;
   category?: string;
   mode?: string;
   tag?: string;
+  timeframe?: 'all' | 'today' | 'week' | 'month' | string;
   location?: string;
   locationGroup?: string;
   institution?: string;
@@ -362,6 +366,51 @@ export function computeSearchRelevanceScore(opp: Opportunity, rawQuery: string):
   return score;
 }
 
+import {
+  CATEGORY_PILLARS,
+  DEFAULT_OPPORTUNITY_CATEGORIES,
+} from '../shared/types.ts';
+
+function getWindowBoundsDays(
+  opp: Opportunity,
+  nowMs: number,
+  maxDays: number
+): boolean {
+  const candidates = [opp.start_at, opp.deadline_at]
+    .filter((d): d is string => Boolean(d && !Number.isNaN(Date.parse(d))));
+  if (candidates.length === 0) return false;
+  return candidates.some((iso) => {
+    const ms = Date.parse(iso);
+    const diffDays = (ms - nowMs) / (24 * 60 * 60 * 1000);
+    return diffDays >= -0.35 && diffDays <= maxDays;
+  });
+}
+
+export function computeCategoryAndPillarCounts(pool: Opportunity[]): {
+  categoryCounts: Record<string, number>;
+  pillarCounts: Record<string, number>;
+} {
+  const categoryCounts: Record<string, number> = {};
+  for (const cat of DEFAULT_OPPORTUNITY_CATEGORIES) {
+    categoryCounts[cat] = 0;
+  }
+  const pillarCounts: Record<string, number> = {};
+  for (const pillar of CATEGORY_PILLARS) {
+    pillarCounts[pillar.slug] = 0;
+  }
+
+  for (const item of pool) {
+    const canonicalCat = normalizeOpportunityCategory(item.category);
+    categoryCounts[canonicalCat] = (categoryCounts[canonicalCat] || 0) + 1;
+    const pillar = getCategoryPillarBySubcategory(canonicalCat);
+    pillarCounts[pillar.slug] = (pillarCounts[pillar.slug] || 0) + 1;
+  }
+  categoryCounts['Events'] =
+    (categoryCounts['Student Events'] || 0) + (categoryCounts['Conferences'] || 0);
+
+  return { categoryCounts, pillarCounts };
+}
+
 export function filterOpportunitiesList(
   rawList: Opportunity[],
   params: OpportunityFilterParams,
@@ -390,12 +439,30 @@ export function filterOpportunitiesList(
     return item.status === 'published';
   });
 
+  if (params.pillar && params.pillar !== 'All' && params.pillar !== 'all') {
+    const pillar = findCategoryPillar(params.pillar);
+    if (pillar) {
+      list = list.filter(
+        (item) => getCategoryPillarBySubcategory(item.category).slug === pillar.slug
+      );
+    }
+  }
+
   if (params.category && params.category !== 'All') {
     const targetCanonical = normalizeOpportunityCategory(params.category).toLowerCase();
     const targetRaw = params.category.trim().toLowerCase();
     list = list.filter((item) => {
       const rawCat = item.category.trim().toLowerCase();
       const canonicalCat = normalizeOpportunityCategory(item.category).toLowerCase();
+      if (targetRaw === 'events') {
+        return (
+          rawCat === 'events' ||
+          rawCat === 'student events' ||
+          rawCat === 'conferences' ||
+          canonicalCat === 'student events' ||
+          canonicalCat === 'conferences'
+        );
+      }
       return rawCat === targetRaw || canonicalCat === targetCanonical;
     });
   }
@@ -404,8 +471,57 @@ export function filterOpportunitiesList(
     list = list.filter((item) => item.mode === params.mode);
   }
 
-  if (params.tag) {
-    list = list.filter((item) => item.interest_tags.includes(params.tag as never));
+  if (params.tag?.trim()) {
+    const targetTag = params.tag.trim().toLowerCase();
+    list = list.filter((item) => {
+      if (item.interest_tags.some((t) => t.toLowerCase() === targetTag)) {
+        return true;
+      }
+      if (
+        (item.interest_keywords || []).some((kw) => {
+          const low = kw.toLowerCase();
+          return low === targetTag || low.includes(targetTag);
+        })
+      ) {
+        return true;
+      }
+      const facets = deriveOpportunityFacets(item);
+      if (
+        facets.academicLevels.some((lvl) => lvl.toLowerCase() === targetTag) ||
+        facets.locationGroups.some((loc) => loc.toLowerCase() === targetTag) ||
+        facets.experienceLevels.some((exp) => exp.toLowerCase().includes(targetTag)) ||
+        facets.fundingType.toLowerCase().includes(targetTag)
+      ) {
+        return true;
+      }
+      if (targetTag === 'remote' && (item.mode === 'Online' || item.mode === 'Hybrid')) {
+        return true;
+      }
+      if (targetTag === 'free' && item.fee.toLowerCase().includes('free')) {
+        return true;
+      }
+      if (
+        targetTag === 'funded' &&
+        (item.fee.toLowerCase().includes('funded') ||
+          item.benefits.some((b) => /tuition|stipend|grant|scholarship/i.test(b)))
+      ) {
+        return true;
+      }
+      return (
+        item.category.toLowerCase().includes(targetTag) ||
+        item.title.toLowerCase().includes(targetTag)
+      );
+    });
+  }
+
+  if (params.timeframe && params.timeframe !== 'all') {
+    if (params.timeframe === 'today') {
+      list = list.filter((item) => getWindowBoundsDays(item, nowMs, 1));
+    } else if (params.timeframe === 'week') {
+      list = list.filter((item) => getWindowBoundsDays(item, nowMs, 7));
+    } else if (params.timeframe === 'month') {
+      list = list.filter((item) => getWindowBoundsDays(item, nowMs, 30));
+    }
   }
 
   if (params.location?.trim()) {
@@ -413,7 +529,9 @@ export function filterOpportunitiesList(
     list = list.filter(
       (item) =>
         item.location.toLowerCase().includes(loc) ||
-        item.institution.toLowerCase().includes(loc)
+        item.institution.toLowerCase().includes(loc) ||
+        Boolean(item.opportunity_location?.city?.toLowerCase().includes(loc)) ||
+        Boolean(item.opportunity_location?.country?.toLowerCase().includes(loc))
     );
   }
 

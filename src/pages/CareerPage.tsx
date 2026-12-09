@@ -372,13 +372,13 @@ export const CareerPage: React.FC = () => {
 
               <div className="pt-4 border-t border-[#FED7C7] dark:border-[#5C312B] flex items-center justify-between gap-3">
                 <span className="text-xs font-medium text-[#52525B] dark:text-[#CBD5E1]">
-                  Need fit feedback now?
+                  Ready to put your CV to work?
                 </span>
                 <Link
-                  to="/assistant"
+                  to="/opportunities"
                   className="min-h-[40px] inline-flex items-center gap-1.5 text-xs font-semibold text-[#C2410C] dark:text-[#FF8A70] hover:underline whitespace-nowrap"
                 >
-                  <span>Ask Beyond AI</span>
+                  <span>Explore opportunities</span>
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </Link>
               </div>
@@ -583,12 +583,6 @@ export const CareerPage: React.FC = () => {
                   >
                     <span>Apply to open opportunities</span>
                     <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                  </Link>
-                  <Link
-                    to="/assistant"
-                    className="min-h-[44px] px-5 rounded-xl bg-[#FFFFFF]/15 border border-[#FFFFFF]/30 text-[#FFFFFF] hover:bg-[#FFFFFF]/25 text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors"
-                  >
-                    <span>Check fit with Beyond AI</span>
                   </Link>
                   <Link
                     to="/resources"

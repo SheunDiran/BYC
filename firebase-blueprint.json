@@ -44,6 +44,24 @@
           "description": "Optional city name.",
           "maxLength": 100
         },
+        "categories": {
+          "type": "array",
+          "description": "Personalized opportunity categories selected during waitlist signup.",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "interests": {
+          "type": "array",
+          "description": "Personalized student interest tags selected during waitlist signup.",
+          "maxItems": 30,
+          "items": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
         "marketing_consent": {
           "type": "boolean",
           "description": "Separate optional newsletter/marketing consent flag."
@@ -77,6 +95,8 @@
         "country",
         "state",
         "city",
+        "categories",
+        "interests",
         "marketing_consent",
         "status",
         "source",

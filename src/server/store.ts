@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import {
   normalizeOpportunityCategory,
@@ -49,7 +50,12 @@ export interface StoreData {
   admin_credential_hash: string | null;
 }
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
+const IS_VERCEL = Boolean(process.env.VERCEL);
+const BUNDLED_DATA_DIR = path.resolve(process.cwd(), 'data');
+const BUNDLED_STORE_PATH = path.resolve(BUNDLED_DATA_DIR, 'store.json');
+const DATA_DIR = IS_VERCEL
+  ? path.resolve(os.tmpdir(), 'btc-data')
+  : BUNDLED_DATA_DIR;
 const STORE_PATH = path.resolve(DATA_DIR, 'store.json');
 
 const SESSION_SECRET =
@@ -77,7 +83,10 @@ function normalizeOpportunity(raw: Partial<Opportunity>): Opportunity {
       typeof raw.institution === 'string' && raw.institution.trim()
         ? raw.institution.trim()
         : 'Multi-institution / Open',
-    banner_url: raw.banner_url || '',
+    banner_url:
+      raw.banner_url && !raw.banner_url.startsWith('/src/assets/images/')
+        ? raw.banner_url
+        : '',
     source_url: raw.source_url || 'https://unilag.edu.ng',
     registration_url: raw.registration_url || raw.source_url || 'https://unilag.edu.ng',
     eligibility: raw.eligibility || 'Open to eligible students',
@@ -278,6 +287,12 @@ function normalizeWaitlistSubscriber(raw: Partial<WaitlistSubscriber>): Waitlist
     country: (raw.country || '').trim(),
     state: (raw.state || '').trim(),
     city: (raw.city || '').trim(),
+    categories: Array.isArray(raw.categories)
+      ? raw.categories.filter((c): c is string => typeof c === 'string' && c.trim().length > 0).slice(0, 20)
+      : [],
+    interests: Array.isArray(raw.interests)
+      ? raw.interests.filter((i): i is string => typeof i === 'string' && i.trim().length > 0).slice(0, 30)
+      : [],
     marketing_consent: Boolean(raw.marketing_consent),
     status,
     source: (raw.source || 'landing_waitlist').trim(),
@@ -327,8 +342,18 @@ function normalizeStudentUser(raw: Partial<StoredStudentUser>): StoredStudentUse
 }
 
 function ensureStoreFile(): StoreData {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    if (IS_VERCEL && !fs.existsSync(STORE_PATH) && fs.existsSync(BUNDLED_STORE_PATH)) {
+      fs.copyFileSync(BUNDLED_STORE_PATH, STORE_PATH);
+    }
+  } catch (err) {
+    console.warn(
+      'Unable to prepare store directory, falling back to in-memory store:',
+      err instanceof Error ? err.message : err
+    );
   }
   if (!fs.existsSync(STORE_PATH)) {
     const initial: StoreData = {
@@ -360,6 +385,9 @@ function ensureStoreFile(): StoreData {
     : INITIAL_VERIFIED_OPPORTUNITIES;
 
   // Strip out legacy sample/demo placeholders and ensure real online verified opportunities are loaded
+  const hadLegacyAiBanners = rawOpps.some((o) =>
+    typeof o.banner_url === 'string' && o.banner_url.startsWith('/src/assets/images/')
+  );
   const nonSampleOpps = rawOpps.filter((o) => !o.is_sample && !o.id.startsWith('sample-'));
   const hadLegacySamples = nonSampleOpps.length !== rawOpps.length;
   const existingIds = new Set(nonSampleOpps.map((o) => o.id));
@@ -461,7 +489,7 @@ function ensureStoreFile(): StoreData {
         : null,
   };
 
-  if (hadLegacySamples || addedVerifiedSeeds) {
+  if (hadLegacySamples || addedVerifiedSeeds || hadLegacyAiBanners) {
     writeStoreAtomic(resolvedStore);
   }
 
@@ -469,12 +497,19 @@ function ensureStoreFile(): StoreData {
 }
 
 function writeStoreAtomic(data: StoreData): void {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    const tmpPath = `${STORE_PATH}.${crypto.randomUUID()}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf8');
+    fs.renameSync(tmpPath, STORE_PATH);
+  } catch (err) {
+    console.warn(
+      'Unable to persist store to disk (keeping in-memory state):',
+      err instanceof Error ? err.message : err
+    );
   }
-  const tmpPath = `${STORE_PATH}.${crypto.randomUUID()}.tmp`;
-  fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf8');
-  fs.renameSync(tmpPath, STORE_PATH);
 }
 
 let storeCache: StoreData | null = null;

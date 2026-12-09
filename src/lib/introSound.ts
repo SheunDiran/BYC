@@ -490,7 +490,11 @@ export function startIntroAmbientBed(): void {
   ambientLoopTimer = window.setInterval(schedulePhrase, 2400);
 }
 
-export function playIntroCue(act: 0 | 1 | 2 | 3 | 4 | 5, remainingPrologueSec = 5): void {
+export function playIntroCue(
+  act: 0 | 1 | 2 | 3 | 4 | 5,
+  remainingPrologueSec = 5,
+  options?: { skipAmbientBed?: boolean }
+): void {
   if (act === 0) {
     playSignatureIntro(remainingPrologueSec);
     return;
@@ -501,7 +505,11 @@ export function playIntroCue(act: 0 | 1 | 2 | 3 | 4 | 5, remainingPrologueSec = 
   const { ctx, musicBus } = graph;
 
   stopAllMusicNodes();
-  startIntroAmbientBed();
+  if (!options?.skipAmbientBed) {
+    startIntroAmbientBed();
+  } else {
+    stopIntroAmbientBed();
+  }
 
   if (act === 1) {
     // Curtain open silk whoosh + Signal crystalline arpeggio

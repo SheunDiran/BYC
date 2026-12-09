@@ -9,7 +9,6 @@ import {
   Compass,
   ExternalLink,
   Info,
-  Sparkles,
   Trash2,
 } from 'lucide-react';
 import workshopHeroImg from '../assets/images/welcome_students_workshop_1795779547728.jpg';
@@ -167,38 +166,13 @@ export const SavedPage: React.FC = () => {
       />
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
-        {/* Local Storage Transparency + Beyond AI Workspace Shortcut */}
+        {/* Local Storage Transparency */}
         <ScrollReveal>
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
-            <div className="lg:col-span-7 rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#1A1E36] px-4 py-3.5 flex items-start gap-3 text-xs text-[#18181B] dark:text-[#E2E8F0]">
-              <Info className="w-4 h-4 text-[#0F766E] dark:text-[#5EEAD4] shrink-0 mt-0.5" />
-              <span>
-                Saved bookmarks, tracker stages, and notes are stored locally on this device so you do not need an account to prepare.
-              </span>
-            </div>
-            <div className="lg:col-span-5 rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] px-4 py-3.5 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <Sparkles className="w-4 h-4 text-[#0F766E] dark:text-[#5EEAD4] shrink-0" aria-hidden="true" />
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-[#18181B] dark:text-[#F4F6FF] truncate">
-                    Need help preparing an application?
-                  </p>
-                  <p className="text-[11px] text-[#52525B] dark:text-[#B9BFE3] truncate">
-                    Check eligibility &amp; prep steps with Beyond AI
-                  </p>
-                </div>
-              </div>
-              <Link
-                to={
-                  savedOpportunities[0]
-                    ? `/assistant?opportunity=${encodeURIComponent(savedOpportunities[0].slug)}`
-                    : '/assistant'
-                }
-                className="min-h-[38px] px-3.5 rounded-xl bg-[#0F766E] text-[#FFFFFF] text-xs font-semibold inline-flex items-center shrink-0 hover:bg-[#0D5F59] transition-colors"
-              >
-                Ask Beyond AI
-              </Link>
-            </div>
+          <div className="rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#1A1E36] px-4 py-3.5 flex items-start gap-3 text-xs text-[#18181B] dark:text-[#E2E8F0]">
+            <Info className="w-4 h-4 text-[#0F766E] dark:text-[#5EEAD4] shrink-0 mt-0.5" />
+            <span>
+              Saved bookmarks, tracker stages, and notes are stored locally on this device so you do not need an account to prepare.
+            </span>
           </div>
         </ScrollReveal>
 

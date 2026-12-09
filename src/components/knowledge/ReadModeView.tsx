@@ -2,10 +2,13 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowUp,
   BookOpen,
+  Check,
   Clock,
+  Download,
   Film,
   Headphones,
   ListOrdered,
+  Loader2,
   Pause,
   Play,
   Volume2,
@@ -18,6 +21,7 @@ import type {
   VisualEmbedKey,
 } from '../../data/knowledgeArticles.ts';
 import { useTheme } from '../../hooks/useTheme.ts';
+import { downloadKnowledgeArticlePdf } from '../../lib/knowledgePdf.ts';
 import { ThemeToggle } from '../ThemeToggle.tsx';
 import { FivePsDiagram } from './FivePsDiagram.tsx';
 import { FollowAlongText, getFollowAlongStatus } from './FollowAlongText.tsx';
@@ -92,7 +96,25 @@ export const ReadModeView: React.FC<ReadModeViewProps> = ({
   const { theme } = useTheme();
   const isDark = theme === 'dark';
   const [comfortableText, setComfortableText] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfSaved, setPdfSaved] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
   const coverPhoto = KNOWLEDGE_MEDIA_MAP[article.coverImageKey];
+
+  const handleDownloadPdf = async () => {
+    if (pdfBusy) return;
+    setPdfBusy(true);
+    setPdfError(null);
+    try {
+      await downloadKnowledgeArticlePdf(article);
+      setPdfSaved(true);
+      window.setTimeout(() => setPdfSaved(false), 2800);
+    } catch {
+      setPdfError('Unable to build PDF right now. Please try again.');
+    } finally {
+      setPdfBusy(false);
+    }
+  };
 
   const visualExhibits = useMemo(
     () => [
@@ -213,77 +235,104 @@ export const ReadModeView: React.FC<ReadModeViewProps> = ({
               {article.editorialDescription}
             </motion.p>
 
-            {/* Primary Reading Action + Discoverable 3-Mode Selector */}
+            {/* Primary Reading Action + Discoverable 3-Mode Selector + Illustrated PDF Download */}
             <motion.div
               initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.5, delay: 0.62, ease: [0.16, 1, 0.3, 1] }}
-              className="pt-2 flex flex-col sm:flex-row sm:items-center gap-4"
+              className="pt-2 space-y-3"
             >
-              <button
-                type="button"
-                onClick={onStartReading}
-                className="min-h-[48px] px-6 py-3 rounded-xl bg-[#FF6B4A] hover:bg-[#E85738] text-[#FFFFFF] text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-lg transition-all duration-150 whitespace-nowrap"
-              >
-                <BookOpen className="w-4 h-4" aria-hidden="true" />
-                <span>Start Reading</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={onStartReading}
+                  className="min-h-[48px] px-6 py-3 rounded-xl bg-[#FF6B4A] hover:bg-[#E85738] text-[#FFFFFF] text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-lg transition-all duration-150 whitespace-nowrap"
+                >
+                  <BookOpen className="w-4 h-4" aria-hidden="true" />
+                  <span>Start Reading</span>
+                </button>
 
-              <div
-                role="tablist"
-                aria-label="Choose article experience mode"
-                className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#FFFFFF]/90 dark:bg-[#0B3327]/95 border border-[#D6CEBE] dark:border-[#FFFFFF]/18 self-start shadow-xs"
-              >
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={activeMode === 'read'}
-                  onClick={() => onSelectMode('read')}
-                  className={`min-h-[40px] px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
-                    activeMode === 'read'
-                      ? 'bg-[#06231B] text-[#FFFFFF] dark:bg-[#FFFFFF] dark:text-[#06231B]'
-                      : 'text-[#44403C] dark:text-[#E2E8F0] hover:text-[#06231B] dark:hover:text-[#FFFFFF]'
-                  }`}
+                  disabled={pdfBusy}
+                  onClick={() => void handleDownloadPdf()}
+                  className="min-h-[48px] px-5 py-3 rounded-xl border border-[#06231B]/25 dark:border-[#FFFFFF]/25 bg-[#FFFFFF]/92 dark:bg-[#0B3327]/95 hover:border-[#0F766E] dark:hover:border-[#5EEAD4] text-[#06231B] dark:text-[#FFFFFF] text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-xs transition-all duration-150 whitespace-nowrap disabled:opacity-65"
                 >
-                  <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Read</span>
+                  {pdfBusy ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-[#0F766E] dark:text-[#5EEAD4]" aria-hidden="true" />
+                  ) : pdfSaved ? (
+                    <Check className="w-4 h-4 text-[#0F766E] dark:text-[#5EEAD4]" aria-hidden="true" />
+                  ) : (
+                    <Download className="w-4 h-4 text-[#0F766E] dark:text-[#5EEAD4]" aria-hidden="true" />
+                  )}
+                  <span>
+                    {pdfBusy
+                      ? 'Creating PDF Edition…'
+                      : pdfSaved
+                        ? 'PDF Downloaded'
+                        : 'Download Full PDF'}
+                  </span>
                 </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeMode === 'listen'}
-                  onClick={() => onSelectMode('listen')}
-                  className={`min-h-[40px] px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
-                    activeMode === 'listen'
-                      ? 'bg-[#0F766E] text-[#FFFFFF] dark:bg-[#10B981] dark:text-[#052E24]'
-                      : 'text-[#44403C] dark:text-[#E2E8F0] hover:text-[#06231B] dark:hover:text-[#FFFFFF]'
-                  }`}
+
+                <div
+                  role="tablist"
+                  aria-label="Choose article experience mode"
+                  className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#FFFFFF]/90 dark:bg-[#0B3327]/95 border border-[#D6CEBE] dark:border-[#FFFFFF]/18 shadow-xs"
                 >
-                  <Headphones className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Listen</span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeMode === 'cinematic'}
-                  onClick={() => onSelectMode('cinematic')}
-                  className={`min-h-[40px] px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
-                    activeMode === 'cinematic'
-                      ? 'bg-[#FF6B4A] text-[#FFFFFF]'
-                      : 'text-[#44403C] dark:text-[#E2E8F0] hover:text-[#06231B] dark:hover:text-[#FFFFFF]'
-                  }`}
-                >
-                  <Film className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Cinematic Experience</span>
-                </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeMode === 'read'}
+                    onClick={() => onSelectMode('read')}
+                    className={`min-h-[40px] px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                      activeMode === 'read'
+                        ? 'bg-[#06231B] text-[#FFFFFF] dark:bg-[#FFFFFF] dark:text-[#06231B]'
+                        : 'text-[#44403C] dark:text-[#E2E8F0] hover:text-[#06231B] dark:hover:text-[#FFFFFF]'
+                    }`}
+                  >
+                    <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Read</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeMode === 'listen'}
+                    onClick={() => onSelectMode('listen')}
+                    className={`min-h-[40px] px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                      activeMode === 'listen'
+                        ? 'bg-[#0F766E] text-[#FFFFFF] dark:bg-[#10B981] dark:text-[#052E24]'
+                        : 'text-[#44403C] dark:text-[#E2E8F0] hover:text-[#06231B] dark:hover:text-[#FFFFFF]'
+                    }`}
+                  >
+                    <Headphones className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Listen</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeMode === 'cinematic'}
+                    onClick={() => onSelectMode('cinematic')}
+                    className={`min-h-[40px] px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                      activeMode === 'cinematic'
+                        ? 'bg-[#FF6B4A] text-[#FFFFFF]'
+                        : 'text-[#44403C] dark:text-[#E2E8F0] hover:text-[#06231B] dark:hover:text-[#FFFFFF]'
+                    }`}
+                  >
+                    <Film className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Cinematic Experience</span>
+                  </button>
+                </div>
               </div>
+              {pdfError && (
+                <p className="text-xs font-medium text-[#B91C1C] dark:text-[#FCA5A5]">{pdfError}</p>
+              )}
             </motion.div>
           </div>
         </div>
       </section>
 
       {/* Sticky Compact Chapter, Reading Comfort, Theme & Mode Utility Bar */}
-      <div className="sticky top-14 md:top-[68px] z-20 border-b border-[#E7E2D8] dark:border-[#143D30] bg-[#FBF9F5]/95 dark:bg-[#071612]/95 backdrop-blur-md">
+      <div className="sticky top-14 lg:top-[68px] z-20 border-b border-[#E7E2D8] dark:border-[#143D30] bg-[#FBF9F5]/95 dark:bg-[#071612]/95 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-12 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="font-mono tabular-nums text-xs font-semibold text-[#0F766E] dark:text-[#5EEAD4] shrink-0">
@@ -330,6 +379,25 @@ export const ReadModeView: React.FC<ReadModeViewProps> = ({
                 <span className="hidden md:inline">{ambientMuted ? 'Muted' : 'Sound'}</span>
               </button>
             )}
+            <button
+              type="button"
+              disabled={pdfBusy}
+              onClick={() => void handleDownloadPdf()}
+              title="Download full illustrated PDF edition"
+              aria-label="Download full illustrated PDF edition"
+              className="min-h-[34px] px-2.5 rounded-lg border border-[#D6CEBE] dark:border-[#184436] bg-[#FFFFFF] dark:bg-[#0B221B] text-[#1C1917] dark:text-[#FFFFFF] hover:border-[#0F766E] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors disabled:opacity-65"
+            >
+              {pdfBusy ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0F766E] dark:text-[#5EEAD4]" aria-hidden="true" />
+              ) : pdfSaved ? (
+                <Check className="w-3.5 h-3.5 text-[#0F766E] dark:text-[#5EEAD4]" aria-hidden="true" />
+              ) : (
+                <Download className="w-3.5 h-3.5 text-[#0F766E] dark:text-[#5EEAD4]" aria-hidden="true" />
+              )}
+              <span className="hidden md:inline">
+                {pdfBusy ? 'Building…' : pdfSaved ? 'Saved PDF' : 'PDF'}
+              </span>
+            </button>
             <button
               type="button"
               onClick={() => onSelectMode(activeMode === 'listen' ? 'read' : 'listen')}
@@ -781,6 +849,30 @@ export const ReadModeView: React.FC<ReadModeViewProps> = ({
                       <span>Enter Cinematic Experience</span>
                     </span>
                     <span className="text-[11px] text-[#A7F3D0] dark:text-[#052E24]/80">Documentary</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pdfBusy}
+                    onClick={() => void handleDownloadPdf()}
+                    className="min-h-[42px] px-3.5 rounded-xl border border-[#D6CEBE] dark:border-[#184436] bg-[#FBF9F5] dark:bg-[#071612] hover:border-[#0F766E] text-xs font-semibold flex items-center justify-between transition-colors disabled:opacity-65"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      {pdfBusy ? (
+                        <Loader2 className="w-4 h-4 animate-spin text-[#0F766E] dark:text-[#5EEAD4]" />
+                      ) : pdfSaved ? (
+                        <Check className="w-4 h-4 text-[#0F766E] dark:text-[#5EEAD4]" />
+                      ) : (
+                        <Download className="w-4 h-4 text-[#0F766E] dark:text-[#5EEAD4]" />
+                      )}
+                      <span>
+                        {pdfBusy
+                          ? 'Preparing PDF Monograph…'
+                          : pdfSaved
+                            ? 'Saved PDF Edition'
+                            : 'Download Full PDF Edition'}
+                      </span>
+                    </span>
+                    <span className="text-[11px] text-[#57534E] dark:text-[#A7F3D0]/75">With images</span>
                   </button>
                 </div>
               </div>

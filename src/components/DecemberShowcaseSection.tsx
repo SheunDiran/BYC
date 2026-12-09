@@ -75,32 +75,38 @@ export const DecemberShowcaseSection: React.FC = () => {
           <div className="lg:col-span-7 space-y-3">
             <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-[#C9A24D]">
               <Sparkles className="w-4 h-4" aria-hidden="true" />
-              <span>December Season Showcase</span>
+              <span>December Party Era &middot; Festive Season Showcase</span>
             </div>
             <h2
               id="december-btc-heading"
               className="font-display text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight leading-[1.12] text-[#FBF6EE] text-balance"
             >
-              {config.headline || 'December at Beyond the Classroom'}
+              {config.headline || 'December Party Era at Beyond the Classroom'}
             </h2>
             <p className="text-sm sm:text-base text-[#FBF6EE]/85 leading-relaxed max-w-2xl">
               {config.intro ||
-                'Discover verified scholarships, internships, leadership cohorts, and year-end student programmes open this December.'}
+                'Celebrate the season with verified festive student parties, campus DevFests, year-end hackathons, volunteering drives, and open scholarships — all in one celebratory space.'}
             </p>
             <div className="pt-1 flex flex-wrap items-center gap-3">
               <Link
-                to="/opportunities"
+                to="/opportunities?category=Events"
                 className="min-h-[42px] px-4 rounded-xl bg-[#C9A24D] text-[#0E2F23] hover:bg-[#DFBC6C] text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
               >
-                <span>Browse All Verified Opportunities</span>
+                <span>Explore Festive Events &amp; Parties</span>
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </Link>
+              <Link
+                to="/opportunities"
+                className="min-h-[42px] px-4 rounded-xl border border-[#FBF6EE]/25 hover:border-[#C9A24D] text-[#FBF6EE] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+              >
+                <span>All Verified Opportunities</span>
               </Link>
               <Link
                 to="/calendar"
                 className="min-h-[42px] px-4 rounded-xl border border-[#FBF6EE]/25 hover:border-[#C9A24D] text-[#FBF6EE] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
               >
                 <Calendar className="w-4 h-4 text-[#C9A24D]" aria-hidden="true" />
-                <span>Open Calendar &amp; Deadlines</span>
+                <span>Calendar &amp; Deadlines</span>
               </Link>
             </div>
           </div>
@@ -114,7 +120,6 @@ export const DecemberShowcaseSection: React.FC = () => {
                       ? 'Merry Christmas from BTC'
                       : `Christmas Countdown · Dec 25, ${countdown.targetYear}`}
                   </span>
-                  <span className="h-2 w-2 rounded-full bg-[#B91C1C]" aria-hidden="true" />
                 </div>
 
                 {countdown.isChristmasDay ? (
