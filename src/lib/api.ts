@@ -4,6 +4,7 @@ import {
   type AdminAuditEntry,
   type BeyondAIAssessment,
   type CategoryEntry,
+  type ChannelConfig,
   type CuratedContentRecord,
   type DiscoveryRunRecord,
   type EmailFrequency,
@@ -32,6 +33,7 @@ import {
   INITIAL_SEASONAL_CONFIG,
 } from '../server/seedData.ts';
 import {
+  fetchChannelConfigFromFirestore,
   fetchCloudOpportunitiesFromFirestore,
   fetchCuratedContentFromFirestore,
   fetchSeasonalConfigFromFirestore,
@@ -209,26 +211,60 @@ export async function fetchAnnouncements(): Promise<PlatformAnnouncement[]> {
 }
 
 export async function fetchPublicConfig(): Promise<PublicConfigResponse> {
+  const defaultCfg: PublicConfigResponse = {
+    whatsappConfigured: false,
+    whatsappDigits: null,
+    whatsappChannelUrl: null,
+    xConfigured: false,
+    xHandle: null,
+    xUrl: null,
+    communityTagline: null,
+    emailServiceConfigured: false,
+    emailSandboxMode: false,
+    aiConfigured: false,
+    firebaseProjectId: null,
+    firebaseDatabaseId: null,
+  };
+
+  let backendCfg: PublicConfigResponse | null = null;
   try {
     const res = await fetch('/api/config/public');
     const ct = res.headers.get('content-type') || '';
-    if (!res.ok || !ct.includes('application/json')) {
-      return {
-        whatsappConfigured: false,
-        whatsappDigits: null,
-        emailServiceConfigured: false,
-        aiConfigured: false,
-      };
+    if (res.ok && ct.includes('application/json')) {
+      backendCfg = (await res.json()) as PublicConfigResponse;
     }
-    return (await res.json()) as PublicConfigResponse;
   } catch {
-    return {
-      whatsappConfigured: false,
-      whatsappDigits: null,
-      emailServiceConfigured: false,
-      aiConfigured: false,
-    };
+    backendCfg = null;
   }
+
+  const cloudCfg = await fetchChannelConfigFromFirestore().catch(() => null);
+  if (!backendCfg && !cloudCfg) {
+    return defaultCfg;
+  }
+
+  const waDigits =
+    backendCfg?.whatsappDigits || cloudCfg?.whatsapp_digits || null;
+  const waChannelUrl =
+    backendCfg?.whatsappChannelUrl || cloudCfg?.whatsapp_channel_url || null;
+  const xHandle = backendCfg?.xHandle || cloudCfg?.x_handle || null;
+  const xUrl =
+    backendCfg?.xUrl ||
+    cloudCfg?.x_url ||
+    (xHandle ? `https://x.com/${xHandle.replace(/^@+/, '')}` : null);
+  const tagline =
+    backendCfg?.communityTagline || cloudCfg?.community_tagline || null;
+
+  return {
+    ...defaultCfg,
+    ...(backendCfg || {}),
+    whatsappConfigured: Boolean(waDigits || waChannelUrl),
+    whatsappDigits: waDigits,
+    whatsappChannelUrl: waChannelUrl,
+    xConfigured: Boolean(xHandle || xUrl),
+    xHandle,
+    xUrl,
+    communityTagline: tagline,
+  };
 }
 
 function buildOpportunitiesQueryString(params?: OpportunityQuery): string {
@@ -1440,6 +1476,92 @@ export async function adminRunDiscoveryCycle(token: string): Promise<DiscoveryRu
   return data.run as DiscoveryRunRecord;
 }
 
+export interface ScoutOpportunitiesResponse {
+  ok: true;
+  configured: boolean;
+  query: string;
+  scoutedCount: number;
+  autoPublishedCount: number;
+  duplicatesSkipped: number;
+  discoveries: RawDiscoveryRecord[];
+  groundSources: { title: string; url: string }[];
+  errors: string[];
+}
+
+export async function adminScoutOpportunities(
+  token: string,
+  payload: { query: string; categoryHint?: string; autoPublish?: boolean }
+): Promise<ScoutOpportunitiesResponse> {
+  const res = await fetch('/api/admin/discovery/scout', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = (await parseJsonOrThrow(
+    res,
+    'Could not complete live AI web scout.'
+  )) as ScoutOpportunitiesResponse;
+  if (typeof window !== 'undefined' && data.autoPublishedCount > 0) {
+    window.dispatchEvent(new Event('btc:opportunities-updated'));
+  }
+  return data;
+}
+
+export interface DiscoveryTransparencyData {
+  activeFeedsCount: number;
+  totalSourcesCount: number;
+  verifiedPublishedCount: number;
+  activeCategoriesCount: number;
+  aiScoutEnabled: boolean;
+  lastDiscoveryRunAt: string | null;
+  feedSources: {
+    name: string;
+    organisation: string;
+    source_category: string;
+    access_method: string;
+  }[];
+  verificationPipeline: { step: string; detail: string }[];
+}
+
+export async function fetchDiscoveryTransparency(): Promise<DiscoveryTransparencyData> {
+  try {
+    const res = await fetch('/api/discovery/transparency');
+    const ct = res.headers.get('content-type') || '';
+    if (res.ok && ct.includes('application/json')) {
+      return (await res.json()) as DiscoveryTransparencyData;
+    }
+  } catch {
+    // Fallback summary when API route is unavailable
+  }
+  return {
+    activeFeedsCount: 7,
+    totalSourcesCount: 8,
+    verifiedPublishedCount: INITIAL_SAMPLE_OPPORTUNITIES.filter((o) => o.status === 'published').length,
+    activeCategoriesCount: 12,
+    aiScoutEnabled: true,
+    lastDiscoveryRunAt: null,
+    feedSources: [
+      { name: 'Opportunity Desk Global RSS', organisation: 'Opportunity Desk', source_category: 'opportunity_platform', access_method: 'rss' },
+      { name: 'Opportunities For Africans Feed', organisation: 'Opportunities For Africans', source_category: 'opportunity_platform', access_method: 'rss' },
+      { name: 'Devpost Public Hackathons RSS', organisation: 'Devpost', source_category: 'events_community', access_method: 'rss' },
+      { name: 'Wikimedia Diff & Community Grants Feed', organisation: 'Wikimedia Foundation', source_category: 'events_community', access_method: 'rss' },
+      { name: 'Major League Hacking Student Events Feed', organisation: 'Major League Hacking', source_category: 'events_community', access_method: 'rss' },
+      { name: 'YouthOpportunities Global Feed', organisation: 'YouthOpportunities', source_category: 'opportunity_platform', access_method: 'rss' },
+      { name: 'University of Lagos Official Notices', organisation: 'University of Lagos', source_category: 'official', access_method: 'rss' },
+    ],
+    verificationPipeline: [
+      { step: 'Official Portal & SSRF Guard', detail: 'Rejects unverified hosts and confirms direct https:// official sources.' },
+      { step: 'Live Link Reachability', detail: 'Follows redirects safely and probes target portals before publishing.' },
+      { step: 'Deadline & Rollover Sanity', detail: 'Flags expired windows automatically and keeps rolling cycles honest.' },
+      { step: 'Anti-Scam Heuristic Screen', detail: 'Blocks suspicious upfront-payment or personal-account traps automatically.' },
+      { step: 'Multi-Factor Deduplication', detail: 'Matches canonical URLs and title tokens so feeds stay sharp and clutter-free.' },
+    ],
+  };
+}
+
 export async function adminDecideDiscovery(
   token: string,
   id: string,
@@ -1527,6 +1649,11 @@ export async function adminSendWaitlistBroadcast(
     ctaUrl?: string;
     audience?: 'opted_in' | 'all_active';
     festiveTheme?: boolean;
+    extraRecipients?: {
+      email: string;
+      name?: string;
+      marketing_consent?: boolean;
+    }[];
   }
 ): Promise<{
   ok: true;
@@ -1535,6 +1662,7 @@ export async function adminSendWaitlistBroadcast(
   totalTargets: number;
   sentCount: number;
   failedCount: number;
+  errorsSample?: string[];
 }> {
   const res = await fetch('/api/admin/waitlist/broadcast', {
     method: 'POST',
@@ -1545,6 +1673,142 @@ export async function adminSendWaitlistBroadcast(
     body: JSON.stringify(payload),
   });
   return parseJsonOrThrow(res, 'Failed to send announcement email blast.');
+}
+
+export interface AdminSystemStatus {
+  isVercel: boolean;
+  appUrl: string;
+  firebaseConfigured: boolean;
+  firebaseProjectId: string | null;
+  firebaseDatabaseId: string | null;
+  emailServiceConfigured: boolean;
+  emailProvider?: 'gmail' | 'resend' | 'none';
+  gmailConfigured?: boolean;
+  resendConfigured?: boolean;
+  fromEmail: string;
+  emailSandboxMode: boolean;
+  aiConfigured: boolean;
+  adminPasscodeEnvConfigured: boolean;
+  cronSecretConfigured: boolean;
+  whatsappConfigured: boolean;
+  xConfigured: boolean;
+  storeCounts: {
+    opportunities: number;
+    publishedOpportunities: number;
+    waitlist: number;
+    newsletter: number;
+    users: number;
+    sources: number;
+  };
+}
+
+export async function fetchAdminSystemStatus(
+  token: string
+): Promise<AdminSystemStatus> {
+  const res = await fetch('/api/admin/system-status', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (res.status === 401) throw new Error('UNAUTHORIZED');
+  return parseJsonOrThrow(res, 'Failed to load backend system status.');
+}
+
+export async function fetchAdminChannelConfig(
+  token: string
+): Promise<ChannelConfig> {
+  const res = await fetch('/api/admin/channels', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (res.status === 401) throw new Error('UNAUTHORIZED');
+  const data = await parseJsonOrThrow(res, 'Failed to load community channel settings.');
+  return data.channel_config as ChannelConfig;
+}
+
+export async function adminSaveChannelConfig(
+  token: string,
+  payload: ChannelConfig
+): Promise<ChannelConfig> {
+  const res = await fetch('/api/admin/channels', {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonOrThrow(res, 'Failed to save community channel settings.');
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('btc:channels-updated'));
+  }
+  return data.channel_config as ChannelConfig;
+}
+
+export async function adminSendTestEmail(
+  token: string,
+  payload: { to: string; recipientName?: string }
+): Promise<{
+  ok: boolean;
+  id?: string | null;
+  provider?: 'gmail' | 'resend' | 'none';
+  to?: string;
+  from?: string;
+  sandboxMode?: boolean;
+  error?: string;
+}> {
+  const res = await fetch('/api/admin/email/test', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  const ct = res.headers.get('content-type') || '';
+  if (!ct.includes('application/json')) {
+    throw new BackendUnavailableError();
+  }
+  const data = (await res.json()) as {
+    ok: boolean;
+    id?: string | null;
+    provider?: 'gmail' | 'resend' | 'none';
+    to?: string;
+    from?: string;
+    sandboxMode?: boolean;
+    error?: string;
+  };
+  if (!res.ok) {
+    return {
+      ok: false,
+      provider: data.provider,
+      from: data.from,
+      sandboxMode: data.sandboxMode,
+      error: data.error || `Email provider returned HTTP ${res.status}`,
+    };
+  }
+  return data;
+}
+
+export interface LiveScoutResponse {
+  configured: boolean;
+  cached?: boolean;
+  query: string;
+  scoutedCount: number;
+  autoPublishedCount: number;
+  matchedOpportunities: Opportunity[];
+  groundSources: { title: string; url: string }[];
+  message?: string;
+}
+
+export async function liveScoutOpportunities(payload: {
+  query: string;
+  location?: string;
+  category?: string;
+}): Promise<LiveScoutResponse> {
+  const res = await fetch('/api/opportunities/live-scout', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow(res, 'Live web search is unavailable right now.');
 }
 
 

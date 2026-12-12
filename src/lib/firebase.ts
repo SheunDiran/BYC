@@ -27,7 +27,9 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import type {
+  ChannelConfig,
   CuratedContentRecord,
+  EmailFrequency,
   Opportunity,
   SeasonalConfig,
   SourceRegistryEntry,
@@ -225,6 +227,57 @@ export async function saveWaitlistSubscriberToFirestore(input: {
   }
 }
 
+export async function saveNewsletterSubscriberToFirestore(input: {
+  id: string;
+  first_name: string;
+  email: string;
+  categories?: string[];
+  interests?: string[];
+  location?: string;
+  frequency?: EmailFrequency;
+  source?: string;
+}): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  if (isPlaceholderConfig) {
+    return { ok: false, error: 'Firebase configuration is missing.' };
+  }
+  const docId = sanitizeSafeDocId(input.id);
+  const path = `newsletter_subscribers/${docId}`;
+  const cleanCategories = Array.from(
+    new Set((input.categories || []).map((c) => clampString(c, 64)).filter(Boolean))
+  ).slice(0, 20);
+  const cleanInterests = Array.from(
+    new Set((input.interests || []).map((i) => clampString(i, 64)).filter(Boolean))
+  ).slice(0, 30);
+  const freq: EmailFrequency =
+    input.frequency === 'deadlines' || input.frequency === 'instant'
+      ? input.frequency
+      : 'weekly';
+  try {
+    await setDoc(doc(db, 'newsletter_subscribers', docId), {
+      id: docId,
+      first_name: clampString(input.first_name, 80) || 'Student',
+      email: clampString(input.email, 180).toLowerCase(),
+      consent: true,
+      categories: cleanCategories,
+      interests: cleanInterests,
+      location: clampString(input.location || '', 120),
+      frequency: freq,
+      verified: false,
+      source: clampString(input.source || 'newsletter_card', 80) || 'newsletter_card',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return { ok: true, id: docId };
+  } catch (error) {
+    const rawMsg = error instanceof Error ? error.message : String(error);
+    try {
+      handleFirestoreError(error, OperationType.CREATE, path);
+    } catch {
+      return { ok: false, error: rawMsg };
+    }
+  }
+}
+
 export async function updateWaitlistSubscriberStatusInFirestore(
   id: string,
   status: WaitlistStatus
@@ -349,12 +402,27 @@ export interface CloudStudentProfileDoc {
   onboarding_completed: boolean;
 }
 
+export interface CloudNewsletterDoc {
+  id: string;
+  first_name: string;
+  email: string;
+  consent: boolean;
+  categories: string[];
+  interests: string[];
+  location: string;
+  frequency: EmailFrequency;
+  verified: boolean;
+  source: string;
+  createdAtIso: string;
+}
+
 export async function fetchAdminFirestoreAnalyticsData(): Promise<{
   waitlist: CloudWaitlistDoc[];
   profiles: CloudStudentProfileDoc[];
+  newsletter: CloudNewsletterDoc[];
 }> {
   if (isPlaceholderConfig) {
-    return { waitlist: [], profiles: [] };
+    return { waitlist: [], profiles: [], newsletter: [] };
   }
   const user = auth.currentUser;
   if (!user || !user.emailVerified) {
@@ -363,6 +431,7 @@ export async function fetchAdminFirestoreAnalyticsData(): Promise<{
 
   let waitlist: CloudWaitlistDoc[] = [];
   let profiles: CloudStudentProfileDoc[] = [];
+  let newsletter: CloudNewsletterDoc[] = [];
 
   try {
     const wq = query(
@@ -420,7 +489,38 @@ export async function fetchAdminFirestoreAnalyticsData(): Promise<{
     handleFirestoreError(error, OperationType.LIST, 'student_profiles');
   }
 
-  return { waitlist, profiles };
+  try {
+    const nq = query(
+      collection(db, 'newsletter_subscribers'),
+      orderBy('createdAt', 'desc'),
+      limit(250)
+    );
+    const nSnap = await getDocs(nq);
+    newsletter = nSnap.docs.map((d) => {
+      const data = d.data();
+      const ts = data.createdAt as { toDate?: () => Date } | undefined;
+      return {
+        id: String(data.id || d.id),
+        first_name: String(data.first_name || 'Student'),
+        email: String(data.email || ''),
+        consent: Boolean(data.consent),
+        categories: Array.isArray(data.categories) ? data.categories.map((c) => String(c)) : [],
+        interests: Array.isArray(data.interests) ? data.interests.map((i) => String(i)) : [],
+        location: String(data.location || ''),
+        frequency:
+          data.frequency === 'deadlines' || data.frequency === 'instant'
+            ? data.frequency
+            : 'weekly',
+        verified: Boolean(data.verified),
+        source: String(data.source || 'newsletter_card'),
+        createdAtIso: ts?.toDate ? ts.toDate().toISOString() : new Date().toISOString(),
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'newsletter_subscribers');
+  }
+
+  return { waitlist, profiles, newsletter };
 }
 
 export async function fetchSeasonalConfigFromFirestore(): Promise<SeasonalConfig | null> {
@@ -468,6 +568,50 @@ export async function saveSeasonalConfigToFirestore(cfg: {
       show_countdown: Boolean(cfg.show_countdown),
       show_santas_picks: Boolean(cfg.show_santas_picks),
       show_december_events: Boolean(cfg.show_december_events),
+      updatedBy: user.uid,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function fetchChannelConfigFromFirestore(): Promise<ChannelConfig | null> {
+  if (isPlaceholderConfig) return null;
+  try {
+    const snap = await getDoc(doc(db, 'channel_config', 'public'));
+    if (!snap.exists()) return null;
+    const d = snap.data();
+    const ts = d.updatedAt as { toDate?: () => Date } | undefined;
+    return {
+      whatsapp_digits: String(d.whatsapp_digits || '').replace(/\D/g, '').slice(0, 16),
+      whatsapp_channel_url: String(d.whatsapp_channel_url || ''),
+      x_handle: String(d.x_handle || ''),
+      x_url: String(d.x_url || ''),
+      community_tagline: String(d.community_tagline || ''),
+      updated_at: ts?.toDate ? ts.toDate().toISOString() : undefined,
+      updated_by: String(d.updatedBy || 'Admin'),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function saveChannelConfigToFirestore(cfg: ChannelConfig): Promise<void> {
+  if (isPlaceholderConfig) return;
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) {
+    throw new Error('Sign in with your verified admin Google account to save cloud channels.');
+  }
+  const path = 'channel_config/public';
+  try {
+    await setDoc(doc(db, 'channel_config', 'public'), {
+      id: 'public',
+      whatsapp_digits: clampString(cfg.whatsapp_digits.replace(/\D/g, ''), 20),
+      whatsapp_channel_url: clampString(cfg.whatsapp_channel_url, 300),
+      x_handle: clampString(cfg.x_handle, 60),
+      x_url: clampString(cfg.x_url, 300),
+      community_tagline: clampString(cfg.community_tagline, 240),
       updatedBy: user.uid,
       updatedAt: serverTimestamp(),
     });

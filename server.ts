@@ -10,12 +10,14 @@ import {
   claimInitialAdminPasscode,
   createEmptyStudentAccountProfile,
   getAdminAuthStatus,
+  getEffectiveChannelConfig,
   getStore,
   hashPassword,
   issueAdminToken,
   issueContributorToken,
   issueStudentToken,
   makeUniqueSlug,
+  normalizeChannelConfig,
   sanitizePublicContributor,
   sanitizePublicStudentUser,
   saveStore,
@@ -58,6 +60,7 @@ import {
   inspectSingleSource,
   runScheduledDiscoveryCycle,
   runVerificationChecks,
+  scoutOpportunitiesWithSearch,
 } from './src/server/discoveryEngine.ts';
 import { runDigestDispatchCycle } from './src/server/digestEngine.ts';
 import {
@@ -65,6 +68,7 @@ import {
   buildNewsletterConfirmationEmailHtml,
   buildWaitlistWelcomeEmailHtml,
 } from './src/server/emailTemplates.ts';
+import { getEmailDeliveryConfig, sendTransactionalEmail } from './src/server/mailer.ts';
 import {
   computeCategoryAndPillarCounts,
   deriveOpportunityFacets,
@@ -84,13 +88,16 @@ import { computeAdminAnalytics } from './src/lib/adminAnalytics.ts';
 import {
   adminOpportunityPatchSchema,
   adminSubscriberPatchSchema,
+  adminTestEmailSchema,
   aiExplainSchema,
+  channelConfigSchema,
   contributorLoginSchema,
   contributorRegisterSchema,
   curatedContentSchema,
   cvParseSchema,
   discoveryDecisionSchema,
   ingestionPreviewSchema,
+  liveScoutSchema,
   newsletterSchema,
   newsletterUpdateSchema,
   reportSchema,
@@ -260,23 +267,109 @@ function normalizeUrlForCompare(raw: string): string {
   }
 }
 
+function getFirebasePublicMetadata(): {
+  projectId: string | null;
+  firestoreDatabaseId: string | null;
+} {
+  try {
+    const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+    if (!fs.existsSync(cfgPath)) return { projectId: null, firestoreDatabaseId: null };
+    const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as {
+      projectId?: string;
+      firestoreDatabaseId?: string;
+    };
+    const pid =
+      parsed.projectId && parsed.projectId !== 'remixed-project-id'
+        ? parsed.projectId
+        : null;
+    const dbId =
+      parsed.firestoreDatabaseId &&
+      parsed.firestoreDatabaseId !== 'remixed-firestore-database-id'
+        ? parsed.firestoreDatabaseId
+        : null;
+    return { projectId: pid, firestoreDatabaseId: dbId };
+  } catch {
+    return { projectId: null, firestoreDatabaseId: null };
+  }
+}
+
 // Health check
 app.get('/api/health', (_req: Request, res: Response) => {
   res.json({ ok: true, timezone: 'Africa/Lagos (WAT, UTC+1)' });
 });
 
-// Public runtime configuration status (exposes zero secrets; reveals WhatsApp dispatch number only if configured)
+// Public runtime configuration status (exposes zero secrets; reveals public WhatsApp & X links only)
 app.get('/api/config/public', (_req: Request, res: Response) => {
-  const rawWa = process.env.BTC_WHATSAPP_NUMBER?.replace(/\D/g, '') || '';
-  const whatsappConfigured = rawWa.length >= 8 && rawWa.length <= 16;
+  const store = getStore();
+  const channels = getEffectiveChannelConfig(store);
   const geminiKey = process.env.GEMINI_API_KEY?.trim() || '';
+  const mailCfg = getEmailDeliveryConfig();
+  const fbMeta = getFirebasePublicMetadata();
+
   const payload: PublicConfigResponse = {
-    whatsappConfigured,
-    whatsappDigits: whatsappConfigured ? rawWa : null,
-    emailServiceConfigured: Boolean(process.env.RESEND_API_KEY?.trim()),
+    whatsappConfigured: Boolean(channels.whatsapp_digits || channels.whatsapp_channel_url),
+    whatsappDigits: channels.whatsapp_digits || null,
+    whatsappChannelUrl: channels.whatsapp_channel_url || null,
+    xConfigured: Boolean(channels.x_handle || channels.x_url),
+    xHandle: channels.x_handle || null,
+    xUrl: channels.x_url || null,
+    communityTagline: channels.community_tagline || null,
+    emailServiceConfigured: mailCfg.configured,
+    emailProvider: mailCfg.provider,
+    emailSandboxMode: mailCfg.sandboxMode,
     aiConfigured: Boolean(geminiKey && geminiKey !== 'MY_GEMINI_API_KEY'),
+    firebaseProjectId: fbMeta.projectId,
+    firebaseDatabaseId: fbMeta.firestoreDatabaseId,
   };
   res.json(payload);
+});
+
+// Public Sourcing & Verification Transparency summary (exposes zero secrets or private notes)
+app.get('/api/discovery/transparency', (_req: Request, res: Response) => {
+  const store = getStore();
+  const geminiKey = process.env.GEMINI_API_KEY?.trim() || '';
+  const publishedOpps = store.opportunities.filter((o) => o.status === 'published');
+  const activeFeeds = (store.source_registry || []).filter(
+    (s) => s.active && s.access_method !== 'manual_submission'
+  );
+  const categorySet = new Set(publishedOpps.map((o) => o.category));
+
+  res.json({
+    activeFeedsCount: activeFeeds.length,
+    totalSourcesCount: (store.source_registry || []).length,
+    verifiedPublishedCount: publishedOpps.length,
+    activeCategoriesCount: categorySet.size,
+    aiScoutEnabled: Boolean(geminiKey && geminiKey !== 'MY_GEMINI_API_KEY'),
+    lastDiscoveryRunAt: store.discovery_runs?.[0]?.completed_at || null,
+    feedSources: activeFeeds.map((s) => ({
+      name: s.name,
+      organisation: s.organisation,
+      source_category: s.source_category,
+      access_method: s.access_method,
+    })),
+    verificationPipeline: [
+      {
+        step: 'Official Portal & SSRF Guard',
+        detail: 'Rejects unverified hosts and confirms direct https:// official sources.',
+      },
+      {
+        step: 'Live Link Reachability',
+        detail: 'Follows redirects safely and probes target portals before publishing.',
+      },
+      {
+        step: 'Deadline & Rollover Sanity',
+        detail: 'Flags expired windows automatically and keeps rolling cycles honest.',
+      },
+      {
+        step: 'Anti-Scam Heuristic Screen',
+        detail: 'Blocks suspicious upfront-payment or personal-account traps automatically.',
+      },
+      {
+        step: 'Multi-Factor Deduplication',
+        detail: 'Matches canonical URLs and title tokens so feeds stay sharp and clutter-free.',
+      },
+    ],
+  });
 });
 
 function wrapPcmAsWavIfNeeded(buf: Buffer, mimeType?: string): Buffer {
@@ -943,6 +1036,134 @@ app.get('/api/opportunities/personalized', (req: Request, res: Response) => {
   });
 });
 
+const liveScoutCache = new Map<
+  string,
+  {
+    expiresAt: number;
+    configured: boolean;
+    scoutedCount: number;
+    autoPublishedCount: number;
+    groundSources: { title: string; url: string }[];
+  }
+>();
+
+// Public Google-like Live Web Opportunity Scout (rate-limited + cached 15 min)
+app.post('/api/opportunities/live-scout', rateLimit(12, 10 * 60 * 1000), async (req: Request, res: Response) => {
+  const parsed = liveScoutSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: parsed.error.issues[0]?.message || 'Enter a valid search query.',
+    });
+  }
+
+  const rawQuery = parsed.data.query.trim();
+  const locationHint = parsed.data.location.trim();
+  const categoryHint = parsed.data.category && parsed.data.category !== 'All'
+    ? normalizeOpportunityCategory(parsed.data.category)
+    : undefined;
+
+  const store = getStore();
+  const localMatches = sortOpportunitiesList(
+    filterOpportunitiesList(store.opportunities, {
+      q: rawQuery,
+      location: locationHint || undefined,
+      category: categoryHint || undefined,
+      includeClosed: false,
+    }),
+    'relevance',
+    rawQuery
+  );
+
+  const cacheKey = `${rawQuery.toLowerCase()}|${locationHint.toLowerCase()}|${(categoryHint || '').toLowerCase()}`;
+  const now = Date.now();
+  const cached = liveScoutCache.get(cacheKey);
+  if (cached && cached.expiresAt > now) {
+    return res.json({
+      configured: cached.configured,
+      cached: true,
+      query: rawQuery,
+      scoutedCount: cached.scoutedCount,
+      autoPublishedCount: cached.autoPublishedCount,
+      matchedOpportunities: localMatches.slice(0, 12).map(sanitizePublicOpportunity),
+      groundSources: cached.groundSources,
+      message:
+        localMatches.length > 0
+          ? `Showing ${localMatches.length} verified matches across BTC and live web index.`
+          : 'No live web matches cached for this search.',
+    });
+  }
+
+  const enrichedQuery = [
+    rawQuery,
+    locationHint ? `in ${locationHint}` : '',
+    categoryHint ? `${categoryHint}` : '',
+    'student opportunity UNILAG or global open portal 2026 2027',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  try {
+    const scoutRes = await scoutOpportunitiesWithSearch(enrichedQuery, store, {
+      categoryHint,
+      maxResults: 5,
+      autoPublish: true,
+    });
+
+    const refreshedMatches = sortOpportunitiesList(
+      filterOpportunitiesList(store.opportunities, {
+        q: rawQuery,
+        location: locationHint || undefined,
+        category: categoryHint || undefined,
+        includeClosed: false,
+      }),
+      'relevance',
+      rawQuery
+    );
+
+    liveScoutCache.set(cacheKey, {
+      expiresAt: now + 15 * 60 * 1000,
+      configured: scoutRes.configured,
+      scoutedCount: scoutRes.scoutedCount,
+      autoPublishedCount: scoutRes.autoPublishedCount,
+      groundSources: scoutRes.groundSources.slice(0, 8),
+    });
+
+    if (liveScoutCache.size > 120) {
+      const oldestKey = liveScoutCache.keys().next().value;
+      if (oldestKey) liveScoutCache.delete(oldestKey);
+    }
+
+    return res.json({
+      configured: scoutRes.configured,
+      cached: false,
+      query: rawQuery,
+      scoutedCount: scoutRes.scoutedCount,
+      autoPublishedCount: scoutRes.autoPublishedCount,
+      matchedOpportunities: refreshedMatches.slice(0, 14).map(sanitizePublicOpportunity),
+      groundSources: scoutRes.groundSources.slice(0, 8),
+      message: !scoutRes.configured
+        ? `Showing ${refreshedMatches.length} verified catalog matches. Add GEMINI_API_KEY in server secrets for live Google web scouting.`
+        : scoutRes.autoPublishedCount > 0
+          ? `Discovered & verified ${scoutRes.autoPublishedCount} new live listing(s) from the web for "${rawQuery}".`
+          : `Searched the live web and matched ${refreshedMatches.length} verified opportunity(ies).`,
+    });
+  } catch (err) {
+    return res.json({
+      configured: true,
+      cached: false,
+      query: rawQuery,
+      scoutedCount: 0,
+      autoPublishedCount: 0,
+      matchedOpportunities: localMatches.slice(0, 12).map(sanitizePublicOpportunity),
+      groundSources: [],
+      message:
+        err instanceof Error
+          ? `Live web scout paused briefly; showing ${localMatches.length} local verified matches.`
+          : 'Showing verified local catalog matches.',
+    });
+  }
+});
+
 // Public GET single opportunity by slug
 app.get('/api/opportunities/:slug', (req: Request, res: Response) => {
   const store = getStore();
@@ -1335,11 +1556,8 @@ async function dispatchWaitlistWelcomeEmail(
   req: Request,
   options?: { matchedOpportunities?: Opportunity[]; unsubscribeToken?: string }
 ): Promise<boolean> {
-  const resendKey = process.env.RESEND_API_KEY?.trim();
-  if (!resendKey) return false;
-  const fromEmail =
-    process.env.RESEND_FROM_EMAIL?.trim() ||
-    'Beyond the Classroom <onboarding@resend.dev>';
+  const mailCfg = getEmailDeliveryConfig();
+  if (!mailCfg.configured) return false;
   const appUrl =
     process.env.APP_URL?.trim()?.replace(/\/+$/, '') ||
     `${req.protocol}://${req.get('host') || 'localhost:3000'}`;
@@ -1372,53 +1590,38 @@ async function dispatchWaitlistWelcomeEmail(
         ]
       : [];
 
-  try {
-    const resp = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${resendKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from: fromEmail,
-        to: [subscriber.email],
-        subject: `You're on the Beyond the Classroom waitlist, ${firstName}!`,
-        html,
-        text: [
-          `You're on the list, ${firstName}!`,
-          '',
-          `Hi ${subscriber.full_name},`,
-          "We've saved your preferences and lined up verified opportunities on Beyond the Classroom.",
-          subscriber.institution ? `Institution saved: ${subscriber.institution}` : '',
-          ...matchedText,
-          '',
-          `Explore opportunities: ${appUrl}/opportunities`,
-          `Update your interests: ${appUrl}/interests`,
-          '',
-          subscriber.marketing_consent
-            ? 'Newsletter preference: Opted in to personalised alerts & announcements.'
-            : 'Newsletter preference: Waitlist-only (no promotional emails).',
-          unsubscribeUrl ? `Unsubscribe: ${unsubscribeUrl}` : '',
-        ]
-          .filter(Boolean)
-          .join('\n'),
-      }),
-    });
-    return resp.ok;
-  } catch {
-    return false;
-  }
+  const result = await sendTransactionalEmail({
+    to: subscriber.email,
+    subject: `You're on the Beyond the Classroom waitlist, ${firstName}!`,
+    html,
+    text: [
+      `You're on the list, ${firstName}!`,
+      '',
+      `Hi ${subscriber.full_name},`,
+      "We've saved your preferences and lined up verified opportunities on Beyond the Classroom.",
+      subscriber.institution ? `Institution saved: ${subscriber.institution}` : '',
+      ...matchedText,
+      '',
+      `Explore opportunities: ${appUrl}/opportunities`,
+      `Update your interests: ${appUrl}/interests`,
+      '',
+      subscriber.marketing_consent
+        ? 'Newsletter preference: Opted in to personalised alerts & announcements.'
+        : 'Newsletter preference: Waitlist-only (no promotional emails).',
+      unsubscribeUrl ? `Unsubscribe: ${unsubscribeUrl}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n'),
+  });
+  return result.ok;
 }
 
 async function dispatchNewsletterEmail(
   sub: NewsletterSubscription,
   req: Request
 ): Promise<boolean> {
-  const resendKey = process.env.RESEND_API_KEY?.trim();
-  if (!resendKey) return false;
-  const fromEmail =
-    process.env.RESEND_FROM_EMAIL?.trim() ||
-    'Beyond the Classroom <onboarding@resend.dev>';
+  const mailCfg = getEmailDeliveryConfig();
+  if (!mailCfg.configured) return false;
   const appUrl =
     process.env.APP_URL?.trim()?.replace(/\/+$/, '') ||
     `${req.protocol}://${req.get('host') || 'localhost:3000'}`;
@@ -1443,37 +1646,25 @@ async function dispatchNewsletterEmail(
     appUrl,
   });
 
-  try {
-    const resp = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${resendKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from: fromEmail,
-        to: [sub.email],
-        subject: 'Confirm your Beyond the Classroom opportunity updates',
-        html,
-        text: [
-          `Hi ${sub.first_name},`,
-          '',
-          'Thank you for subscribing to Beyond the Classroom opportunity alerts.',
-          `Frequency: ${sub.frequency}`,
-          `Selected categories: ${categorySummary}`,
-          sub.location ? `Location focus: ${sub.location}` : '',
-          '',
-          `Verify your email preferences here: ${verifyLink}`,
-          `Unsubscribe anytime: ${unsubLink}`,
-        ]
-          .filter(Boolean)
-          .join('\n'),
-      }),
-    });
-    return resp.ok;
-  } catch {
-    return false;
-  }
+  const result = await sendTransactionalEmail({
+    to: sub.email,
+    subject: 'Confirm your Beyond the Classroom opportunity updates',
+    html,
+    text: [
+      `Hi ${sub.first_name},`,
+      '',
+      'Thank you for subscribing to Beyond the Classroom opportunity alerts.',
+      `Frequency: ${sub.frequency}`,
+      `Selected categories: ${categorySummary}`,
+      sub.location ? `Location focus: ${sub.location}` : '',
+      '',
+      `Verify your email preferences here: ${verifyLink}`,
+      `Unsubscribe anytime: ${unsubLink}`,
+    ]
+      .filter(Boolean)
+      .join('\n'),
+  });
+  return result.ok;
 }
 
 function serializeSubscriptionSummary(sub: NewsletterSubscription) {
@@ -1594,7 +1785,7 @@ app.post('/api/newsletter', rateLimit(15, 10 * 60 * 1000), async (req: Request, 
   const emailLower = parsed.data.email.toLowerCase();
   const store = getStore();
   const nowIso = new Date().toISOString();
-  const emailServiceConfigured = Boolean(process.env.RESEND_API_KEY?.trim());
+  const emailServiceConfigured = getEmailDeliveryConfig().configured;
   const existing = store.newsletter.find((n) => n.email.toLowerCase() === emailLower);
 
   if (existing) {
@@ -2958,7 +3149,7 @@ app.post('/api/waitlist', rateLimit(15, 10 * 60 * 1000), async (req: Request, re
   saveStore(store);
 
   const matchedOpportunities = selectWaitlistMatchedOpportunities(subscriber, store.opportunities);
-  const emailServiceConfigured = Boolean(process.env.RESEND_API_KEY?.trim());
+  const emailServiceConfigured = getEmailDeliveryConfig().configured;
   const emailDispatched = await dispatchWaitlistWelcomeEmail(subscriber, req, {
     matchedOpportunities,
     unsubscribeToken,
@@ -3154,7 +3345,16 @@ app.post('/api/admin/waitlist/broadcast', requireAdmin, async (req: Request, res
   }
 
   const store = getStore();
-  const { subject, headline, message, ctaLabel, ctaUrl, audience, festiveTheme } = parsed.data;
+  const {
+    subject,
+    headline,
+    message,
+    ctaLabel,
+    ctaUrl,
+    audience,
+    festiveTheme,
+    extraRecipients,
+  } = parsed.data;
   const appUrl =
     process.env.APP_URL?.trim()?.replace(/\/+$/, '') ||
     `${req.protocol}://${req.get('host') || 'localhost:3000'}`;
@@ -3166,7 +3366,7 @@ app.post('/api/admin/waitlist/broadcast', requireAdmin, async (req: Request, res
       .map((w) => w.email.toLowerCase())
   );
 
-  // Deduplicate consenting recipients across waitlist & newsletter lists
+  // Deduplicate consenting recipients across local waitlist, newsletter & Cloud Firestore records
   const recipients = new Map<string, { email: string; name: string; unsubscribeUrl?: string }>();
   for (const w of store.waitlist_subscribers) {
     const email = w.email.trim().toLowerCase();
@@ -3190,18 +3390,27 @@ app.post('/api/admin/waitlist/broadcast', requireAdmin, async (req: Request, res
       unsubscribeUrl: unsubUrl,
     });
   }
+  for (const extra of extraRecipients || []) {
+    const email = extra.email.trim().toLowerCase();
+    if (!email || unsubscribedEmails.has(email)) continue;
+    if (audience === 'opted_in' && extra.marketing_consent === false) continue;
+    if (!recipients.has(email)) {
+      recipients.set(email, {
+        email,
+        name: extra.name?.trim().split(/\s+/)[0] || 'Student',
+      });
+    }
+  }
 
   const targetList = Array.from(recipients.values());
-  const resendKey = process.env.RESEND_API_KEY?.trim();
-  const fromEmail =
-    process.env.RESEND_FROM_EMAIL?.trim() ||
-    'Beyond the Classroom <onboarding@resend.dev>';
+  const mailCfg = getEmailDeliveryConfig();
 
   let sentCount = 0;
   let failedCount = 0;
-  const emailServiceConfigured = Boolean(resendKey);
+  const errorsSample: string[] = [];
+  const emailServiceConfigured = mailCfg.configured;
 
-  if (resendKey && targetList.length > 0) {
+  if (emailServiceConfigured && targetList.length > 0) {
     for (const recipient of targetList) {
       const html = buildBroadcastEmailHtml({
         recipientName: recipient.name,
@@ -3213,36 +3422,30 @@ app.post('/api/admin/waitlist/broadcast', requireAdmin, async (req: Request, res
         unsubscribeUrl: recipient.unsubscribeUrl,
         appUrl,
       });
-      try {
-        const resp = await fetch('https://api.resend.com/emails', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${resendKey}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            from: fromEmail,
-            to: [recipient.email],
-            subject,
-            html,
-            text: [
-              headline,
-              '',
-              `Hi ${recipient.name},`,
-              '',
-              message,
-              '',
-              `${ctaLabel}: ${resolvedCtaUrl}`,
-              recipient.unsubscribeUrl ? `Unsubscribe: ${recipient.unsubscribeUrl}` : '',
-            ]
-              .filter(Boolean)
-              .join('\n'),
-          }),
-        });
-        if (resp.ok) sentCount += 1;
-        else failedCount += 1;
-      } catch {
+      const sendRes = await sendTransactionalEmail({
+        to: recipient.email,
+        subject,
+        html,
+        text: [
+          headline,
+          '',
+          `Hi ${recipient.name},`,
+          '',
+          message,
+          '',
+          `${ctaLabel}: ${resolvedCtaUrl}`,
+          recipient.unsubscribeUrl ? `Unsubscribe: ${recipient.unsubscribeUrl}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n'),
+      });
+      if (sendRes.ok) {
+        sentCount += 1;
+      } else {
         failedCount += 1;
+        if (errorsSample.length < 4) {
+          errorsSample.push(`${recipient.email}: ${sendRes.error || 'Delivery error'}`);
+        }
       }
     }
   }
@@ -3253,8 +3456,8 @@ app.post('/api/admin/waitlist/broadcast', requireAdmin, async (req: Request, res
     target_id: 'broadcast',
     target_label: subject,
     note: emailServiceConfigured
-      ? `Targeted ${targetList.length} recipients (${sentCount} sent, ${failedCount} failed).`
-      : `Previewed for ${targetList.length} recipients (RESEND_API_KEY not configured).`,
+      ? `Targeted ${targetList.length} recipients via ${mailCfg.provider} (${sentCount} sent, ${failedCount} failed).`
+      : `Previewed for ${targetList.length} recipients (no email credentials configured).`,
     actor: 'Moderator',
   });
   saveStore(store);
@@ -3266,6 +3469,162 @@ app.post('/api/admin/waitlist/broadcast', requireAdmin, async (req: Request, res
     totalTargets: targetList.length,
     sentCount,
     failedCount,
+    errorsSample,
+  });
+});
+
+// ============================================================
+// COMMUNITY CHANNELS (WHATSAPP + X), SYSTEM STATUS & TEST EMAIL
+// ============================================================
+
+app.get('/api/admin/channels', requireAdmin, (_req: Request, res: Response) => {
+  const store = getStore();
+  return res.json({ channel_config: getEffectiveChannelConfig(store) });
+});
+
+app.put('/api/admin/channels', requireAdmin, (req: Request, res: Response) => {
+  const parsed = channelConfigSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: parsed.error.issues[0]?.message || 'Check your channel details.',
+      fieldErrors: parsed.error.flatten().fieldErrors,
+    });
+  }
+  const store = getStore();
+  const nextXUrl =
+    parsed.data.x_url ||
+    (parsed.data.x_handle ? `https://x.com/${parsed.data.x_handle.slice(1)}` : '');
+  const updated = normalizeChannelConfig({
+    whatsapp_digits: parsed.data.whatsapp_digits,
+    whatsapp_channel_url: parsed.data.whatsapp_channel_url,
+    x_handle: parsed.data.x_handle,
+    x_url: nextXUrl,
+    community_tagline:
+      parsed.data.community_tagline ||
+      'Daily verified student opportunities, deadlines & campus highlights on WhatsApp and X.',
+    updated_at: new Date().toISOString(),
+    updated_by: 'Moderator',
+  });
+  store.channel_config = updated;
+  appendAuditLog(store, {
+    action: 'channel_config_updated',
+    target_type: 'channel',
+    target_id: 'public',
+    target_label: 'WhatsApp & X Channels',
+    note: `WA: ${updated.whatsapp_digits || updated.whatsapp_channel_url || 'unset'} | X: ${updated.x_handle || 'unset'}`,
+    actor: 'Moderator',
+  });
+  saveStore(store);
+  return res.json({ ok: true, channel_config: updated });
+});
+
+app.get('/api/admin/system-status', requireAdmin, (req: Request, res: Response) => {
+  const store = getStore();
+  const fbMeta = getFirebasePublicMetadata();
+  const mailCfg = getEmailDeliveryConfig();
+  const geminiKey = process.env.GEMINI_API_KEY?.trim() || '';
+  const channels = getEffectiveChannelConfig(store);
+
+  return res.json({
+    isVercel: Boolean(process.env.VERCEL),
+    appUrl:
+      process.env.APP_URL?.trim()?.replace(/\/+$/, '') ||
+      `${req.protocol}://${req.get('host') || 'localhost:3000'}`,
+    firebaseConfigured: Boolean(fbMeta.projectId && fbMeta.firestoreDatabaseId),
+    firebaseProjectId: fbMeta.projectId,
+    firebaseDatabaseId: fbMeta.firestoreDatabaseId,
+    emailServiceConfigured: mailCfg.configured,
+    emailProvider: mailCfg.provider,
+    gmailConfigured: mailCfg.gmailConfigured,
+    resendConfigured: mailCfg.resendConfigured,
+    fromEmail: mailCfg.fromEmail,
+    emailSandboxMode: mailCfg.sandboxMode,
+    aiConfigured: Boolean(geminiKey && geminiKey !== 'MY_GEMINI_API_KEY'),
+    adminPasscodeEnvConfigured: Boolean(process.env.ADMIN_PASSCODE?.trim()),
+    cronSecretConfigured: Boolean(process.env.CRON_SECRET?.trim()),
+    whatsappConfigured: Boolean(channels.whatsapp_digits || channels.whatsapp_channel_url),
+    xConfigured: Boolean(channels.x_handle || channels.x_url),
+    storeCounts: {
+      opportunities: store.opportunities.length,
+      publishedOpportunities: store.opportunities.filter((o) => o.status === 'published').length,
+      waitlist: store.waitlist_subscribers.length,
+      newsletter: store.newsletter.length,
+      users: store.users.length,
+      sources: store.source_registry.length,
+    },
+  });
+});
+
+app.post('/api/admin/email/test', requireAdmin, async (req: Request, res: Response) => {
+  const parsed = adminTestEmailSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: parsed.error.issues[0]?.message || 'Enter a valid recipient email.',
+    });
+  }
+
+  const mailCfg = getEmailDeliveryConfig();
+  if (!mailCfg.configured) {
+    return res.status(400).json({
+      ok: false,
+      provider: 'none',
+      error:
+        'No email sender configured yet. Add free GMAIL_USER + GMAIL_APP_PASSWORD (no domain needed) or RESEND_API_KEY in AI Studio Secrets.',
+    });
+  }
+
+  const appUrl =
+    process.env.APP_URL?.trim()?.replace(/\/+$/, '') ||
+    `${req.protocol}://${req.get('host') || 'localhost:3000'}`;
+
+  const html = buildBroadcastEmailHtml({
+    recipientName: parsed.data.recipientName || 'Admin',
+    headline: 'Beyond the Classroom Email Delivery Test',
+    message:
+      mailCfg.provider === 'gmail'
+        ? 'Your free Gmail SMTP delivery pipeline is connected and can send emails to ANY student Gmail/Yahoo/university address without buying a domain!'
+        : 'Your Resend email pipeline is connected and rendering the BTC editorial email layout properly.\n\nIf you are using onboarding@resend.dev, switch to free GMAIL_USER + GMAIL_APP_PASSWORD in Secrets to email any student without purchasing a domain.',
+    ctaLabel: 'Open BTC Admin Dashboard',
+    ctaUrl: `${appUrl}/admin`,
+    festiveTheme: false,
+    appUrl,
+  });
+
+  const sendRes = await sendTransactionalEmail({
+    to: parsed.data.to,
+    subject: 'Beyond the Classroom — Live Email Delivery Test',
+    html,
+    text: `Beyond the Classroom email delivery test succeeded via ${mailCfg.provider.toUpperCase()}.\nFrom: ${mailCfg.fromEmail}\nDashboard: ${appUrl}/admin`,
+  });
+
+  if (!sendRes.ok) {
+    return res.status(sendRes.status && sendRes.status >= 400 ? sendRes.status : 502).json({
+      ok: false,
+      provider: sendRes.provider,
+      from: sendRes.from,
+      sandboxMode: sendRes.sandboxMode,
+      error: sendRes.error || 'Email test failed.',
+    });
+  }
+
+  const store = getStore();
+  appendAuditLog(store, {
+    action: 'test_email_sent',
+    target_type: 'email',
+    target_id: sendRes.id || 'test-email',
+    target_label: parsed.data.to,
+    note: `Sent via ${sendRes.provider} (${sendRes.from})`,
+    actor: 'Moderator',
+  });
+  saveStore(store);
+
+  return res.json({
+    ok: true,
+    id: sendRes.id || null,
+    provider: sendRes.provider,
+    to: parsed.data.to,
+    from: sendRes.from,
+    sandboxMode: sendRes.sandboxMode,
   });
 });
 
@@ -3446,6 +3805,49 @@ app.post('/api/admin/discovery/run', requireAdmin, async (_req: Request, res: Re
   } catch (err) {
     return res.status(409).json({
       error: err instanceof Error ? err.message : 'Discovery run could not start.',
+    });
+  }
+});
+
+app.post('/api/admin/discovery/scout', requireAdmin, async (req: Request, res: Response) => {
+  const rawQuery = typeof req.body?.query === 'string' ? req.body.query.trim() : '';
+  const categoryHint =
+    typeof req.body?.categoryHint === 'string' && req.body.categoryHint.trim()
+      ? req.body.categoryHint.trim()
+      : undefined;
+  const autoPublish = Boolean(req.body?.autoPublish);
+
+  if (rawQuery.length < 3 || rawQuery.length > 220) {
+    return res.status(400).json({
+      error: 'Enter a discovery scout query between 3 and 220 characters.',
+    });
+  }
+
+  try {
+    const store = getStore();
+    const result = await scoutOpportunitiesWithSearch(rawQuery, store, {
+      categoryHint,
+      autoPublish,
+      maxResults: 6,
+    });
+    if (!result.configured) {
+      return res.status(503).json({
+        error: result.errors[0] || 'GEMINI_API_KEY is not configured on the server.',
+      });
+    }
+    appendAuditLog(store, {
+      action: 'ai_web_scout_run',
+      target_type: 'discovery',
+      target_id: 'web-scout',
+      target_label: rawQuery.slice(0, 80),
+      note: `${result.scoutedCount} discovered · ${result.autoPublishedCount} auto-published · ${result.duplicatesSkipped} skipped`,
+      actor: 'Moderator',
+    });
+    saveStore(store);
+    return res.json({ ok: true, ...result });
+  } catch (err) {
+    return res.status(502).json({
+      error: err instanceof Error ? err.message : 'Live web scout failed.',
     });
   }
 });

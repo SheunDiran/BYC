@@ -25,7 +25,7 @@ export class FirebaseErrorBoundary extends React.Component<Props, State> {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] dark:bg-[#111424] px-4">
+        <div className="min-h-dvh flex items-center justify-center bg-[#F8FAFC] dark:bg-[#111424] px-4">
           <div className="max-w-md w-full rounded-3xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] p-6 space-y-3 text-center">
             <h1 className="font-display text-lg font-bold text-[#18181B] dark:text-[#FFFFFF]">
               Something interrupted this view

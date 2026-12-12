@@ -92,6 +92,53 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    // Validation Blueprint: NewsletterSubscriber
+    function isValidNewsletterSubscriber(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'first_name',
+          'email',
+          'consent',
+          'categories',
+          'interests',
+          'location',
+          'frequency',
+          'verified',
+          'source',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'first_name',
+          'email',
+          'consent',
+          'categories',
+          'interests',
+          'location',
+          'frequency',
+          'verified',
+          'source',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string && data.id == docId
+        && data.first_name is string && data.first_name.size() >= 1 && data.first_name.size() <= 80
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 180
+          && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
+        && data.consent is bool
+        && data.categories is list && data.categories.size() <= 20
+          && (data.categories.size() == 0 || (data.categories[0] is string && data.categories[0].size() <= 64))
+        && data.interests is list && data.interests.size() <= 30
+          && (data.interests.size() == 0 || (data.interests[0] is string && data.interests[0].size() <= 64))
+        && data.location is string && data.location.size() <= 120
+        && data.frequency is string && data.frequency in ['weekly', 'deadlines', 'instant']
+        && data.verified is bool
+        && data.source is string && data.source.size() >= 1 && data.source.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // Validation Blueprint: StudentProfileCloud
     function isValidStudentProfile(data, uid) {
       return data.keys().hasAll([
@@ -260,6 +307,38 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    // Validation Blueprint: ChannelConfig
+    function isValidChannelConfig(data, configId) {
+      return data.keys().hasAll([
+          'id',
+          'whatsapp_digits',
+          'whatsapp_channel_url',
+          'x_handle',
+          'x_url',
+          'community_tagline',
+          'updatedBy',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'whatsapp_digits',
+          'whatsapp_channel_url',
+          'x_handle',
+          'x_url',
+          'community_tagline',
+          'updatedBy',
+          'updatedAt'
+        ])
+        && data.id is string && data.id == configId && data.id.size() <= 64
+        && data.whatsapp_digits is string && data.whatsapp_digits.size() <= 20
+        && data.whatsapp_channel_url is string && data.whatsapp_channel_url.size() <= 300
+        && data.x_handle is string && data.x_handle.size() <= 60
+        && data.x_url is string && data.x_url.size() <= 300
+        && data.community_tagline is string && data.community_tagline.size() <= 240
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
     // Validation Blueprint: CuratedContent
     function isValidCuratedContent(data, contentId) {
       return data.keys().hasAll([
@@ -385,6 +464,26 @@ service cloud.firestore {
       allow delete: if isValidId(subscriberId) && isAdmin();
     }
 
+    // Newsletter Digest Subscribers (visitor create-only with consent=true & verified=false; PII admin-only)
+    match /newsletter_subscribers/{subscriberId} {
+      allow get: if isValidId(subscriberId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(subscriberId)
+        && isValidNewsletterSubscriber(incoming(), subscriberId)
+        && incoming().consent == true
+        && incoming().verified == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(subscriberId)
+        && isAdmin()
+        && isValidNewsletterSubscriber(incoming(), subscriberId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['consent', 'verified', 'frequency', 'updatedAt']);
+      allow delete: if isValidId(subscriberId) && isAdmin();
+    }
+
     // Student Cloud Profiles (strict owner or admin isolation)
     match /student_profiles/{uid} {
       allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
@@ -454,6 +553,18 @@ service cloud.firestore {
       allow create, update: if isValidId(configId)
         && isAdmin()
         && isValidSeasonalConfig(incoming(), configId)
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Community Channel Config — WhatsApp & X Links (publicly readable; admin-managed)
+    match /channel_config/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if true;
+      allow create, update: if isValidId(configId)
+        && isAdmin()
+        && isValidChannelConfig(incoming(), configId)
         && incoming().updatedBy == request.auth.uid
         && incoming().updatedAt == request.time;
       allow delete: if false;

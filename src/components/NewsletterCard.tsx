@@ -2,12 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Mail, MapPin, Settings2 } from 'lucide-react';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
 import {
+  BackendUnavailableError,
   fetchCategories,
   fetchNewsletterStatus,
   subscribeNewsletter,
   unsubscribeNewsletter,
   updateNewsletterPreferences,
 } from '../lib/api.ts';
+import { saveNewsletterSubscriberToFirestore } from '../lib/firebase.ts';
 import { ALL_STANDARD_INTERESTS } from '../lib/personalisation.ts';
 import type { CategoryEntry, EmailFrequency } from '../shared/types.ts';
 
@@ -98,25 +100,68 @@ export const NewsletterCard: React.FC<{ className?: string }> = ({ className = '
     e.preventDefault();
     setSubmitting(true);
     setFeedback(null);
+    const cleanFirst = firstName.trim();
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanLoc = locationFocus.trim();
+    const docId = `nl-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
     try {
       const res = await subscribeNewsletter({
-        first_name: firstName.trim(),
-        email: email.trim(),
+        first_name: cleanFirst,
+        email: cleanEmail,
         consent,
         categories: selectedCategories,
         interests: selectedInterests,
-        location: locationFocus.trim(),
+        location: cleanLoc,
         frequency,
         notify_matching_opportunities: notifyMatching,
         notify_deadlines: notifyDeadlines,
         notify_events: notifyEvents,
         notify_weekly_digest: notifyWeekly,
       });
+      void saveNewsletterSubscriberToFirestore({
+        id: docId,
+        first_name: cleanFirst,
+        email: res.email,
+        categories: res.categories,
+        interests: res.interests || selectedInterests,
+        location: res.location || cleanLoc,
+        frequency: res.frequency,
+        source: 'newsletter_card',
+      });
       setNewsletterEmail(res.email);
       setVerified(res.verified);
       savePreferences({ emailDigestEnabled: true });
       setFeedback({ type: 'ok', text: res.message });
     } catch (err) {
+      const isOfflineOrStatic =
+        err instanceof BackendUnavailableError ||
+        (err instanceof Error && err.message.toLowerCase().includes('failed to fetch'));
+
+      if (isOfflineOrStatic && consent && cleanFirst && cleanEmail) {
+        const cloudRes = await saveNewsletterSubscriberToFirestore({
+          id: docId,
+          first_name: cleanFirst,
+          email: cleanEmail,
+          categories: selectedCategories,
+          interests: selectedInterests,
+          location: cleanLoc,
+          frequency,
+          source: 'newsletter_card_cloud',
+        });
+        if (cloudRes.ok) {
+          setNewsletterEmail(cleanEmail);
+          setVerified(false);
+          savePreferences({ emailDigestEnabled: true });
+          setFeedback({
+            type: 'ok',
+            text: 'Alert preferences saved to Cloud Firestore.',
+          });
+          setSubmitting(false);
+          return;
+        }
+      }
+
       setFeedback({
         type: 'err',
         text: err instanceof Error ? err.message : 'Unable to subscribe right now.',

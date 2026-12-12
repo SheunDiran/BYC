@@ -7,6 +7,7 @@ import {
   CheckSquare,
   Clock,
   Compass,
+  Download,
   ExternalLink,
   Info,
   Trash2,
@@ -18,6 +19,7 @@ import { PageHeroBanner } from '../components/PageHeroBanner.tsx';
 import { ScrollReveal } from '../components/ScrollReveal.tsx';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
 import { fetchOpportunities } from '../lib/api.ts';
+import { downloadBatchOpportunityCalendar } from '../lib/calendar.ts';
 import {
   daysUntil,
   downloadOpportunityIcs,
@@ -60,6 +62,7 @@ export const SavedPage: React.FC = () => {
   const [allOpps, setAllOpps] = useState<Opportunity[]>([]);
   const [loading, setLoading] = useState(true);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [calendarFeedback, setCalendarFeedback] = useState<string | null>(null);
 
   useEffect(() => {
     if (location.pathname === '/tracker') {
@@ -102,7 +105,7 @@ export const SavedPage: React.FC = () => {
     [savedOpportunities]
   );
 
-  const trackedEntries = useMemo(() => {
+  const allTrackedEntries = useMemo(() => {
     const trackedIdSet = new Set([...savedIds, ...Object.keys(prepMap)]);
     const items = allOpps.filter((o) => trackedIdSet.has(o.id));
     return items
@@ -114,21 +117,55 @@ export const SavedPage: React.FC = () => {
             : prep.trackerStatus;
         return { opp, prep, derivedStatus };
       })
-      .filter((entry) => statusFilter === 'All' || entry.derivedStatus === statusFilter)
       .sort((a, b) => {
         const aMs = a.opp.deadline_at ? Date.parse(a.opp.deadline_at) : Number.MAX_SAFE_INTEGER;
         const bMs = b.opp.deadline_at ? Date.parse(b.opp.deadline_at) : Number.MAX_SAFE_INTEGER;
         return aMs - bMs;
       });
-  }, [allOpps, savedIds, prepMap, getPrepState, statusFilter]);
+  }, [allOpps, savedIds, prepMap, getPrepState]);
+
+  const stageCounts = useMemo(() => {
+    const counts: Record<string, number> = { All: allTrackedEntries.length };
+    for (const st of TRACKER_STATUSES) {
+      counts[st] = 0;
+    }
+    for (const entry of allTrackedEntries) {
+      counts[entry.derivedStatus] = (counts[entry.derivedStatus] || 0) + 1;
+    }
+    return counts;
+  }, [allTrackedEntries]);
+
+  const trackedEntries = useMemo(
+    () =>
+      allTrackedEntries.filter(
+        (entry) => statusFilter === 'All' || entry.derivedStatus === statusFilter
+      ),
+    [allTrackedEntries, statusFilter]
+  );
+
+  const datedSavedCount = useMemo(
+    () => openSavedOpportunities.filter((o) => Boolean(o.start_at || o.deadline_at)).length,
+    [openSavedOpportunities]
+  );
+
+  const handleBatchExport = (list: Opportunity[]) => {
+    const datedCount = list.filter((o) => Boolean(o.start_at || o.deadline_at)).length;
+    if (datedCount === 0) return;
+    downloadBatchOpportunityCalendar(list);
+    setCalendarFeedback(`Prepared ${datedCount} deadline event${datedCount === 1 ? '' : 's'} for your calendar.`);
+    window.setTimeout(() => setCalendarFeedback(null), 3500);
+  };
 
   return (
     <AppShell
       pageTitle={activeTab === 'tracker' ? 'Tracker' : 'Saved'}
       unreadCount={unreadCount}
       savedCount={savedIds.length}
+      transparentHero={true}
     >
       <PageHeroBanner
+        withNavOffset
+        scrimVariant="emerald"
         imageSrc={workshopHeroImg}
         imageAlt="Students collaborating around laptops in a preparation workshop"
         eyebrow="Personal Workspace"
@@ -244,7 +281,24 @@ export const SavedPage: React.FC = () => {
             </div>
           ) : (
             <div className="space-y-4">
-              <div className="flex justify-end">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  {datedSavedCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => handleBatchExport(openSavedOpportunities)}
+                      className="min-h-[40px] px-3.5 rounded-xl border border-[#0F766E]/35 bg-[#F0FDFA] dark:bg-[#0F766E]/20 text-xs font-semibold text-[#0F766E] dark:text-[#5EEAD4] inline-flex items-center gap-1.5 hover:bg-[#0F766E] hover:text-[#FFFFFF] transition-colors"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Export all open deadlines (.ics)</span>
+                    </button>
+                  )}
+                  {calendarFeedback && (
+                    <span className="text-xs font-medium text-[#0F766E] dark:text-[#5EEAD4]">
+                      {calendarFeedback}
+                    </span>
+                  )}
+                </div>
                 {confirmClear ? (
                   <div className="flex items-center gap-2">
                     <button
@@ -316,21 +370,33 @@ export const SavedPage: React.FC = () => {
           )
         ) : (
           <div className="space-y-5">
-            <div className="flex flex-wrap items-center gap-2">
-              {['All', ...TRACKER_STATUSES].map((st) => (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                {['All', ...TRACKER_STATUSES].map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setStatusFilter(st)}
+                    className={`min-h-[40px] px-3.5 rounded-xl border text-xs font-semibold transition-colors tabular-nums whitespace-nowrap shrink-0 ${
+                      statusFilter === st
+                        ? 'border-[#0F766E] bg-[#0F766E] text-[#FFFFFF]'
+                        : 'border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] text-[#52525B] dark:text-[#B9BFE3]'
+                    }`}
+                  >
+                    {st} ({stageCounts[st] ?? 0})
+                  </button>
+                ))}
+              </div>
+              {trackedEntries.some((e) => Boolean(e.opp.start_at || e.opp.deadline_at)) && (
                 <button
-                  key={st}
                   type="button"
-                  onClick={() => setStatusFilter(st)}
-                  className={`min-h-[40px] px-3.5 rounded-xl border text-xs font-semibold transition-colors ${
-                    statusFilter === st
-                      ? 'border-[#0F766E] bg-[#0F766E] text-[#FFFFFF]'
-                      : 'border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] text-[#52525B] dark:text-[#B9BFE3]'
-                  }`}
+                  onClick={() => handleBatchExport(trackedEntries.map((e) => e.opp))}
+                  className="min-h-[40px] px-3.5 rounded-xl border border-[#0F766E]/35 bg-[#F0FDFA] dark:bg-[#0F766E]/20 text-xs font-semibold text-[#0F766E] dark:text-[#5EEAD4] inline-flex items-center gap-1.5 hover:bg-[#0F766E] hover:text-[#FFFFFF] transition-colors whitespace-nowrap shrink-0"
                 >
-                  {st}
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Export deadlines (.ics)</span>
                 </button>
-              ))}
+              )}
             </div>
 
             {trackedEntries.length === 0 ? (

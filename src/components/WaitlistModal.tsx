@@ -5,17 +5,25 @@ import {
   BellRing,
   Check,
   CheckCircle2,
+  ExternalLink,
   Loader2,
+  MessageCircle,
   Sparkles,
   Volume2,
   X,
 } from 'lucide-react';
-import { BackendUnavailableError, submitWaitlistSignup } from '../lib/api.ts';
+import {
+  BackendUnavailableError,
+  fetchPublicConfig,
+  submitWaitlistSignup,
+} from '../lib/api.ts';
 import { saveWaitlistSubscriberToFirestore } from '../lib/firebase.ts';
 import { playWaitlistEmailDropSound } from '../lib/notificationSound.ts';
 import { INSTITUTIONS_CATALOG } from '../lib/personalisation.ts';
+import { buildWhatsappDirectUrl, resolveXProfileUrl } from '../lib/socialChannels.ts';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
 import { useWaitlistModal } from '../context/WaitlistContext.tsx';
+import type { PublicConfigResponse } from '../shared/types.ts';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const LOCAL_WAITLIST_CACHE_KEY = 'btc_waitlist_emails_v1';
@@ -104,9 +112,11 @@ export const WaitlistModal: React.FC = () => {
     matchedCount: number;
     savedMode: 'backend+cloud' | 'backend' | 'cloud';
   } | null>(null);
+  const [publicConfig, setPublicConfig] = useState<PublicConfigResponse | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
+    void fetchPublicConfig().then(setPublicConfig).catch(() => {});
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         closeWaitlistModal();
@@ -337,6 +347,35 @@ export const WaitlistModal: React.FC = () => {
                   <span>Explore Opportunities Now</span>
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </Link>
+                {(publicConfig?.whatsappChannelUrl || publicConfig?.whatsappDigits) && (
+                  <a
+                    href={
+                      publicConfig.whatsappChannelUrl ||
+                      buildWhatsappDirectUrl(
+                        publicConfig.whatsappDigits || '',
+                        `Hi BTC! I just joined the waitlist (${confirmed.email}) — please connect me to opportunity updates.`
+                      )
+                    }
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[42px] px-3.5 rounded-xl bg-[#15803D] text-[#FFFFFF] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#166534] transition-colors"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>WhatsApp Updates</span>
+                    <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                  </a>
+                )}
+                {resolveXProfileUrl(publicConfig?.xUrl, publicConfig?.xHandle) && (
+                  <a
+                    href={resolveXProfileUrl(publicConfig?.xUrl, publicConfig?.xHandle)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[42px] px-3.5 rounded-xl border border-[#CBD5E1] dark:border-[#2E325C] text-xs font-semibold text-[#18181B] dark:text-[#FFFFFF] hover:border-[#0F766E] inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <span>Follow {publicConfig?.xHandle || 'BTC'} on X</span>
+                    <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                  </a>
+                )}
                 <button
                   type="button"
                   onClick={() => {

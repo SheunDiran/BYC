@@ -7,6 +7,7 @@ import { normalizeOpportunityCategory } from '../shared/types.ts';
 import type { StoreData } from './store.ts';
 import { saveStore } from './store.ts';
 import { buildDigestEmailHtmlTemplate } from './emailTemplates.ts';
+import { getEmailDeliveryConfig, sendTransactionalEmail } from './mailer.ts';
 
 const SIX_DAYS_MS = 6 * 24 * 60 * 60 * 1000;
 const TWENTY_HOURS_MS = 20 * 60 * 60 * 1000;
@@ -263,11 +264,8 @@ export async function runDigestDispatchCycle(
   options?: { dryRun?: boolean; ignoreCooldown?: boolean }
 ): Promise<DigestDispatchSummary> {
   const dryRun = Boolean(options?.dryRun);
-  const resendKey = process.env.RESEND_API_KEY?.trim() || '';
-  const fromEmail =
-    process.env.RESEND_FROM_EMAIL?.trim() ||
-    'Beyond the Classroom <onboarding@resend.dev>';
-  const emailServiceConfigured = Boolean(resendKey);
+  const mailCfg = getEmailDeliveryConfig();
+  const emailServiceConfigured = mailCfg.configured;
 
   const summary: DigestDispatchSummary = {
     dryRun,
@@ -344,14 +342,14 @@ export async function runDigestDispatchCycle(
       continue;
     }
 
-    if (!resendKey) {
+    if (!mailCfg.configured) {
       summary.details.push({
         email: sub.email,
         first_name: sub.first_name,
         frequency: sub.frequency,
         matchedCount: selection.opportunities.length,
         status: 'awaiting_credentials',
-        reason: 'RESEND_API_KEY is not configured on the server',
+        reason: 'Configure free GMAIL_USER + GMAIL_APP_PASSWORD or RESEND_API_KEY on the server',
       });
       continue;
     }
@@ -364,22 +362,14 @@ export async function runDigestDispatchCycle(
           ? `BTC Deadline Alert: ${selection.opportunities.length} closing opportunities`
           : `Beyond the Classroom: ${selection.opportunities.length} verified ${selection.opportunities.length === 1 ? 'opportunity' : 'opportunities'} for you`;
 
-      const resp = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${resendKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          from: fromEmail,
-          to: [sub.email],
-          subject,
-          html,
-          text,
-        }),
+      const mailRes = await sendTransactionalEmail({
+        to: sub.email,
+        subject,
+        html,
+        text,
       });
 
-      if (resp.ok) {
+      if (mailRes.ok) {
         summary.sentCount += 1;
         sub.last_digest_sent_at = new Date(nowMs).toISOString();
         const combined = new Set([
@@ -395,7 +385,7 @@ export async function runDigestDispatchCycle(
           frequency: sub.frequency,
           matchedCount: selection.opportunities.length,
           status: 'sent',
-          reason: 'Dispatched via Resend',
+          reason: `Dispatched via ${mailRes.provider === 'gmail' ? 'Gmail SMTP' : 'Resend'}`,
         });
       } else {
         summary.failedCount += 1;
@@ -405,7 +395,7 @@ export async function runDigestDispatchCycle(
           frequency: sub.frequency,
           matchedCount: selection.opportunities.length,
           status: 'send_failed',
-          reason: `Email provider returned HTTP ${resp.status}`,
+          reason: mailRes.error || `Email provider failed`,
         });
       }
     } catch {

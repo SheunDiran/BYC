@@ -509,8 +509,10 @@ export const ProfilePage: React.FC = () => {
   };
 
   return (
-    <AppShell pageTitle="Profile" savedCount={savedIds.length}>
+    <AppShell pageTitle="Profile" savedCount={savedIds.length} transparentHero={true}>
       <PageHeroBanner
+        withNavOffset
+        scrimVariant="slate"
         imageSrc={profileHeroImg}
         imageAlt="Student reviewing career opportunities and portfolio readiness"
         eyebrow="Personal Workspace"

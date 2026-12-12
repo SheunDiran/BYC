@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildOpportunityIcs } from '../src/lib/calendar.ts';
+import { buildBatchOpportunityIcs, buildOpportunityIcs } from '../src/lib/calendar.ts';
 import { KNOWLEDGE_ARTICLES } from '../src/data/knowledgeArticles.ts';
 import {
   buildArticlePdfFilename,
@@ -53,11 +53,13 @@ import {
   buildNewsletterConfirmationEmailHtml,
   buildWaitlistWelcomeEmailHtml,
 } from '../src/server/emailTemplates.ts';
+import { getEmailDeliveryConfig } from '../src/server/mailer.ts';
 import {
   INITIAL_CATEGORIES,
   INITIAL_SAMPLE_OPPORTUNITIES,
   INITIAL_SEASONAL_CONFIG,
   INITIAL_SOURCE_REGISTRY,
+  INITIAL_VERIFIED_OPPORTUNITIES,
 } from '../src/server/seedData.ts';
 import {
   CATEGORY_PILLARS,
@@ -68,11 +70,26 @@ import {
   normalizeOpportunityCategory,
 } from '../src/shared/types.ts';
 import {
+  buildWhatsappDirectUrl,
+  buildWhatsappShareUrl,
+  buildXIntentUrl,
+  formatOpportunityShareText,
+  formatWhatsappBroadcastDigest,
+  formatXBroadcastPost,
+  normalizeXHandle,
+  resolveXProfileUrl,
+  sanitizeWhatsappDigits,
+} from '../src/lib/socialChannels.ts';
+import { resolveEffectiveTheme } from '../src/hooks/useTheme.ts';
+import {
+  adminTestEmailSchema,
   aiExplainSchema,
+  channelConfigSchema,
   contributorRegisterSchema,
   cvParseSchema,
   ingestionPreviewSchema,
   isSafeHttpUrl,
+  liveScoutSchema,
   newsletterSchema,
   newsletterUpdateSchema,
   reportSchema,
@@ -1442,3 +1459,187 @@ test('Knowledge Hub PDF helpers sanitize typography, format safe filenames, and 
   assert.equal(chapters[0], '01. Young Leaders, Big Questions');
   assert.equal(chapters[3], '04. From Intentions to Impact');
 });
+
+test('socialChannels helpers sanitize WhatsApp numbers, X handles, share links, and broadcast drafts', () => {
+  assert.equal(sanitizeWhatsappDigits('+234 801 234 5678'), '2348012345678');
+  assert.equal(sanitizeWhatsappDigits('12345'), '');
+
+  assert.equal(normalizeXHandle('https://x.com/BeyondClassroom/'), '@BeyondClassroom');
+  assert.equal(normalizeXHandle('@@btc_ng!'), '@btc_ng');
+  assert.equal(resolveXProfileUrl('', '@BeyondClassroom'), 'https://x.com/BeyondClassroom');
+  assert.equal(
+    resolveXProfileUrl('https://x.com/custom_btc', '@BeyondClassroom'),
+    'https://x.com/custom_btc'
+  );
+
+  const directWa = buildWhatsappDirectUrl('+234 801 234 5678', 'Hello BTC');
+  assert.equal(directWa, 'https://wa.me/2348012345678?text=Hello%20BTC');
+  assert.equal(buildWhatsappShareUrl('Check this'), 'https://wa.me/?text=Check%20this');
+
+  const xIntent = buildXIntentUrl('New Fellowship', 'https://btc.example.com/opp');
+  assert.ok(xIntent.startsWith('https://x.com/intent/tweet?'));
+  assert.ok(xIntent.includes('url=https%3A%2F%2Fbtc.example.com%2Fopp'));
+
+  const opp = INITIAL_SAMPLE_OPPORTUNITIES[0];
+  const share = formatOpportunityShareText(opp, 'https://btc.example.com/');
+  assert.ok(share.url.startsWith('https://btc.example.com/opportunities/'));
+  assert.ok(share.whatsappText.includes(opp.title));
+  assert.ok(share.xText.length <= 230);
+
+  const digest = formatWhatsappBroadcastDigest(
+    INITIAL_SAMPLE_OPPORTUNITIES.slice(0, 3),
+    'https://btc.example.com'
+  );
+  assert.ok(digest.includes('Beyond the Classroom'));
+  assert.ok(digest.includes(opp.title));
+
+  const xPost = formatXBroadcastPost(
+    INITIAL_SAMPLE_OPPORTUNITIES.slice(0, 1),
+    'https://btc.example.com',
+    'Verified Drop'
+  );
+  assert.ok(xPost.length <= 280);
+  assert.ok(xPost.includes('#BeyondTheClassroom'));
+});
+
+test('channelConfigSchema, adminTestEmailSchema, and extraRecipients on waitlistBroadcastSchema validate properly', () => {
+  const validChannel = channelConfigSchema.safeParse({
+    whatsapp_digits: '+234 801 234 5678',
+    whatsapp_channel_url: 'https://whatsapp.com/channel/0029VaExample',
+    x_handle: 'beyondclassroom',
+    x_url: '',
+    community_tagline: 'Student drops on WhatsApp & X',
+  });
+  assert.equal(validChannel.success, true);
+  if (validChannel.success) {
+    assert.equal(validChannel.data.whatsapp_digits, '2348012345678');
+    assert.equal(validChannel.data.x_handle, '@beyondclassroom');
+  }
+
+  const badChannelUrl = channelConfigSchema.safeParse({
+    whatsapp_channel_url: 'javascript:alert(1)',
+  });
+  assert.equal(badChannelUrl.success, false);
+
+  assert.equal(
+    adminTestEmailSchema.safeParse({ to: 'admin@example.com', recipientName: 'Seun' }).success,
+    true
+  );
+  assert.equal(adminTestEmailSchema.safeParse({ to: 'not-an-email' }).success, false);
+
+  const blastWithCloud = waitlistBroadcastSchema.safeParse({
+    subject: 'Site Live Alert',
+    headline: 'Verified Opportunities Ready',
+    message: 'Explore verified scholarships, internships, and December events now.',
+    extraRecipients: [
+      { email: 'cloudstudent@unilag.edu.ng', name: 'Cloud Student', marketing_consent: true },
+    ],
+  });
+  assert.equal(blastWithCloud.success, true);
+});
+
+test('getEmailDeliveryConfig prioritizes free Gmail SMTP over Resend sandbox and strips spaces from App Password', () => {
+  const prevGmail = process.env.GMAIL_USER;
+  const prevPass = process.env.GMAIL_APP_PASSWORD;
+  const prevResend = process.env.RESEND_API_KEY;
+  try {
+    process.env.GMAIL_USER = 'btc.team@gmail.com';
+    process.env.GMAIL_APP_PASSWORD = 'abcd efgh ijkl mnop';
+    process.env.RESEND_API_KEY = 're_test_key';
+    const gmailFirst = getEmailDeliveryConfig();
+    assert.equal(gmailFirst.provider, 'gmail');
+    assert.equal(gmailFirst.configured, true);
+    assert.equal(gmailFirst.sandboxMode, false);
+    assert.equal(gmailFirst.gmailAppPassword, 'abcdefghijklmnop');
+    assert.equal(gmailFirst.fromEmail, 'Beyond the Classroom <btc.team@gmail.com>');
+
+    delete process.env.GMAIL_USER;
+    delete process.env.GMAIL_APP_PASSWORD;
+    const fallbackResend = getEmailDeliveryConfig();
+    assert.equal(fallbackResend.provider, 'resend');
+    assert.equal(fallbackResend.sandboxMode, true);
+  } finally {
+    if (prevGmail === undefined) delete process.env.GMAIL_USER;
+    else process.env.GMAIL_USER = prevGmail;
+    if (prevPass === undefined) delete process.env.GMAIL_APP_PASSWORD;
+    else process.env.GMAIL_APP_PASSWORD = prevPass;
+    if (prevResend === undefined) delete process.env.RESEND_API_KEY;
+    else process.env.RESEND_API_KEY = prevResend;
+  }
+});
+
+test('buildBatchOpportunityIcs emits multiple VEVENT blocks for dated opportunities', () => {
+  const datedOpps = INITIAL_VERIFIED_OPPORTUNITIES.filter(
+    (o) => Boolean(o.start_at || o.deadline_at)
+  ).slice(0, 3);
+  assert.ok(datedOpps.length >= 2);
+  const ics = buildBatchOpportunityIcs(datedOpps);
+  const eventCount = (ics.match(/BEGIN:VEVENT/g) || []).length;
+  assert.equal(eventCount, datedOpps.length);
+  assert.ok(ics.includes('X-WR-CALNAME:Beyond the Classroom Deadlines'));
+  assert.ok(ics.includes('END:VCALENDAR'));
+});
+
+test('INITIAL_VERIFIED_OPPORTUNITIES stays non-sample, canonical, and spans inclusive domains', () => {
+  const canonicalSet = new Set<string>(DEFAULT_OPPORTUNITY_CATEGORIES);
+  assert.ok(INITIAL_VERIFIED_OPPORTUNITIES.length >= 25);
+
+  for (const opp of INITIAL_VERIFIED_OPPORTUNITIES) {
+    assert.equal(opp.is_sample, false, `${opp.id} must not be marked as sample`);
+    assert.ok(
+      opp.registration_url.startsWith('https://'),
+      `${opp.id} must use https registration_url`
+    );
+    assert.ok(
+      canonicalSet.has(opp.category),
+      `${opp.id} category "${opp.category}" must be canonical`
+    );
+  }
+
+  const slugs = new Set(INITIAL_VERIFIED_OPPORTUNITIES.map((o) => o.slug));
+  assert.ok(slugs.has('sony-world-photography-awards-student-competition'));
+  assert.ok(slugs.has('commonwealth-short-story-prize-creative-writing'));
+  assert.ok(slugs.has('fisu-university-sports-volunteer-leaders-academy'));
+  assert.ok(slugs.has('cern-summer-student-programme-geneva'));
+  assert.ok(slugs.has('outreachy-paid-remote-open-source-internship'));
+});
+
+test('parseFeedOrHtmlLinks discovers inclusive creative arts, sports, concerts, and open source links', () => {
+  const html = `
+    <html><body>
+      <a href="/programs/student-photography-award-2027">International Student Photography Award &amp; Exhibition Grant</a>
+      <a href="/athletics/university-varsity-sports-leadership-academy">University Sports &amp; Athletics Leadership Fellowship</a>
+      <a href="/events/campus-live-music-festival-showcase">Campus Live Music Concert &amp; Creators Night</a>
+      <a href="/privacy-policy">Privacy Policy</a>
+    </body></html>
+  `;
+  const links = parseFeedOrHtmlLinks(html, 'https://opportunities.example.org/', 'text/html', 'html_public');
+  assert.ok(links.length >= 3);
+  assert.ok(links.some((l) => l.title.includes('Photography Award')));
+  assert.ok(links.some((l) => l.title.includes('Sports & Athletics')));
+  assert.ok(links.some((l) => l.title.includes('Music Concert')));
+  assert.ok(!links.some((l) => l.title.includes('Privacy Policy')));
+});
+
+test('resolveEffectiveTheme follows system preference automatically and respects manual overrides', () => {
+  assert.equal(resolveEffectiveTheme('system', true), 'dark');
+  assert.equal(resolveEffectiveTheme('system', false), 'light');
+  assert.equal(resolveEffectiveTheme('dark', false), 'dark');
+  assert.equal(resolveEffectiveTheme('light', true), 'light');
+});
+
+test('liveScoutSchema validates UNILAG and global web search queries safely', () => {
+  const ok = liveScoutSchema.safeParse({
+    query: 'UNILAG Decembizzy Tech Fest',
+    location: 'Lagos',
+    category: 'Student Events',
+  });
+  assert.equal(ok.success, true);
+
+  const tooShort = liveScoutSchema.safeParse({
+    query: 'x',
+    location: 'Lagos',
+  });
+  assert.equal(tooShort.success, false);
+});
+

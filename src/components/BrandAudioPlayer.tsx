@@ -85,6 +85,8 @@ export const BrandAudioPlayer: React.FC<BrandAudioPlayerProps> = ({
     triedFallbackUrlRef.current = false;
 
     const audio = new Audio('/brand-intro.wav');
+    audio.setAttribute('playsinline', '');
+    (audio as HTMLAudioElement & { playsInline?: boolean }).playsInline = true;
     audio.preload = 'metadata';
     audio.volume = 1;
     audio.muted = mutedRef.current;

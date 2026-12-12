@@ -68,8 +68,11 @@ export const AssistantPage: React.FC = () => {
       pageTitle="Beyond AI"
       unreadCount={unreadCount}
       savedCount={savedIds.length}
+      transparentHero={true}
     >
       <PageHeroBanner
+        withNavOffset
+        scrimVariant="midnight"
         imageSrc={scholarshipStudyImg}
         imageAlt="Student preparing applications and checking eligibility notes"
         eyebrow="Beyond AI · Opportunity Intelligence Assistant"

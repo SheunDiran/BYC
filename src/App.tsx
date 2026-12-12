@@ -21,6 +21,7 @@ import { NotificationsPage } from './pages/NotificationsPage.tsx';
 import { ProfilePage } from './pages/ProfilePage.tsx';
 import { ResourcesPage } from './pages/ResourcesPage.tsx';
 import { SavedPage } from './pages/SavedPage.tsx';
+import { SettingsPage } from './pages/SettingsPage.tsx';
 import { SplashPage } from './pages/SplashPage.tsx';
 
 function ScrollToTop() {
@@ -70,7 +71,7 @@ export default function App() {
                 <Route path="/knowledge/:slug" element={<KnowledgeArticlePage />} />
                 <Route path="/resources" element={<ResourcesPage />} />
                 <Route path="/profile" element={<ProfilePage />} />
-                <Route path="/settings" element={<ProfilePage />} />
+                <Route path="/settings" element={<SettingsPage />} />
                 <Route path="/contribute" element={<ContributePage />} />
                 <Route path="/post" element={<ContributePage />} />
                 <Route path="/submit" element={<ContributePage />} />

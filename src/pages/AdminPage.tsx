@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ClipboardList,
   Cloud,
+  Copy,
   Download,
   Edit3,
   ExternalLink,
@@ -21,12 +22,16 @@ import {
   Mail,
   MapPin,
   Megaphone,
+  MessageCircle,
   MessageSquareWarning,
   Pause,
   Play,
   Plus,
+  Radio,
   RefreshCw,
   Search,
+  Send,
+  Server,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -55,7 +60,10 @@ import {
   adminQueueIngestionDraft,
   adminReviewSubmission,
   adminRunDiscoveryCycle,
+  adminSaveChannelConfig,
+  adminScoutOpportunities,
   adminSendDigest,
+  adminSendTestEmail,
   adminSendWaitlistBroadcast,
   adminUpdateAnnouncement,
   adminUpdateCategory,
@@ -66,11 +74,14 @@ import {
   claimAdminPasscode,
   downloadAdminSubscribersCsv,
   fetchAdminAnalytics,
+  fetchAdminChannelConfig,
   fetchAdminDigestPreview,
   fetchAdminDiscoveryOverview,
   fetchAdminOverview,
   fetchAdminSubscribers,
+  fetchAdminSystemStatus,
   fetchCuratedContentFeed,
+  fetchPublicConfig,
   fetchSeasonalShowcase,
   getAdminAuthStatus,
   loginAdmin,
@@ -79,17 +90,21 @@ import {
   type AdminDiscoveryOverview,
   type AdminOverviewData,
   type AdminSubscribersResponse,
+  type AdminSystemStatus,
   type IngestionPreviewResult,
+  type ScoutOpportunitiesResponse,
 } from '../lib/api.ts';
 import { computeCloudAdminAnalytics } from '../lib/adminAnalytics.ts';
 import {
   AUTHORIZED_ADMIN_EMAIL,
   deleteCuratedContentFromFirestore,
   fetchAdminFirestoreAnalyticsData,
+  fetchChannelConfigFromFirestore,
   fetchCloudOpportunitiesFromFirestore,
   fetchCuratedContentFromFirestore,
   fetchSeasonalConfigFromFirestore,
   isAuthorizedAdminFirebaseUser,
+  saveChannelConfigToFirestore,
   saveCuratedContentToFirestore,
   saveSeasonalConfigToFirestore,
   signInWithGooglePopup,
@@ -97,14 +112,26 @@ import {
   subscribeFirebaseAuth,
   syncDiscoverySourceToFirestore,
   syncOpportunityToFirestore,
+  testFirestoreConnection,
   updateWaitlistSubscriberStatusInFirestore,
+  type CloudNewsletterDoc,
   type CloudStudentProfileDoc,
   type CloudWaitlistDoc,
 } from '../lib/firebase.ts';
+import {
+  buildWhatsappDirectUrl,
+  buildWhatsappShareUrl,
+  buildXIntentUrl,
+  formatWhatsappBroadcastDigest,
+  formatXBroadcastPost,
+  resolveXProfileUrl,
+} from '../lib/socialChannels.ts';
 import { INITIAL_SAMPLE_OPPORTUNITIES, INITIAL_SEASONAL_CONFIG } from '../server/seedData.ts';
 import { formatWatDate, formatWatDateTime } from '../lib/dates.ts';
 import {
+  DEFAULT_OPPORTUNITY_CATEGORIES,
   PARTICIPATION_MODES,
+  type ChannelConfig,
   type CuratedContentRecord,
   type Opportunity,
   type ParticipationMode,
@@ -119,6 +146,7 @@ import {
 
 type AdminTab =
   | 'analytics'
+  | 'channels'
   | 'queue'
   | 'discovery'
   | 'seasonal'
@@ -207,6 +235,7 @@ export const AdminPage: React.FC = () => {
   const [cloudData, setCloudData] = useState<{
     waitlist: CloudWaitlistDoc[];
     profiles: CloudStudentProfileDoc[];
+    newsletter: CloudNewsletterDoc[];
   } | null>(null);
 
   // Queue & Listing Filters + Inline Moderation Edits
@@ -270,6 +299,11 @@ export const AdminPage: React.FC = () => {
   const [discoveryOverview, setDiscoveryOverview] = useState<AdminDiscoveryOverview | null>(null);
   const [discoveryLoading, setDiscoveryLoading] = useState(false);
   const [cycleBusy, setCycleBusy] = useState(false);
+  const [scoutQuery, setScoutQuery] = useState('');
+  const [scoutCategoryHint, setScoutCategoryHint] = useState('');
+  const [scoutAutoPublish, setScoutAutoPublish] = useState(false);
+  const [scoutBusy, setScoutBusy] = useState(false);
+  const [scoutResult, setScoutResult] = useState<ScoutOpportunitiesResponse | null>(null);
   const [sourceBusyId, setSourceBusyId] = useState<string | null>(null);
   const [discoveryDecisionBusyId, setDiscoveryDecisionBusyId] = useState<string | null>(null);
   const [discoveryNotes, setDiscoveryNotes] = useState<Record<string, string>>({});
@@ -331,6 +365,25 @@ export const AdminPage: React.FC = () => {
     tag: 'Guide',
     published_date: new Date().toISOString().slice(0, 10),
   });
+
+  // Channels, Email Diagnostics & Social Dispatch State
+  const [systemStatus, setSystemStatus] = useState<AdminSystemStatus | null>(null);
+  const [systemLoading, setSystemLoading] = useState(false);
+  const [firestoreOnline, setFirestoreOnline] = useState<boolean | null>(null);
+  const [channelForm, setChannelForm] = useState<ChannelConfig>({
+    whatsapp_digits: '',
+    whatsapp_channel_url: '',
+    x_handle: '',
+    x_url: '',
+    community_tagline: 'Instant student drops on WhatsApp & X alongside weekly verified digests.',
+  });
+  const [channelBusy, setChannelBusy] = useState(false);
+  const [testEmailTo, setTestEmailTo] = useState<string>(AUTHORIZED_ADMIN_EMAIL);
+  const [testEmailBusy, setTestEmailBusy] = useState(false);
+  const [testEmailResult, setTestEmailResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [socialHeadline, setSocialHeadline] = useState('Verified Student Drops');
+  const [waCopyFeedback, setWaCopyFeedback] = useState(false);
+  const [xCopyFeedback, setXCopyFeedback] = useState(false);
 
   useEffect(() => {
     getAdminAuthStatus().then(setAuthStatus).catch(() => {});
@@ -496,11 +549,56 @@ export const AdminPage: React.FC = () => {
   const cloudAdminAuthorized = isAuthorizedAdminFirebaseUser(firebaseUser);
   const hasConsoleAccess = Boolean(adminToken || cloudAdminAuthorized);
 
+  const loadChannelsAndSystem = useCallback(async () => {
+    setSystemLoading(true);
+    try {
+      const [probeOk, pubCfg, cloudCfg, backendStatus, backendChannels] = await Promise.all([
+        testFirestoreConnection().catch(() => false),
+        fetchPublicConfig().catch(() => null),
+        fetchChannelConfigFromFirestore().catch(() => null),
+        adminToken ? fetchAdminSystemStatus(adminToken).catch(() => null) : Promise.resolve(null),
+        adminToken ? fetchAdminChannelConfig(adminToken).catch(() => null) : Promise.resolve(null),
+      ]);
+      setFirestoreOnline(probeOk);
+      if (backendStatus) {
+        setSystemStatus(backendStatus);
+      }
+      const resolvedChannels: ChannelConfig = {
+        whatsapp_digits:
+          backendChannels?.whatsapp_digits ||
+          cloudCfg?.whatsapp_digits ||
+          pubCfg?.whatsappDigits ||
+          '',
+        whatsapp_channel_url:
+          backendChannels?.whatsapp_channel_url ||
+          cloudCfg?.whatsapp_channel_url ||
+          pubCfg?.whatsappChannelUrl ||
+          '',
+        x_handle: backendChannels?.x_handle || cloudCfg?.x_handle || pubCfg?.xHandle || '',
+        x_url: backendChannels?.x_url || cloudCfg?.x_url || pubCfg?.xUrl || '',
+        community_tagline:
+          backendChannels?.community_tagline ||
+          cloudCfg?.community_tagline ||
+          pubCfg?.communityTagline ||
+          'Instant student drops on WhatsApp & X alongside weekly verified digests.',
+      };
+      setChannelForm(resolvedChannels);
+    } finally {
+      setSystemLoading(false);
+    }
+  }, [adminToken]);
+
+  useEffect(() => {
+    if (hasConsoleAccess && tab === 'channels') {
+      void loadChannelsAndSystem();
+    }
+  }, [hasConsoleAccess, tab, loadChannelsAndSystem]);
+
   useEffect(() => {
     if (
       hasConsoleAccess &&
       firebaseUser?.emailVerified &&
-      (tab === 'analytics' || tab === 'subscribers')
+      (tab === 'analytics' || tab === 'subscribers' || tab === 'channels')
     ) {
       void loadCloudAnalytics();
     }
@@ -657,6 +755,49 @@ export const AdminPage: React.FC = () => {
 
     return rows;
   }, [adminToken, subscribersData, cloudFilteredWaitlist]);
+
+  const mergedNewsletter = useMemo(() => {
+    const items: {
+      id: string;
+      first_name: string;
+      email: string;
+      consent: boolean;
+      frequency: string;
+      subscribed_at: string;
+      store: 'backend' | 'cloud';
+    }[] = [];
+    const seen = new Set<string>();
+    if (adminToken && subscribersData) {
+      for (const nl of subscribersData.newsletter) {
+        const key = nl.email.trim().toLowerCase();
+        seen.add(key);
+        items.push({
+          id: nl.id,
+          first_name: nl.first_name,
+          email: nl.email,
+          consent: nl.consent,
+          frequency: nl.frequency,
+          subscribed_at: nl.subscribed_at,
+          store: 'backend',
+        });
+      }
+    }
+    for (const cnl of cloudData?.newsletter || []) {
+      const key = cnl.email.trim().toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      items.push({
+        id: cnl.id,
+        first_name: cnl.first_name,
+        email: cnl.email,
+        consent: cnl.consent,
+        frequency: cnl.frequency,
+        subscribed_at: cnl.createdAtIso,
+        store: 'cloud',
+      });
+    }
+    return items;
+  }, [adminToken, subscribersData, cloudData]);
 
   const filteredSubmissions = useMemo(() => {
     if (!overview) return [];
@@ -929,6 +1070,30 @@ export const AdminPage: React.FC = () => {
     }
   };
 
+  const handleRunWebScout = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adminToken || scoutQuery.trim().length < 3) return;
+    setScoutBusy(true);
+    setActionMessage(null);
+    setScoutResult(null);
+    try {
+      const result = await adminScoutOpportunities(adminToken, {
+        query: scoutQuery.trim(),
+        categoryHint: scoutCategoryHint.trim() || undefined,
+        autoPublish: scoutAutoPublish,
+      });
+      setScoutResult(result);
+      setActionMessage(
+        `AI Web Scout found ${result.scoutedCount} candidates (${result.autoPublishedCount} auto-published, ${result.duplicatesSkipped} skipped as duplicates).`
+      );
+      await Promise.all([loadDiscoveryOverview(), loadOverview()]);
+    } catch (err) {
+      setActionMessage(err instanceof Error ? err.message : 'AI Web Scout failed.');
+    } finally {
+      setScoutBusy(false);
+    }
+  };
+
   const handleSaveSeasonalConfig = async (e: React.FormEvent) => {
     e.preventDefault();
     setSeasonalBusy(true);
@@ -1067,6 +1232,62 @@ export const AdminPage: React.FC = () => {
       setActionMessage('Removed curated content item.');
     } catch (err) {
       setActionMessage(err instanceof Error ? err.message : 'Could not delete item.');
+    }
+  };
+
+  const handleSaveChannels = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setChannelBusy(true);
+    setActionMessage(null);
+    try {
+      let saved: ChannelConfig = { ...channelForm };
+      if (adminToken) {
+        saved = await adminSaveChannelConfig(adminToken, channelForm);
+      }
+      if (cloudAdminAuthorized) {
+        await saveChannelConfigToFirestore(saved);
+      }
+      setChannelForm(saved);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('btc:channels-updated'));
+      }
+      setActionMessage('WhatsApp & X channel settings saved and broadcast across the site.');
+      await loadChannelsAndSystem();
+    } catch (err) {
+      setActionMessage(err instanceof Error ? err.message : 'Could not save channel settings.');
+    } finally {
+      setChannelBusy(false);
+    }
+  };
+
+  const handleSendTestEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adminToken) return;
+    setTestEmailBusy(true);
+    setTestEmailResult(null);
+    try {
+      const res = await adminSendTestEmail(adminToken, {
+        to: testEmailTo.trim(),
+        recipientName: 'Seun (BTC Admin)',
+      });
+      if (res.ok) {
+        setTestEmailResult({
+          ok: true,
+          text: `Test email sent to ${res.to || testEmailTo} via ${res.provider === 'gmail' ? 'Free Gmail SMTP' : res.from || 'Resend'} (ID: ${res.id || 'queued'}).${res.sandboxMode ? ' Note: Resend sandbox only delivers to your own email — add GMAIL_USER + GMAIL_APP_PASSWORD in Secrets to email everyone free with no domain needed.' : ''}`,
+        });
+      } else {
+        setTestEmailResult({
+          ok: false,
+          text: res.error || 'Email delivery test failed.',
+        });
+      }
+    } catch (err) {
+      setTestEmailResult({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Could not reach /api/admin/email/test.',
+      });
+    } finally {
+      setTestEmailBusy(false);
     }
   };
 
@@ -1254,6 +1475,7 @@ export const AdminPage: React.FC = () => {
               {(overview
                 ? [
                     { id: 'analytics', label: 'Analytics' },
+                    { id: 'channels', label: 'Channels, Email & Setup' },
                     { id: 'discovery', label: 'Discovery & Sources' },
                     { id: 'seasonal', label: 'Seasonal & Content' },
                     { id: 'queue', label: `Review Queue (${overview.counts.pendingSubmissions})` },
@@ -1271,6 +1493,7 @@ export const AdminPage: React.FC = () => {
                   ]
                 : [
                     { id: 'analytics', label: 'Cloud Analytics' },
+                    { id: 'channels', label: 'Channels & Setup' },
                     { id: 'seasonal', label: 'Seasonal & Content' },
                     {
                       id: 'subscribers',
@@ -2632,15 +2855,19 @@ export const AdminPage: React.FC = () => {
                   </div>
                   <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-4">
                     <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">
-                      {adminToken ? 'Newsletter Digests' : 'Cloud Student Profiles'}
+                      Newsletter Opt-Ins
                     </p>
                     <p className="mt-1 font-display text-2xl font-bold font-mono text-[#173D32] dark:text-[#D8C39E]">
-                      {adminToken && subscribersData
-                        ? subscribersData.counts.newsletterTotal
-                        : (cloudData?.profiles.length ?? 0)}
+                      {Math.max(subscribersData?.counts.newsletterTotal ?? 0, mergedNewsletter.length)}
                     </p>
                   </div>
                 </div>
+
+                {!adminToken && (
+                  <div className="rounded-2xl border border-[#256D4E]/30 bg-[#DCE6DA]/50 dark:bg-[#173128] p-4 text-xs text-[#173D32] dark:text-[#D8C39E]">
+                    Cloud Admin is active — you can view, filter, update, and export Firestore waitlist &amp; newsletter records. Enter your Moderator Passcode as well whenever you want to dispatch live Resend email blasts.
+                  </div>
+                )}
 
                 {adminToken && (
                   <div className="rounded-2xl border border-[#C9A24D]/50 dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-4">
@@ -2651,7 +2878,7 @@ export const AdminPage: React.FC = () => {
                           <span>Festive &amp; Site-Live Subscriber Email Blast</span>
                         </p>
                         <p className="text-xs text-[#52525B] dark:text-[#A6B5AC] mt-0.5">
-                          Send a celebratory announcement or launch email to consenting waitlist &amp; newsletter subscribers.
+                          Merges Backend &amp; Cloud Firestore waitlist + newsletter subscribers so no signup is missed after cold starts.
                         </p>
                       </div>
                       <label className="inline-flex items-center gap-2 text-xs font-medium text-[#173D32] dark:text-[#D8C39E]">
@@ -2708,7 +2935,7 @@ export const AdminPage: React.FC = () => {
                         </p>
                       ) : (
                         <span className="text-[11px] text-[#747C75] dark:text-[#A6B5AC]">
-                          Uses RESEND_API_KEY when configured; otherwise runs a safe dry-run target check.
+                          Uses RESEND_API_KEY when configured; merges {cloudData?.waitlist.length ?? 0} Cloud Waitlist + {cloudData?.newsletter.length ?? 0} Cloud Newsletter emails automatically.
                         </span>
                       )}
 
@@ -2720,17 +2947,39 @@ export const AdminPage: React.FC = () => {
                           setBroadcastBusy(true);
                           setBroadcastFeedback(null);
                           try {
+                            const extraRecipients = [
+                              ...(cloudData?.waitlist || [])
+                                .filter((w) => w.status !== 'unsubscribed')
+                                .map((w) => ({
+                                  email: w.email,
+                                  name: w.full_name,
+                                  marketing_consent: w.marketing_consent,
+                                })),
+                              ...(cloudData?.newsletter || [])
+                                .filter((n) => n.consent)
+                                .map((n) => ({
+                                  email: n.email,
+                                  name: n.first_name,
+                                  marketing_consent: true,
+                                })),
+                            ].slice(0, 500);
+
                             const res = await adminSendWaitlistBroadcast(adminToken, {
                               subject: broadcastSubject,
                               headline: broadcastHeadline,
                               message: broadcastMessage,
                               audience: broadcastAudience,
                               festiveTheme: broadcastFestive,
+                              extraRecipients,
                             });
+                            const errHint =
+                              res.errorsSample && res.errorsSample.length > 0
+                                ? ` Details: ${res.errorsSample[0]}`
+                                : '';
                             setBroadcastFeedback(
                               res.dryRun
-                                ? `Dry-run complete for ${res.totalTargets} subscribers. Add RESEND_API_KEY in AI Studio Secrets to send live emails.`
-                                : `Delivered to ${res.sentCount} of ${res.totalTargets} subscribers (${res.failedCount} failed).`
+                                ? `Dry-run complete for ${res.totalTargets} subscribers. Add RESEND_API_KEY in Secrets / Vercel Env Vars to send live emails.`
+                                : `Delivered to ${res.sentCount} of ${res.totalTargets} subscribers (${res.failedCount} failed).${errHint}`
                             );
                           } catch (err) {
                             setBroadcastFeedback(
@@ -3065,23 +3314,26 @@ export const AdminPage: React.FC = () => {
                   </div>
                 )}
 
-                {subscribersData && subscribersData.newsletter.length > 0 && (
+                {mergedNewsletter.length > 0 && (
                   <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-3">
                     <div className="flex items-center gap-2">
                       <Mail className="w-4 h-4 text-[#173D32] dark:text-[#D8C39E]" />
                       <h3 className="font-display text-sm font-semibold">
-                        Separate Newsletter Digest Opt-Ins ({subscribersData.newsletter.length})
+                        Newsletter Digest Opt-Ins ({mergedNewsletter.length})
                       </h3>
                     </div>
                     <div className="divide-y divide-[#DFD7C8]/60 dark:divide-[#214036]/60">
-                      {subscribersData.newsletter.map((nl) => (
+                      {mergedNewsletter.map((nl) => (
                         <div
-                          key={nl.id}
+                          key={`${nl.store}-${nl.id}`}
                           className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
                         >
-                          <div>
+                          <div className="flex flex-wrap items-center gap-2">
                             <span className="font-semibold">{nl.first_name}</span> · {nl.email}
                             {nl.consent ? '' : ' (Unsubscribed)'}
+                            <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-[#F7EFE6] dark:bg-[#0B1A15] text-[#747C75] dark:text-[#A6B5AC]">
+                              {nl.store === 'cloud' ? 'Cloud Firestore' : 'Backend Store'}
+                            </span>
                           </div>
                           <span className="font-mono text-[11px] text-[#747C75]">
                             {nl.frequency} · {formatWatDate(nl.subscribed_at)}
@@ -3338,6 +3590,117 @@ export const AdminPage: React.FC = () => {
                     <span>{cycleBusy ? 'Running Pipeline...' : 'Run Discovery Cycle Now'}</span>
                   </button>
                 </div>
+
+                {/* Live AI Web Scout (Gemini Google Search Grounding) */}
+                <form
+                  onSubmit={(e) => void handleRunWebScout(e)}
+                  className="rounded-2xl border border-[#0F766E]/35 bg-[#FFFFFF] dark:bg-[#11251E] p-5 space-y-4"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#0F766E] dark:text-[#5EEAD4]">
+                        <Sparkles className="w-4 h-4" />
+                        <span>Live AI Web Scout (Google Search Grounding)</span>
+                      </div>
+                      <p className="text-xs text-[#57534E] dark:text-[#A6B5AC]">
+                        Search the live web for real, active student opportunities across creative arts, sports, concerts, study abroad, hackathons, or scholarships—verify links automatically and queue or publish straight into BTC.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { label: 'Creative Arts & Film Fellowships', q: 'student creative arts photography film grants 2026 2027', cat: 'Awards' },
+                      { label: 'University Sports & Esports', q: 'university student sports leadership scholarship athletics programme', cat: 'Leadership Programmes' },
+                      { label: 'Campus Concerts & Youth Festivals', q: 'student music showcase campus festival open call 2026', cat: 'Student Events' },
+                      { label: 'Study Abroad & Summer Research', q: 'fully funded undergraduate summer research fellowship abroad 2026 2027', cat: 'Research Opportunities' },
+                      { label: 'Open Source Paid Internships', q: 'paid remote open source student internship 2026 2027', cat: 'Internships' },
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => {
+                          setScoutQuery(preset.q);
+                          setScoutCategoryHint(preset.cat);
+                        }}
+                        className="min-h-[34px] px-3 rounded-lg border border-[#DFD7C8] dark:border-[#214036] bg-[#FBF9F5] dark:bg-[#0D1E18] text-[11px] font-semibold text-[#173D32] dark:text-[#D8C39E] hover:border-[#0F766E]"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
+                    <input
+                      type="text"
+                      required
+                      value={scoutQuery}
+                      onChange={(e) => setScoutQuery(e.target.value)}
+                      placeholder="e.g. paid design internships or music festivals for Nigerian & global students 2026"
+                      className="md:col-span-6 min-h-[44px] px-3.5 rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FBF9F5] dark:bg-[#0D1E18] text-sm text-[#242A26] dark:text-[#F4EFE7]"
+                    />
+                    <select
+                      value={scoutCategoryHint}
+                      onChange={(e) => setScoutCategoryHint(e.target.value)}
+                      className="md:col-span-3 min-h-[44px] px-3 rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FBF9F5] dark:bg-[#0D1E18] text-xs font-medium text-[#242A26] dark:text-[#F4EFE7]"
+                    >
+                      <option value="">Auto-detect category</option>
+                      {DEFAULT_OPPORTUNITY_CATEGORIES.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="submit"
+                      disabled={scoutBusy || scoutQuery.trim().length < 3}
+                      className="md:col-span-3 min-h-[44px] px-4 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] disabled:opacity-50 text-[#FFFFFF] text-xs font-semibold inline-flex items-center justify-center gap-2"
+                    >
+                      {scoutBusy ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Search className="w-4 h-4" />
+                      )}
+                      <span>{scoutBusy ? 'Scouting Live Web...' : 'Scout Live Opportunities'}</span>
+                    </button>
+                  </div>
+
+                  <label className="inline-flex items-center gap-2 text-xs text-[#57534E] dark:text-[#A6B5AC] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={scoutAutoPublish}
+                      onChange={(e) => setScoutAutoPublish(e.target.checked)}
+                      className="w-4 h-4 rounded accent-[#0F766E]"
+                    />
+                    <span>
+                      Auto-publish matches that pass live reachability, anti-scam &amp; ≥75% verification checks
+                    </span>
+                  </label>
+
+                  {scoutResult && (
+                    <div className="rounded-xl border border-[#0F766E]/30 bg-[#F0FDFA] dark:bg-[#0D2B24] p-3.5 space-y-2 text-xs">
+                      <p className="font-semibold text-[#173D32] dark:text-[#7FD1A7]">
+                        Scouted {scoutResult.scoutedCount} items · {scoutResult.autoPublishedCount} auto-published · {scoutResult.duplicatesSkipped} duplicates skipped
+                      </p>
+                      {scoutResult.groundSources.length > 0 && (
+                        <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[#57534E] dark:text-[#A6B5AC]">
+                          <span className="font-semibold">Grounded sources:</span>
+                          {scoutResult.groundSources.slice(0, 5).map((gs) => (
+                            <a
+                              key={gs.url}
+                              href={gs.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="underline hover:text-[#0F766E] truncate max-w-[220px]"
+                            >
+                              {gs.title}
+                            </a>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </form>
 
                 {discoveryLoading && !discoveryOverview ? (
                   <div className="h-32 rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] animate-pulse" />
@@ -4017,6 +4380,412 @@ export const AdminPage: React.FC = () => {
                 </div>
               </div>
             )}
+
+            {/* Tab: Channels, Email & Setup */}
+            {tab === 'channels' && (() => {
+              const publishPool = (overview?.opportunities || cloudOppsForSeasonal).filter(
+                (o) => o.status === 'published'
+              );
+              const origin =
+                typeof window !== 'undefined'
+                  ? window.location.origin
+                  : systemStatus?.appUrl || 'https://beyondtheclassroom.example.com';
+              const waDigestText = formatWhatsappBroadcastDigest(
+                publishPool,
+                origin,
+                socialHeadline.trim() || 'Beyond the Classroom — Verified Student Drops'
+              );
+              const xPostDraft = formatXBroadcastPost(
+                publishPool,
+                origin,
+                socialHeadline.trim() || undefined
+              );
+              const waDirectUrl = channelForm.whatsapp_digits
+                ? buildWhatsappDirectUrl(channelForm.whatsapp_digits, waDigestText)
+                : '';
+              const waShareUrl = buildWhatsappShareUrl(waDigestText);
+              const xIntentUrl = buildXIntentUrl(xPostDraft);
+              const xProfileUrl = resolveXProfileUrl(channelForm.x_url, channelForm.x_handle);
+
+              return (
+                <div className="space-y-6">
+                  {/* Section A: Database, Hosting & Secret Diagnostics */}
+                  <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="space-y-0.5">
+                        <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#173D32] dark:text-[#D8C39E]">
+                          <Server className="w-4 h-4" />
+                          <span>Database, Resend &amp; Vercel Diagnostics</span>
+                        </div>
+                        <h2 className="font-display text-lg font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                          Live Backend, Cloud Firestore &amp; Environment Status
+                        </h2>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void loadChannelsAndSystem()}
+                        disabled={systemLoading}
+                        className="min-h-[38px] px-4 rounded-xl border border-[#DFD7C8] dark:border-[#214036] text-xs font-semibold inline-flex items-center gap-1.5"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${systemLoading ? 'animate-spin' : ''}`} />
+                        <span>{systemLoading ? 'Checking...' : 'Re-Check Live Status'}</span>
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                      <div className="rounded-xl border border-[#DFD7C8]/80 dark:border-[#214036] p-4 space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                            Cloud Firestore
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-md font-mono text-[10px] font-semibold ${
+                              firestoreOnline
+                                ? 'bg-[#DCE6DA] text-[#173D32] dark:bg-[#173128] dark:text-[#7FD1A7]'
+                                : 'bg-[#B44842]/15 text-[#B44842] dark:text-[#E57D76]'
+                            }`}
+                          >
+                            {firestoreOnline === null ? 'Probing...' : firestoreOnline ? 'Connected' : 'Check Auth / Rules'}
+                          </span>
+                        </div>
+                        <p className="text-[#747C75] dark:text-[#A6B5AC] font-mono text-[11px] break-all">
+                          Project: {systemStatus?.firebaseProjectId || 'red-air-wlxdt'}
+                        </p>
+                        <p className="text-[#747C75] dark:text-[#A6B5AC]">
+                          Cloud Waitlist: <strong>{cloudData?.waitlist.length ?? 0}</strong> · Profiles:{' '}
+                          <strong>{cloudData?.profiles.length ?? 0}</strong> · Newsletter:{' '}
+                          <strong>{cloudData?.newsletter.length ?? 0}</strong>
+                        </p>
+                      </div>
+
+                      <div className="rounded-xl border border-[#DFD7C8]/80 dark:border-[#214036] p-4 space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                            Email Delivery ({systemStatus?.emailProvider === 'gmail' ? 'Gmail Free' : 'Resend'})
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-md font-mono text-[10px] font-semibold ${
+                              systemStatus?.emailServiceConfigured
+                                ? systemStatus?.emailSandboxMode
+                                  ? 'bg-[#F59E0B]/20 text-[#92400E] dark:text-[#FCD34D]'
+                                  : 'bg-[#DCE6DA] text-[#173D32] dark:bg-[#173128] dark:text-[#7FD1A7]'
+                                : 'bg-[#F59E0B]/20 text-[#92400E] dark:text-[#FCD34D]'
+                            }`}
+                          >
+                            {!adminToken
+                              ? 'Unlock Passcode'
+                              : systemStatus?.emailProvider === 'gmail'
+                                ? 'Gmail SMTP Ready'
+                                : systemStatus?.emailServiceConfigured
+                                  ? 'Resend Sandbox'
+                                  : 'Missing Credentials'}
+                          </span>
+                        </div>
+                        <p className="text-[#747C75] dark:text-[#A6B5AC] font-mono text-[11px] truncate">
+                          From: {systemStatus?.fromEmail || 'Not configured yet'}
+                        </p>
+                        {systemStatus?.emailProvider === 'gmail' ? (
+                          <p className="text-[11px] text-[#256D4E] dark:text-[#7FD1A7]">
+                            Sends free to all student emails with zero domain purchase required.
+                          </p>
+                        ) : systemStatus?.emailSandboxMode ? (
+                          <p className="text-[11px] text-[#92400E] dark:text-[#FCD34D]">
+                            Resend sandbox only emails your own address. Add free <code>GMAIL_USER</code> + <code>GMAIL_APP_PASSWORD</code> in Secrets to email everyone free without buying a domain.
+                          </p>
+                        ) : null}
+                      </div>
+
+                      <div className="rounded-xl border border-[#DFD7C8]/80 dark:border-[#214036] p-4 space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                            AI, Secrets &amp; Runtime
+                          </span>
+                          <span className="px-2 py-0.5 rounded-md font-mono text-[10px] font-semibold bg-[#F7EFE6] dark:bg-[#0B1A15]">
+                            {systemStatus?.isVercel ? 'Vercel Runtime' : 'Express Server'}
+                          </span>
+                        </div>
+                        <p className="text-[#747C75] dark:text-[#A6B5AC]">
+                          GEMINI_API_KEY: <strong>{adminToken ? (systemStatus?.aiConfigured ? 'Set' : 'Missing') : '—'}</strong> · ADMIN_PASSCODE:{' '}
+                          <strong>{adminToken ? (systemStatus?.adminPasscodeEnvConfigured ? 'Set' : 'Claimed/File') : '—'}</strong>
+                        </p>
+                        <p className="text-[#747C75] dark:text-[#A6B5AC]">
+                          CRON_SECRET: <strong>{adminToken ? (systemStatus?.cronSecretConfigured ? 'Set' : 'Not set') : '—'}</strong> · Local Store Opps:{' '}
+                          <strong>{systemStatus?.storeCounts.publishedOpportunities ?? publishPool.length}</strong>
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-[#256D4E]/25 bg-[#DCE6DA]/40 dark:bg-[#173128]/70 p-3.5 text-xs text-[#242A26] dark:text-[#D8C39E] space-y-1">
+                      <p className="font-semibold">Quick Deployment &amp; Secrets Checklist (Vercel &amp; Firebase)</p>
+                      <p className="text-[11px] text-[#52525B] dark:text-[#A6B5AC]">
+                        1) For free emails to all students with NO domain purchase: add <code>GMAIL_USER</code> + <code>GMAIL_APP_PASSWORD</code> (plus <code>GEMINI_API_KEY</code>, <code>ADMIN_PASSCODE</code>, <code>ADMIN_SESSION_SECRET</code>, <code>APP_URL</code>) in AI Studio Secrets &amp; Vercel Environment Variables.
+                        {' '}2) In Firebase Console → Authentication → Settings → Authorized domains, add your <code>*.vercel.app</code> domain so Admin Google Sign-In works everywhere.
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Section B & C: Test Email + WhatsApp & X Settings */}
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                    <form
+                      onSubmit={handleSendTestEmail}
+                      className="lg:col-span-5 rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-3"
+                    >
+                      <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#173D32] dark:text-[#D8C39E]">
+                        <Mail className="w-4 h-4" />
+                        <span>Send Live Test Email</span>
+                      </div>
+                      <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">
+                        Tests your active sender (Free <code>GMAIL_USER</code> + <code>GMAIL_APP_PASSWORD</code> or <code>RESEND_API_KEY</code>).
+                      </p>
+                      <input
+                        type="email"
+                        required
+                        value={testEmailTo}
+                        onChange={(e) => setTestEmailTo(e.target.value)}
+                        placeholder="Recipient email (e.g. your own Gmail)"
+                        className="w-full min-h-[40px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3 text-xs"
+                      />
+                      {!adminToken && (
+                        <p className="text-[11px] text-[#B44842] dark:text-[#E57D76]">
+                          Sign in with your Moderator Passcode as well to trigger server-side test emails.
+                        </p>
+                      )}
+                      {testEmailResult && (
+                        <div
+                          className={`rounded-xl border p-3 text-xs ${
+                            testEmailResult.ok
+                              ? 'border-[#256D4E]/30 bg-[#DCE6DA]/60 text-[#173D32] dark:bg-[#173128] dark:text-[#7FD1A7]'
+                              : 'border-[#B44842]/30 bg-[#B44842]/10 text-[#B44842] dark:text-[#E57D76]'
+                          }`}
+                        >
+                          {testEmailResult.text}
+                        </div>
+                      )}
+                      <button
+                        type="submit"
+                        disabled={testEmailBusy || !adminToken}
+                        className="w-full min-h-[42px] rounded-xl bg-[#173D32] dark:bg-[#D8C39E] text-[#F7EFE6] dark:text-[#102C25] text-xs font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50"
+                      >
+                        {testEmailBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                        <span>{testEmailBusy ? 'Sending Test...' : 'Send Test Email'}</span>
+                      </button>
+                    </form>
+
+                    <form
+                      onSubmit={handleSaveChannels}
+                      className="lg:col-span-7 rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-3"
+                    >
+                      <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#173D32] dark:text-[#D8C39E]">
+                        <Radio className="w-4 h-4" />
+                        <span>Official WhatsApp &amp; X Channel Settings</span>
+                      </div>
+                      <p className="text-xs text-[#747C75] dark:text-[#A6B5AC]">
+                        Displayed across Alerts, Waitlist Confirmations, Contribute, Footer, and Opportunity Share buttons. Syncs to both Backend and Cloud Firestore.
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-semibold text-[#747C75]">
+                            WhatsApp Number (Digits with country code)
+                          </label>
+                          <input
+                            type="text"
+                            value={channelForm.whatsapp_digits}
+                            onChange={(e) =>
+                              setChannelForm((p) => ({
+                                ...p,
+                                whatsapp_digits: e.target.value.replace(/\D/g, ''),
+                              }))
+                            }
+                            placeholder="2348012345678"
+                            className="w-full min-h-[40px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3 text-xs font-mono"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-semibold text-[#747C75]">
+                            WhatsApp Channel / Broadcast Link
+                          </label>
+                          <input
+                            type="url"
+                            value={channelForm.whatsapp_channel_url}
+                            onChange={(e) =>
+                              setChannelForm((p) => ({ ...p, whatsapp_channel_url: e.target.value }))
+                            }
+                            placeholder="https://whatsapp.com/channel/..."
+                            className="w-full min-h-[40px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3 text-xs"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-semibold text-[#747C75]">
+                            X (Twitter) Handle
+                          </label>
+                          <input
+                            type="text"
+                            value={channelForm.x_handle}
+                            onChange={(e) =>
+                              setChannelForm((p) => ({ ...p, x_handle: e.target.value }))
+                            }
+                            placeholder="@beyondclassroom"
+                            className="w-full min-h-[40px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3 text-xs"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-semibold text-[#747C75]">
+                            X Profile URL (Optional override)
+                          </label>
+                          <input
+                            type="url"
+                            value={channelForm.x_url}
+                            onChange={(e) =>
+                              setChannelForm((p) => ({ ...p, x_url: e.target.value }))
+                            }
+                            placeholder="https://x.com/beyondclassroom"
+                            className="w-full min-h-[40px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3 text-xs"
+                          />
+                        </div>
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-semibold text-[#747C75]">
+                          Community Tagline
+                        </label>
+                        <input
+                          type="text"
+                          value={channelForm.community_tagline}
+                          onChange={(e) =>
+                            setChannelForm((p) => ({ ...p, community_tagline: e.target.value }))
+                          }
+                          placeholder="Instant student drops on WhatsApp & X..."
+                          className="w-full min-h-[40px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3 text-xs"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={channelBusy}
+                        className="w-full min-h-[42px] rounded-xl bg-[#256D4E] text-white text-xs font-semibold"
+                      >
+                        {channelBusy ? 'Saving Channel Config...' : 'Save WhatsApp & X Settings'}
+                      </button>
+                    </form>
+                  </div>
+
+                  {/* Section D: WhatsApp & X Dispatch Composer */}
+                  <div className="rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5] dark:bg-[#11251E] p-5 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="space-y-0.5">
+                        <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#173D32] dark:text-[#D8C39E]">
+                          <MessageCircle className="w-4 h-4" />
+                          <span>WhatsApp &amp; X Opportunity Dispatch Studio</span>
+                        </div>
+                        <h3 className="font-display text-base font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                          Auto-Formatted Drops from Your {publishPool.length} Live Opportunities
+                        </h3>
+                      </div>
+                      <input
+                        type="text"
+                        value={socialHeadline}
+                        onChange={(e) => setSocialHeadline(e.target.value)}
+                        placeholder="Custom broadcast header..."
+                        className="min-h-[38px] rounded-xl border border-[#DFD7C8] dark:border-[#214036] bg-[#F7EFE6]/50 dark:bg-[#0B1A15] px-3 text-xs sm:w-64"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                      <div className="rounded-xl border border-[#DFD7C8]/80 dark:border-[#214036] p-4 space-y-3">
+                        <p className="text-xs font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                          WhatsApp Broadcast Digest (Top 5 Live Listings)
+                        </p>
+                        <pre className="whitespace-pre-wrap text-[11px] font-sans rounded-xl bg-[#F7EFE6]/60 dark:bg-[#0B1A15] p-3 border border-[#DFD7C8]/60 dark:border-[#214036] max-h-56 overflow-y-auto">
+                          {waDigestText}
+                        </pre>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              if (navigator.clipboard) {
+                                await navigator.clipboard.writeText(waDigestText);
+                                setWaCopyFeedback(true);
+                                window.setTimeout(() => setWaCopyFeedback(false), 2000);
+                              }
+                            }}
+                            className="min-h-[36px] px-3 rounded-xl border border-[#DFD7C8] dark:border-[#214036] text-xs font-semibold inline-flex items-center gap-1.5"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>{waCopyFeedback ? 'Copied!' : 'Copy Digest'}</span>
+                          </button>
+                          <a
+                            href={waShareUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="min-h-[36px] px-3.5 rounded-xl bg-[#1E7A4C] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            <span>Open in WhatsApp</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                          {waDirectUrl && (
+                            <a
+                              href={waDirectUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="min-h-[36px] px-3.5 rounded-xl border border-[#1E7A4C]/40 text-[#1E7A4C] dark:text-[#7FD1A7] text-xs font-semibold inline-flex items-center gap-1.5"
+                            >
+                              <span>Send to My WhatsApp</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-[#DFD7C8]/80 dark:border-[#214036] p-4 space-y-3 flex flex-col justify-between">
+                        <div className="space-y-3">
+                          <p className="text-xs font-semibold text-[#242A26] dark:text-[#F4EFE7]">
+                            X (Twitter) Post Draft
+                          </p>
+                          <pre className="whitespace-pre-wrap text-xs font-sans rounded-xl bg-[#F7EFE6]/60 dark:bg-[#0B1A15] p-3 border border-[#DFD7C8]/60 dark:border-[#214036]">
+                            {xPostDraft}
+                          </pre>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              if (navigator.clipboard) {
+                                await navigator.clipboard.writeText(xPostDraft);
+                                setXCopyFeedback(true);
+                                window.setTimeout(() => setXCopyFeedback(false), 2000);
+                              }
+                            }}
+                            className="min-h-[36px] px-3 rounded-xl border border-[#DFD7C8] dark:border-[#214036] text-xs font-semibold inline-flex items-center gap-1.5"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>{xCopyFeedback ? 'Copied!' : 'Copy X Post'}</span>
+                          </button>
+                          <a
+                            href={xIntentUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="min-h-[36px] px-3.5 rounded-xl bg-[#242A26] text-white dark:bg-[#F4EFE7] dark:text-[#102C25] text-xs font-semibold inline-flex items-center gap-1.5"
+                          >
+                            <span>Post on X</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                          {xProfileUrl && (
+                            <a
+                              href={xProfileUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="min-h-[36px] px-3.5 rounded-xl border border-[#DFD7C8] dark:border-[#214036] text-xs font-semibold inline-flex items-center gap-1.5"
+                            >
+                              <span>Open {channelForm.x_handle || 'X Profile'}</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         ) : (
           <div className="h-48 rounded-2xl border border-[#DFD7C8] dark:border-[#214036] bg-[#FFFBF5]/60 animate-pulse" />

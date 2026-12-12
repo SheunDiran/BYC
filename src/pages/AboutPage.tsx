@@ -2,7 +2,9 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, HelpCircle, Mail, ShieldCheck } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
+import aboutEditorialImg from '../assets/images/about_editorial_library_1796260771870.jpg';
 import { AppShell } from '../components/AppShell.tsx';
+import { PageHeroBanner } from '../components/PageHeroBanner.tsx';
 import { useWaitlistModal } from '../context/WaitlistContext.tsx';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
 
@@ -12,24 +14,19 @@ export const AboutPage: React.FC = () => {
   const shouldReduceMotion = useReducedMotion();
 
   return (
-    <AppShell pageTitle="About & Support" savedCount={savedIds.length}>
+    <AppShell pageTitle="About & Support" savedCount={savedIds.length} transparentHero={true}>
+      <PageHeroBanner
+        withNavOffset
+        compact
+        scrimVariant="warm"
+        imageSrc={aboutEditorialImg}
+        imageAlt="University library archive interior with warm editorial lighting"
+        eyebrow="Mission & Verification Standards"
+        title="Built so students never miss opportunities because they heard too late."
+        subtitle="Scholarships, internships, hackathons, fellowships, and workshops are scattered across group chats and portals. Beyond the Classroom gathers them into one verified student companion."
+      />
+
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-8">
-        <motion.header
-          initial={shouldReduceMotion ? false : { opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-          className="space-y-3"
-        >
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#0F766E] dark:text-[#5EEAD4]">
-            Mission &amp; Verification Standards
-          </p>
-          <h1 className="font-display text-3xl sm:text-4xl font-bold text-[#18181B] dark:text-[#FFFFFF]">
-            Built so students never miss opportunities because they heard too late.
-          </h1>
-          <p className="text-sm sm:text-base text-[#52525B] dark:text-[#B9BFE3] leading-relaxed">
-            Scholarships, internships, hackathons, fellowships, and workshops are scattered across group chats and portals. Beyond the Classroom gathers them into one verified student companion.
-          </p>
-        </motion.header>
 
         <motion.section
           initial={shouldReduceMotion ? false : { opacity: 0, y: 18 }}

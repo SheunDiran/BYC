@@ -60,8 +60,10 @@ export const FuturePage: React.FC = () => {
   const { savedIds } = useAppStorage();
 
   return (
-    <AppShell pageTitle="Roadmap & App Info" savedCount={savedIds.length}>
+    <AppShell pageTitle="Roadmap & App Info" savedCount={savedIds.length} transparentHero={true}>
       <PageHeroBanner
+        withNavOffset
+        scrimVariant="gold"
         imageSrc={futureVisionImg}
         imageAlt="Futuristic sunlit student campus pathway"
         eyebrow="Product Roadmap & Vision"

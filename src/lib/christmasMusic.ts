@@ -896,6 +896,46 @@ class ChristmasBackgroundMusic {
     return this.getCurrentTrack();
   }
 
+  selectTrack(index: number): ChristmasTrackSummary {
+    const safeIdx =
+      ((Math.floor(index) % CHRISTMAS_PLAYLIST.length) + CHRISTMAS_PLAYLIST.length) %
+      CHRISTMAS_PLAYLIST.length;
+    this.trackIndex = safeIdx;
+    this.barInTrack = 0;
+    if (!this.userEnabled) {
+      this.setEnabled(true);
+    } else if (this.playing) {
+      this.rescheduleTimer();
+    } else {
+      void this.unlockAndStart();
+    }
+    this.emit();
+    return this.getCurrentTrack();
+  }
+
+  setEnabled(enabled: boolean): boolean {
+    this.userEnabled = enabled;
+    try {
+      window.localStorage.setItem(STORAGE_KEY, String(enabled));
+    } catch {
+      // Ignore storage error
+    }
+    if (enabled) {
+      this.unlocked = true;
+      if (this.suppressedByOtherMusic) {
+        this.suppressedByOtherMusic = false;
+      }
+      if (this.seasonalActive) {
+        void this.startLoop();
+      }
+    } else {
+      this.stopLoop();
+    }
+    this.syncGain();
+    this.emit();
+    return this.userEnabled;
+  }
+
   private getTargetGain(): number {
     if (!this.userEnabled || !this.seasonalActive || this.suppressedByOtherMusic) return 0;
     return this.ducked ? 0.08 : 0.28;
@@ -953,6 +993,11 @@ class ChristmasBackgroundMusic {
     const wasUnlocked = this.unlocked;
     const wasPlaying = this.playing;
     this.unlocked = true;
+    // Construct & resume AudioContext synchronously inside user gesture callstack for iOS WebKit
+    const ctxSync = this.buildContext();
+    if (ctxSync && ctxSync.state === 'suspended') {
+      void ctxSync.resume().catch(() => {});
+    }
     const ctx = await this.ensureRunningContext();
     if (!ctx) return false;
 
@@ -1009,27 +1054,7 @@ class ChristmasBackgroundMusic {
   }
 
   toggle(): boolean {
-    const next = !this.userEnabled;
-    this.userEnabled = next;
-    try {
-      window.localStorage.setItem(STORAGE_KEY, String(next));
-    } catch {
-      // Ignore storage error
-    }
-    if (next) {
-      this.unlocked = true;
-      if (this.suppressedByOtherMusic) {
-        this.suppressedByOtherMusic = false;
-      }
-      if (this.seasonalActive) {
-        void this.startLoop();
-      }
-    } else {
-      this.stopLoop();
-    }
-    this.syncGain();
-    this.emit();
-    return next;
+    return this.setEnabled(!this.userEnabled);
   }
 
   private syncGain() {

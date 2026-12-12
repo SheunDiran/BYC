@@ -6,6 +6,7 @@ import {
   normalizeOpportunityCategory,
   type AdminAuditEntry,
   type CategoryEntry,
+  type ChannelConfig,
   type ContributorAccount,
   type CuratedContentRecord,
   type DiscoveryRunRecord,
@@ -39,6 +40,7 @@ export interface StoreData {
   raw_discoveries: RawDiscoveryRecord[];
   discovery_runs: DiscoveryRunRecord[];
   seasonal_config: SeasonalConfig;
+  channel_config?: ChannelConfig;
   curated_content: CuratedContentRecord[];
   categories: CategoryEntry[];
   contributors: ContributorAccount[];
@@ -48,6 +50,85 @@ export interface StoreData {
   announcements: PlatformAnnouncement[];
   audit_logs: AdminAuditEntry[];
   admin_credential_hash: string | null;
+}
+
+function cleanWaDigits(raw: unknown): string {
+  const digits = String(raw || '').replace(/\D/g, '');
+  return digits.length >= 8 && digits.length <= 16 ? digits : '';
+}
+
+function cleanXHandle(raw: unknown): string {
+  const cleaned = String(raw || '')
+    .trim()
+    .replace(/^https?:\/\/(?:www\.)?(?:x\.com|twitter\.com)\//i, '')
+    .replace(/^@+/, '')
+    .replace(/[^a-zA-Z0-9_]/g, '')
+    .slice(0, 30);
+  return cleaned ? `@${cleaned}` : '';
+}
+
+function cleanHttpUrl(raw: unknown): string {
+  const s = String(raw || '').trim();
+  return /^https?:\/\//i.test(s) ? s.slice(0, 300) : '';
+}
+
+export function getEnvChannelDefaults(): ChannelConfig {
+  const whatsapp_digits = cleanWaDigits(process.env.BTC_WHATSAPP_NUMBER);
+  const whatsapp_channel_url = cleanHttpUrl(process.env.BTC_WHATSAPP_CHANNEL_URL);
+  const x_handle = cleanXHandle(process.env.BTC_X_HANDLE);
+  const explicitXUrl = cleanHttpUrl(process.env.BTC_X_URL);
+  const x_url = explicitXUrl || (x_handle ? `https://x.com/${x_handle.slice(1)}` : '');
+  const community_tagline =
+    process.env.BTC_COMMUNITY_TAGLINE?.trim().slice(0, 240) ||
+    'Daily verified student opportunities, deadlines & campus highlights on WhatsApp and X.';
+  return {
+    whatsapp_digits,
+    whatsapp_channel_url,
+    x_handle,
+    x_url,
+    community_tagline,
+  };
+}
+
+export function normalizeChannelConfig(
+  raw?: Partial<ChannelConfig> | null
+): ChannelConfig {
+  const envDefaults = getEnvChannelDefaults();
+  const whatsapp_digits =
+    raw?.whatsapp_digits !== undefined
+      ? cleanWaDigits(raw.whatsapp_digits) || envDefaults.whatsapp_digits
+      : envDefaults.whatsapp_digits;
+  const whatsapp_channel_url =
+    raw?.whatsapp_channel_url !== undefined
+      ? cleanHttpUrl(raw.whatsapp_channel_url) || envDefaults.whatsapp_channel_url
+      : envDefaults.whatsapp_channel_url;
+  const x_handle =
+    raw?.x_handle !== undefined
+      ? cleanXHandle(raw.x_handle) || envDefaults.x_handle
+      : envDefaults.x_handle;
+  const explicitX =
+    raw?.x_url !== undefined ? cleanHttpUrl(raw.x_url) : '';
+  const x_url =
+    explicitX ||
+    envDefaults.x_url ||
+    (x_handle ? `https://x.com/${x_handle.slice(1)}` : '');
+  const community_tagline =
+    typeof raw?.community_tagline === 'string' && raw.community_tagline.trim()
+      ? raw.community_tagline.trim().slice(0, 240)
+      : envDefaults.community_tagline;
+  return {
+    whatsapp_digits,
+    whatsapp_channel_url,
+    x_handle,
+    x_url,
+    community_tagline,
+    updated_at: raw?.updated_at,
+    updated_by: raw?.updated_by,
+  };
+}
+
+export function getEffectiveChannelConfig(store: StoreData): ChannelConfig {
+  return normalizeChannelConfig(store.channel_config);
 }
 
 const IS_VERCEL = Boolean(process.env.VERCEL);
@@ -364,6 +445,7 @@ function ensureStoreFile(): StoreData {
       raw_discoveries: [],
       discovery_runs: [],
       seasonal_config: INITIAL_SEASONAL_CONFIG,
+      channel_config: getEnvChannelDefaults(),
       curated_content: [],
       categories: INITIAL_CATEGORIES,
       contributors: [],
@@ -466,6 +548,7 @@ function ensureStoreFile(): StoreData {
     raw_discoveries: Array.isArray(parsed.raw_discoveries) ? parsed.raw_discoveries : [],
     discovery_runs: Array.isArray(parsed.discovery_runs) ? parsed.discovery_runs : [],
     seasonal_config: resolvedSeasonal,
+    channel_config: normalizeChannelConfig(parsed.channel_config),
     curated_content: Array.isArray(parsed.curated_content) ? parsed.curated_content : [],
     categories: mergedCategories,
     contributors: Array.isArray(parsed.contributors) ? parsed.contributors : [],

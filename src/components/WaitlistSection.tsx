@@ -1,9 +1,22 @@
-import React, { useState } from 'react';
-import { ArrowRight, CheckCircle2, Loader2, Sparkles } from 'lucide-react';
-import { BackendUnavailableError, submitWaitlistSignup } from '../lib/api.ts';
+import React, { useEffect, useState } from 'react';
+import {
+  ArrowRight,
+  CheckCircle2,
+  ExternalLink,
+  Loader2,
+  MessageCircle,
+  Sparkles,
+} from 'lucide-react';
+import {
+  BackendUnavailableError,
+  fetchPublicConfig,
+  submitWaitlistSignup,
+} from '../lib/api.ts';
 import { saveWaitlistSubscriberToFirestore } from '../lib/firebase.ts';
 import { INSTITUTIONS_CATALOG } from '../lib/personalisation.ts';
+import { buildWhatsappDirectUrl, resolveXProfileUrl } from '../lib/socialChannels.ts';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
+import type { PublicConfigResponse } from '../shared/types.ts';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const LOCAL_WAITLIST_CACHE_KEY = 'btc_waitlist_emails_v1';
@@ -62,6 +75,11 @@ export const WaitlistSection: React.FC<{ source?: string }> = ({
     emailDispatched: boolean;
     savedMode: 'backend+cloud' | 'backend' | 'cloud';
   } | null>(null);
+  const [publicConfig, setPublicConfig] = useState<PublicConfigResponse | null>(null);
+
+  useEffect(() => {
+    void fetchPublicConfig().then(setPublicConfig).catch(() => {});
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -234,6 +252,41 @@ export const WaitlistSection: React.FC<{ source?: string }> = ({
                           ? 'Saved cleanly to both the BTC database and Cloud Firestore.'
                           : 'Saved cleanly to the Beyond the Classroom database.'}
                     </p>
+                    {(publicConfig?.whatsappChannelUrl ||
+                      publicConfig?.whatsappDigits ||
+                      resolveXProfileUrl(publicConfig?.xUrl, publicConfig?.xHandle)) && (
+                      <div className="flex flex-wrap items-center gap-2 pt-2">
+                        {(publicConfig?.whatsappChannelUrl || publicConfig?.whatsappDigits) && (
+                          <a
+                            href={
+                              publicConfig.whatsappChannelUrl ||
+                              buildWhatsappDirectUrl(
+                                publicConfig.whatsappDigits || '',
+                                `Hi BTC! I just joined the waitlist (${confirmed.email}) and would like WhatsApp alerts.`
+                              )
+                            }
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="min-h-[38px] px-3.5 rounded-xl bg-[#15803D] text-[#FFFFFF] text-xs font-semibold inline-flex items-center gap-1.5"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Join WhatsApp Alerts</span>
+                            <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                          </a>
+                        )}
+                        {resolveXProfileUrl(publicConfig?.xUrl, publicConfig?.xHandle) && (
+                          <a
+                            href={resolveXProfileUrl(publicConfig?.xUrl, publicConfig?.xHandle)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="min-h-[38px] px-3.5 rounded-xl border border-[#CBD5E1] dark:border-[#2E325C] text-xs font-semibold text-[#18181B] dark:text-[#FFFFFF] inline-flex items-center gap-1.5"
+                          >
+                            <span>Follow {publicConfig?.xHandle || 'BTC'} on X</span>
+                            <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                          </a>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

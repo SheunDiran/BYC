@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   Award,
-  BookOpen,
   Briefcase,
   CheckCircle2,
   Compass,
@@ -15,7 +14,9 @@ import {
   Users,
 } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import corridorEditorialImg from '../assets/images/hero_editorial_corridor_1796260770170.jpg';
 import { AppShell } from '../components/AppShell.tsx';
+import { PageHeroBanner } from '../components/PageHeroBanner.tsx';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
 import { fetchCuratedContentFeed } from '../lib/api.ts';
 import type { CuratedContentRecord } from '../shared/types.ts';
@@ -176,29 +177,28 @@ export const ResourcesPage: React.FC = () => {
   };
 
   return (
-    <AppShell pageTitle="Resources" savedCount={savedIds.length}>
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-8">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div className="max-w-2xl space-y-2">
-            <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#0F766E] dark:text-[#5EEAD4]">
-              <BookOpen className="w-4 h-4" aria-hidden="true" />
-              <span>Student Preparation Companion</span>
-            </div>
-            <h1 className="font-display text-2xl sm:text-4xl font-bold text-[#18181B] dark:text-[#FFFFFF]">
-              Learning &amp; Preparation Guides
-            </h1>
-            <p className="text-sm sm:text-base text-[#52525B] dark:text-[#B9BFE3] leading-relaxed">
-              Practical checklists before you click Apply.
-            </p>
-          </div>
+    <AppShell pageTitle="Resources" savedCount={savedIds.length} transparentHero={true}>
+      <PageHeroBanner
+        withNavOffset
+        compact
+        scrimVariant="emerald"
+        imageSrc={corridorEditorialImg}
+        imageAlt="Modern sunlit university study corridor"
+        eyebrow="Student Preparation Companion"
+        title="Learning & Preparation Guides"
+        subtitle="Practical checklists and templates before you click Apply."
+        rightSlot={
           <Link
             to="/knowledge/leadership-in-motion-sdgs?mode=cinematic"
-            className="min-h-[44px] px-4 rounded-xl bg-[#06231B] text-[#FFFFFF] border border-[#0D3B2E] text-xs font-semibold inline-flex items-center gap-2 hover:bg-[#0F766E] transition-colors self-start md:self-auto whitespace-nowrap"
+            className="min-h-[44px] px-4 rounded-xl bg-[#FFFFFF] text-[#071D17] text-xs font-semibold inline-flex items-center gap-2 hover:bg-[#F0FDFA] transition-colors whitespace-nowrap"
           >
             <span>Open Knowledge Hub Experience</span>
             <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
           </Link>
-        </div>
+        }
+      />
+
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-8">
 
         {/* Featured Knowledge Hub Interactive Documentary Callout */}
         <section className="rounded-3xl border border-[#0D3B2E] bg-[#06231B] text-[#FFFFFF] p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">

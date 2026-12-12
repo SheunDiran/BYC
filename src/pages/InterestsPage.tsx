@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { User as FirebaseUser } from 'firebase/auth';
 import { AnimatePresence, motion } from 'motion/react';
+import workshopHeroImg from '../assets/images/welcome_students_workshop_1795779547728.jpg';
 import { AppShell } from '../components/AppShell.tsx';
 import { ChristmasSnowfall } from '../components/ChristmasSnowfall.tsx';
 import {
@@ -364,8 +365,16 @@ export const InterestsPage: React.FC = () => {
   const currentMeta = STEP_META[step - 1] || STEP_META[0];
 
   return (
-    <AppShell pageTitle="Personalise BTC" savedCount={savedIds.length}>
-      <div className="relative overflow-hidden">
+    <AppShell pageTitle="Personalise BTC" savedCount={savedIds.length} transparentHero={true}>
+      <div className="relative min-h-[calc(100vh-4rem)] overflow-hidden">
+        <div aria-hidden="true" className="absolute inset-0 pointer-events-none">
+          <img
+            src={workshopHeroImg}
+            alt=""
+            className="w-full h-full object-cover opacity-18 dark:opacity-14"
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#FAFBFD]/85 via-[#FAFBFD]/92 to-[#FAFBFD] dark:from-[#0B1220]/85 dark:via-[#0B1220]/92 dark:to-[#0B1220]" />
+        </div>
         {isDecember && (
           <ChristmasSnowfall
             variant="winter-wonderland"
@@ -373,7 +382,7 @@ export const InterestsPage: React.FC = () => {
             className="absolute inset-0 z-0 pointer-events-none opacity-80"
           />
         )}
-        <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+        <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 pt-24 sm:pt-28 pb-10 sm:pb-14">
         {/* Progress Stepper */}
         <div className="mb-8 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">

@@ -185,8 +185,10 @@ export const CalendarPage: React.FC = () => {
   });
 
   return (
-    <AppShell pageTitle="Calendar" savedCount={savedIds.length}>
+    <AppShell pageTitle="Calendar" savedCount={savedIds.length} transparentHero={true}>
       <PageHeroBanner
+        withNavOffset
+        scrimVariant="midnight"
         imageSrc={techSummitImg}
         imageAlt="Students participating in a university tech summit and hackathon"
         eyebrow="Schedule & Cut-offs (WAT)"

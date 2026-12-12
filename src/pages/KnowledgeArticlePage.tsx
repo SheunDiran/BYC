@@ -11,6 +11,7 @@ import {
 } from '../data/knowledgeArticles.ts';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
 import { christmasMusic } from '../lib/christmasMusic.ts';
+import { primeHtmlAudioElement } from '../lib/iosExport.ts';
 import {
   AUTO_ENSEMBLE_VOICE_ID,
   documentaryAtmosphere,
@@ -207,6 +208,10 @@ export const KnowledgeArticlePage: React.FC = () => {
     }
   }, []);
 
+  const ensureAudioPrimed = useCallback(() => {
+    audioElRef.current = primeHtmlAudioElement(audioElRef.current);
+  }, []);
+
   const startHtmlAudioTracker = useCallback(
     (el: HTMLAudioElement, segmentText: string, token: number) => {
       clearSpeechTracker();
@@ -307,6 +312,8 @@ export const KnowledgeArticlePage: React.FC = () => {
       if (!audioElRef.current) {
         audioElRef.current = new Audio();
       }
+      audioElRef.current.setAttribute('playsinline', '');
+      (audioElRef.current as HTMLAudioElement & { playsInline?: boolean }).playsInline = true;
       audioElRef.current.muted = muted;
       audioElRef.current.volume = muted ? 0 : volume;
 
@@ -443,8 +450,11 @@ export const KnowledgeArticlePage: React.FC = () => {
           audioElRef.current = new Audio();
         }
         const el = audioElRef.current;
+        el.setAttribute('playsinline', '');
+        (el as HTMLAudioElement & { playsInline?: boolean }).playsInline = true;
         el.src = audioUrl;
         el.playbackRate = activeSpeed;
+        el.muted = muted;
         el.volume = muted ? 0 : volume;
         el.onended = () => {
           if (playTokenRef.current !== token) return;
@@ -511,11 +521,12 @@ export const KnowledgeArticlePage: React.FC = () => {
       setSearchParams(nextParams, { replace: true });
 
       if (nextMode === 'listen' && !isPlaying) {
+        ensureAudioPrimed();
         setPausedByManualScroll(false);
         void playSegmentAt(activeSegmentIdx);
       }
     },
-    [activeSegmentIdx, isPlaying, playSegmentAt, searchParams, setSearchParams]
+    [activeSegmentIdx, ensureAudioPrimed, isPlaying, playSegmentAt, searchParams, setSearchParams]
   );
 
   const handleStartReading = () => {
@@ -531,6 +542,7 @@ export const KnowledgeArticlePage: React.FC = () => {
     if (firstSegIdx >= 0) {
       setActiveSegmentIdx(firstSegIdx);
       if (isPlaying) {
+        ensureAudioPrimed();
         setPausedByManualScroll(false);
         void playSegmentAt(firstSegIdx);
         return;
@@ -543,6 +555,7 @@ export const KnowledgeArticlePage: React.FC = () => {
   };
 
   const handleListenFromSegment = (segmentId: string) => {
+    ensureAudioPrimed();
     const idx = flatSegments.findIndex((s) => s.segmentId === segmentId);
     const targetIdx = idx >= 0 ? idx : 0;
     setMode('listen');
@@ -564,9 +577,12 @@ export const KnowledgeArticlePage: React.FC = () => {
       setIsPlaying(false);
       setIsLoadingAudio(false);
     } else {
+      ensureAudioPrimed();
       const el = audioElRef.current;
       if (el && el.src && !el.ended && el.paused && el.currentTime > 0 && !selectedVoiceId.startsWith('browser:')) {
         const resumeToken = ++playTokenRef.current;
+        el.muted = muted;
+        el.volume = muted ? 0 : volume;
         setIsPlaying(true);
         startHtmlAudioTracker(el, activeSegment.text, resumeToken);
         void el.play().catch(() => {
@@ -646,6 +662,7 @@ export const KnowledgeArticlePage: React.FC = () => {
   };
 
   const handleSwitchCinematicToListen = (sectionIdx: number, segId: string) => {
+    ensureAudioPrimed();
     setActiveSectionIndex(sectionIdx);
     const foundIdx = flatSegments.findIndex((s) => s.segmentId === segId);
     const targetIdx = foundIdx >= 0 ? foundIdx : 0;
@@ -707,11 +724,13 @@ export const KnowledgeArticlePage: React.FC = () => {
             if (isSameChapterPlaying) {
               stopAllAudio();
             } else {
+              ensureAudioPrimed();
               const idx = flatSegments.findIndex((s) => s.segmentId === segId);
               void playSegmentAt(idx >= 0 ? idx : 0);
             }
           }}
           onPlaySegmentById={(segId) => {
+            ensureAudioPrimed();
             const idx = flatSegments.findIndex((s) => s.segmentId === segId);
             if (idx >= 0) {
               void playSegmentAt(idx);

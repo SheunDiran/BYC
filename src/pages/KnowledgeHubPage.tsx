@@ -39,20 +39,20 @@ export const KnowledgeHubPage: React.FC = () => {
   };
 
   return (
-    <AppShell pageTitle="Knowledge Hub" savedCount={savedIds.length}>
+    <AppShell pageTitle="Knowledge Hub" savedCount={savedIds.length} transparentHero={true}>
       {/* Editorial Knowledge Hub Header */}
       <section className="relative overflow-hidden bg-[#06231B] text-[#FFFFFF] border-b border-[#0D3B2E]">
         <div aria-hidden="true" className="absolute inset-0 pointer-events-none">
           <img
             src={coverImg.src}
             alt=""
-            className="w-full h-full object-cover opacity-30"
+            className="w-full h-full object-cover opacity-35"
             referrerPolicy="no-referrer"
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#06231B]/95 via-[#06231B]/85 to-[#06231B]/65" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#06231B]/95 via-[#06231B]/82 to-[#06231B]/60" />
         </div>
 
-        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16">
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 pt-24 sm:pt-28 pb-12 sm:pb-16">
           <div className="max-w-3xl space-y-4">
             <p className="text-xs font-semibold tracking-wide text-[#5EEAD4]">
               Beyond the Classroom · Knowledge Hub

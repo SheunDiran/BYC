@@ -461,12 +461,93 @@
         }
       },
       "required": ["uid", "email", "role", "createdAt"]
+    },
+    "ChannelConfig": {
+      "title": "ChannelConfig",
+      "description": "Publicly readable WhatsApp update line, WhatsApp channel invite URL, and X (Twitter) handle/URL managed by admins.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "whatsapp_digits": { "type": "string", "maxLength": 20 },
+        "whatsapp_channel_url": { "type": "string", "maxLength": 300 },
+        "x_handle": { "type": "string", "maxLength": 60 },
+        "x_url": { "type": "string", "maxLength": 300 },
+        "community_tagline": { "type": "string", "maxLength": 240 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "whatsapp_digits",
+        "whatsapp_channel_url",
+        "x_handle",
+        "x_url",
+        "community_tagline",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "NewsletterSubscriber": {
+      "title": "NewsletterSubscriber",
+      "description": "Cloud-mirrored student email digest subscription with explicit consent.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "first_name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "consent": { "type": "boolean" },
+        "categories": {
+          "type": "array",
+          "items": { "type": "string", "maxLength": 64 },
+          "maxItems": 20
+        },
+        "interests": {
+          "type": "array",
+          "items": { "type": "string", "maxLength": 64 },
+          "maxItems": 30
+        },
+        "location": { "type": "string", "maxLength": 120 },
+        "frequency": {
+          "type": "string",
+          "enum": ["weekly", "deadlines", "instant"]
+        },
+        "verified": { "type": "boolean" },
+        "source": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "first_name",
+        "email",
+        "consent",
+        "categories",
+        "interests",
+        "location",
+        "frequency",
+        "verified",
+        "source",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
     "/waitlist_subscribers/{subscriberId}": {
       "schema": { "$ref": "#/entities/WaitlistSubscriber" },
       "description": "Public waitlist submissions (create-only by visitors with status locked to 'active'); readable and manageable exclusively by verified admins."
+    },
+    "/newsletter_subscribers/{subscriberId}": {
+      "schema": { "$ref": "#/entities/NewsletterSubscriber" },
+      "description": "Public newsletter digest opt-ins (create-only by visitors with consent=true); readable and manageable exclusively by verified admins."
     },
     "/student_profiles/{uid}": {
       "schema": { "$ref": "#/entities/StudentProfileCloud" },
@@ -479,6 +560,10 @@
     "/seasonal_config/{configId}": {
       "schema": { "$ref": "#/entities/SeasonalConfig" },
       "description": "Publicly readable seasonal feature toggle configuration managed exclusively by verified admins."
+    },
+    "/channel_config/{configId}": {
+      "schema": { "$ref": "#/entities/ChannelConfig" },
+      "description": "Publicly readable WhatsApp update channel/number and X account settings managed exclusively by verified admins."
     },
     "/curated_content/{contentId}": {
       "schema": { "$ref": "#/entities/CuratedContent" },

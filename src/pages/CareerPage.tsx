@@ -6,13 +6,18 @@ import {
   Briefcase,
   Check,
   Compass,
+  Copy,
   FileCheck2,
   HeartHandshake,
+  Plus,
   RotateCcw,
   Sparkles,
+  Trash2,
   Undo2,
 } from 'lucide-react';
 import { AnimatePresence, animate, motion, useReducedMotion } from 'motion/react';
+import careerHeroImg from '../assets/images/hero_career_internship_1795779548836.jpg';
+import workshopHeroImg from '../assets/images/welcome_students_workshop_1795779547728.jpg';
 import { AppShell } from '../components/AppShell.tsx';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
 import {
@@ -62,6 +67,94 @@ export const CareerPage: React.FC = () => {
   const [lastClearedIds, setLastClearedIds] = useState<string[] | null>(null);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
 
+  // Proof-of-Work & Impact Bullet Builder state (persisted locally)
+  const BULLET_SOURCES = [
+    'Coursework',
+    'Volunteering',
+    'Campus Event',
+    'Hackathon',
+    'Creative & Sports',
+    'Club Role',
+  ] as const;
+  const ACTION_VERBS = ['Built', 'Led', 'Organised', 'Researched', 'Coordinated', 'Designed', 'Directed', 'Coached'] as const;
+
+  const [bulletSource, setBulletSource] = useState<string>('Volunteering');
+  const [bulletVerb, setBulletVerb] = useState<string>('Organised');
+  const [bulletWork, setBulletWork] = useState('');
+  const [bulletTools, setBulletTools] = useState('');
+  const [bulletOutcome, setBulletOutcome] = useState('');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [savedBullets, setSavedBullets] = useState<{ id: string; source: string; text: string }[]>(() => {
+    try {
+      const raw = window.localStorage.getItem('btc_career_bullets_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw) as unknown;
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // Ignore storage error
+    }
+    return [
+      {
+        id: 'sample-bullet-1',
+        source: 'Campus Event',
+        text: 'Organised a 3-day faculty career & portfolio showcase using Canva and Google Forms, attracting 240+ undergraduates and 6 guest alumni mentors.',
+      },
+    ];
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('btc_career_bullets_v1', JSON.stringify(savedBullets));
+    } catch {
+      // Ignore storage error
+    }
+  }, [savedBullets]);
+
+  const liveBulletPreview = useMemo(() => {
+    const work = bulletWork.trim() || 'a peer mentoring & portfolio review clinic';
+    const tools = bulletTools.trim() ? ` using ${bulletTools.trim()}` : '';
+    const outcome = bulletOutcome.trim()
+      ? `, ${bulletOutcome.trim().replace(/^[,\s]+/, '')}`
+      : ', supporting 45+ first-year students';
+    return `${bulletVerb} ${work}${tools}${outcome}.`.replace(/\.\.$/, '.');
+  }, [bulletVerb, bulletWork, bulletTools, bulletOutcome]);
+
+  const copyTextSafe = async (id: string, text: string) => {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setCopiedId(id);
+      window.setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 2000);
+    } catch {
+      // Ignore clipboard rejection
+    }
+  };
+
+  const handleSaveBullet = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!bulletWork.trim()) return;
+    const item = {
+      id: `b-${Date.now().toString(36)}`,
+      source: bulletSource,
+      text: liveBulletPreview,
+    };
+    setSavedBullets((prev) => [item, ...prev].slice(0, 20));
+    setBulletWork('');
+    setBulletTools('');
+    setBulletOutcome('');
+  };
+
   const progress = useMemo(
     () => calculateCvReadinessProgress(cvChecklistIds),
     [cvChecklistIds]
@@ -100,7 +193,7 @@ export const CareerPage: React.FC = () => {
   };
 
   return (
-    <AppShell pageTitle="Career Hub" savedCount={savedIds.length}>
+    <AppShell pageTitle="Career Hub" savedCount={savedIds.length} transparentHero={true}>
       {/* HERO — Warm Sunlit Studio Backdrop + Neutral Ivory Wash (Zero Blue Flood) */}
       <section
         aria-labelledby="career-hero-heading"
@@ -114,14 +207,14 @@ export const CareerPage: React.FC = () => {
           className="absolute inset-0 pointer-events-none"
         >
           <img
-            src="/src/assets/images/hero_career_internship_1795779548836.jpg"
+            src={careerHeroImg}
             alt=""
             className="w-full h-full object-cover object-center opacity-28 dark:opacity-18"
           />
           <div className="absolute inset-0 bg-gradient-to-r from-[#FFFFFF]/95 via-[#FAFBFD]/85 to-[#FAFBFD]/55 dark:from-[#111424]/92 dark:via-[#151930]/85 dark:to-[#1A1E36]/75" />
         </motion.div>
 
-        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16">
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 pt-24 sm:pt-28 pb-12 sm:pb-16">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
             <motion.div
               initial={shouldReduceMotion ? false : { opacity: 0, y: 20 }}
@@ -189,9 +282,8 @@ export const CareerPage: React.FC = () => {
                     </div>
                   ) : (
                     <img
-                      src="/src/assets/images/welcome_students_workshop_1795779547728.jpg"
+                      src={workshopHeroImg}
                       alt="Students collaborating on laptops in a sunlit study workshop"
-                      referrerPolicy="no-referrer"
                       decoding="async"
                       onError={() => setHeroImgFailed(true)}
                       className="w-full h-full object-cover"
@@ -276,7 +368,7 @@ export const CareerPage: React.FC = () => {
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-3">
                   <span className="font-mono text-xs font-semibold text-[#0F766E] dark:text-[#5EEAD4]">
-                    02 · Phase 2 Roadmap
+                    02 · Guides &amp; Skill Tracks
                   </span>
                   <BookOpen className="w-5 h-5 text-[#0F766E] dark:text-[#5EEAD4]" aria-hidden="true" />
                 </div>
@@ -316,7 +408,7 @@ export const CareerPage: React.FC = () => {
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-3">
                   <span className="font-mono text-xs font-semibold text-[#5B21B6] dark:text-[#C4B5FD]">
-                    03 · Phase 2 Roadmap
+                    03 · Hands-On Volunteering
                   </span>
                   <HeartHandshake className="w-5 h-5 text-[#5B21B6] dark:text-[#C4B5FD]" aria-hidden="true" />
                 </div>
@@ -356,7 +448,7 @@ export const CareerPage: React.FC = () => {
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-3">
                   <span className="font-mono text-xs font-semibold text-[#C2410C] dark:text-[#FF8A70]">
-                    04 · Phase 2 Roadmap
+                    04 · Interactive Proof Builder
                   </span>
                   <Briefcase className="w-5 h-5 text-[#C2410C] dark:text-[#FF8A70]" aria-hidden="true" />
                 </div>
@@ -366,21 +458,21 @@ export const CareerPage: React.FC = () => {
                 </h3>
 
                 <p className="text-sm text-[#52525B] dark:text-[#CBD5E1] leading-relaxed">
-                  Guided reflection templates to turn coursework, society roles, and volunteering into clear proof of work.
+                  Turn coursework, society roles, sports, creative work, and volunteering into clear proof-of-work CV bullets.
                 </p>
               </div>
 
               <div className="pt-4 border-t border-[#FED7C7] dark:border-[#5C312B] flex items-center justify-between gap-3">
                 <span className="text-xs font-medium text-[#52525B] dark:text-[#CBD5E1]">
-                  Ready to put your CV to work?
+                  Live impact bullet studio
                 </span>
-                <Link
-                  to="/opportunities"
+                <a
+                  href="#proof-bullet-builder"
                   className="min-h-[40px] inline-flex items-center gap-1.5 text-xs font-semibold text-[#C2410C] dark:text-[#FF8A70] hover:underline whitespace-nowrap"
                 >
-                  <span>Explore opportunities</span>
+                  <span>Build proof bullets</span>
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                </Link>
+                </a>
               </div>
             </motion.article>
           </div>
@@ -712,6 +804,235 @@ export const CareerPage: React.FC = () => {
                 </motion.section>
               );
             })}
+          </div>
+        </div>
+      </section>
+
+      {/* SECTION 4: INTERACTIVE PROOF-OF-WORK & IMPACT BULLET BUILDER */}
+      <section
+        id="proof-bullet-builder"
+        aria-labelledby="proof-builder-heading"
+        className="bg-[#FFFFFF] dark:bg-[#151930] border-t border-[#E2E8F0] dark:border-[#2E325C] py-12 sm:py-16"
+      >
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 space-y-8">
+          <div className="space-y-3">
+            <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#C2410C] dark:text-[#FF8A70]">
+              Stage 04 · Interactive Proof-of-Work Studio
+            </p>
+            <h2
+              id="proof-builder-heading"
+              className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-[#18181B] dark:text-[#FFFFFF]"
+            >
+              Turn student experiences into strong CV bullets.
+            </h2>
+            <p className="text-sm sm:text-base text-[#52525B] dark:text-[#B9BFE3] max-w-2xl leading-relaxed">
+              Every campus concert, hackathon, class assignment, sports tournament, or volunteer weekend counts. Craft action-first bullets and save them to your personal bank.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <form
+              onSubmit={handleSaveBullet}
+              className="lg:col-span-7 rounded-3xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#1A1E36] p-5 sm:p-6 space-y-5"
+            >
+              <div className="space-y-2">
+                <label className="text-xs font-semibold uppercase tracking-wider text-[#52525B] dark:text-[#B9BFE3]">
+                  Activity Source
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {BULLET_SOURCES.map((src) => (
+                    <button
+                      key={src}
+                      type="button"
+                      onClick={() => setBulletSource(src)}
+                      className={`min-h-[38px] px-3 rounded-xl border text-xs font-semibold transition-colors ${
+                        bulletSource === src
+                          ? 'border-[#0F766E] bg-[#0F766E] text-[#FFFFFF]'
+                          : 'border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#111424] text-[#52525B] dark:text-[#B9BFE3]'
+                      }`}
+                    >
+                      {src}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="bullet-verb"
+                    className="text-xs font-semibold text-[#18181B] dark:text-[#F4F6FF]"
+                  >
+                    Action Verb
+                  </label>
+                  <select
+                    id="bullet-verb"
+                    value={bulletVerb}
+                    onChange={(e) => setBulletVerb(e.target.value)}
+                    className="w-full min-h-[44px] px-3 rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#111424] text-sm text-[#18181B] dark:text-[#FFFFFF]"
+                  >
+                    {ACTION_VERBS.map((v) => (
+                      <option key={v} value={v}>
+                        {v}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="sm:col-span-2 space-y-1.5">
+                  <label
+                    htmlFor="bullet-work"
+                    className="text-xs font-semibold text-[#18181B] dark:text-[#F4F6FF]"
+                  >
+                    What did you build, lead, or deliver? *
+                  </label>
+                  <input
+                    id="bullet-work"
+                    type="text"
+                    required
+                    value={bulletWork}
+                    onChange={(e) => setBulletWork(e.target.value)}
+                    placeholder="e.g. a campus mental-health awareness film screening"
+                    className="w-full min-h-[44px] px-3 rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#111424] text-sm text-[#18181B] dark:text-[#FFFFFF]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="bullet-tools"
+                    className="text-xs font-semibold text-[#18181B] dark:text-[#F4F6FF]"
+                  >
+                    Tools, skills, or method (optional)
+                  </label>
+                  <input
+                    id="bullet-tools"
+                    type="text"
+                    value={bulletTools}
+                    onChange={(e) => setBulletTools(e.target.value)}
+                    placeholder="e.g. Figma, Python, Canva, audio editing"
+                    className="w-full min-h-[44px] px-3 rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#111424] text-sm text-[#18181B] dark:text-[#FFFFFF]"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="bullet-outcome"
+                    className="text-xs font-semibold text-[#18181B] dark:text-[#F4F6FF]"
+                  >
+                    Measurable outcome or scale (optional)
+                  </label>
+                  <input
+                    id="bullet-outcome"
+                    type="text"
+                    value={bulletOutcome}
+                    onChange={(e) => setBulletOutcome(e.target.value)}
+                    placeholder="e.g. reaching 180 students & raising ₦250k"
+                    className="w-full min-h-[44px] px-3 rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#111424] text-sm text-[#18181B] dark:text-[#FFFFFF]"
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-[#0F766E]/30 bg-[#FFFFFF] dark:bg-[#111424] p-4 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-[#0F766E] dark:text-[#5EEAD4]">
+                    Live Bullet Preview · {bulletSource}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void copyTextSafe('preview', liveBulletPreview)}
+                    className="min-h-[34px] px-2.5 rounded-lg border border-[#E2E8F0] dark:border-[#2E325C] text-xs font-semibold inline-flex items-center gap-1.5 text-[#18181B] dark:text-[#FFFFFF]"
+                  >
+                    {copiedId === 'preview' ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-[#0F766E]" />
+                        <span>Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Copy</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+                <p className="text-sm font-medium text-[#18181B] dark:text-[#FFFFFF] leading-relaxed">
+                  • {liveBulletPreview}
+                </p>
+              </div>
+
+              <button
+                type="submit"
+                disabled={!bulletWork.trim()}
+                className="min-h-[44px] px-5 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] disabled:opacity-50 text-[#FFFFFF] text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Save Bullet to My Bank</span>
+              </button>
+            </form>
+
+            <div className="lg:col-span-5 rounded-3xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#F8FAFC] dark:bg-[#1A1E36] p-5 sm:p-6 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-display text-base font-bold text-[#18181B] dark:text-[#FFFFFF]">
+                  Saved Proof Bank ({savedBullets.length})
+                </h3>
+                <span className="text-xs text-[#52525B] dark:text-[#B9BFE3]">
+                  Stored on this device
+                </span>
+              </div>
+
+              {savedBullets.length === 0 ? (
+                <p className="text-xs text-[#52525B] dark:text-[#B9BFE3] py-6 text-center">
+                  Craft your first resume bullet on the left and save it here for instant pasting into CV or scholarship applications.
+                </p>
+              ) : (
+                <ul className="space-y-3">
+                  {savedBullets.map((item) => (
+                    <li
+                      key={item.id}
+                      className="rounded-2xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#111424] p-3.5 space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#0F766E] dark:text-[#5EEAD4]">
+                        <span>{item.source}</span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => void copyTextSafe(item.id, item.text)}
+                            className="min-h-[32px] px-2 rounded-lg border border-[#E2E8F0] dark:border-[#2E325C] text-[#18181B] dark:text-[#FFFFFF] inline-flex items-center gap-1"
+                          >
+                            {copiedId === item.id ? (
+                              <>
+                                <Check className="w-3 h-3 text-[#0F766E]" />
+                                <span>Copied</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3 h-3" />
+                                <span>Copy</span>
+                              </>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSavedBullets((prev) => prev.filter((b) => b.id !== item.id))
+                            }
+                            aria-label="Delete saved bullet"
+                            className="min-h-[32px] min-w-[32px] rounded-lg border border-[#E2E8F0] dark:border-[#2E325C] text-[#52525B] hover:text-[#DC2626] inline-flex items-center justify-center"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                      <p className="text-xs sm:text-sm text-[#18181B] dark:text-[#F4F6FF] leading-relaxed">
+                        {item.text}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </div>
         </div>
       </section>

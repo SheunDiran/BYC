@@ -22,11 +22,12 @@ function escapeIcsText(value: string): string {
     .replace(/\r?\n/g, '\\n');
 }
 
-export function buildOpportunityIcs(opp: Opportunity): string {
+import { exportCalendarIcsFile } from './iosExport.ts';
+
+function buildVEventLines(opp: Opportunity, stamp: string): string[] {
   const anchorIso = opp.start_at || opp.deadline_at;
   const start = anchorIso ? new Date(anchorIso) : new Date(Date.now() + 86400000);
   const end = new Date(start.getTime() + 60 * 60 * 1000);
-  const now = new Date();
 
   const label = opp.start_at ? opp.title : `Deadline: ${opp.title}`;
   const descriptionParts = [
@@ -38,14 +39,10 @@ export function buildOpportunityIcs(opp: Opportunity): string {
     opp.summary,
   ];
 
-  const lines = [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//Beyond the Classroom//Student Opportunity Discovery//EN',
-    'CALSCALE:GREGORIAN',
+  return [
     'BEGIN:VEVENT',
     `UID:${opp.id}@beyondtheclassroom.local`,
-    `DTSTAMP:${toIcsUtc(now)}`,
+    `DTSTAMP:${stamp}`,
     `DTSTART:${toIcsUtc(start)}`,
     `DTEND:${toIcsUtc(end)}`,
     `SUMMARY:${escapeIcsText(label)}`,
@@ -53,6 +50,36 @@ export function buildOpportunityIcs(opp: Opportunity): string {
     `DESCRIPTION:${escapeIcsText(descriptionParts.join('\n'))}`,
     `URL:${opp.registration_url}`,
     'END:VEVENT',
+  ];
+}
+
+export function buildOpportunityIcs(opp: Opportunity): string {
+  const stamp = toIcsUtc(new Date());
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Beyond the Classroom//Student Opportunity Discovery//EN',
+    'CALSCALE:GREGORIAN',
+    ...buildVEventLines(opp, stamp),
+    'END:VCALENDAR',
+  ];
+
+  return lines.join('\r\n');
+}
+
+export function buildBatchOpportunityIcs(opps: Opportunity[]): string {
+  const stamp = toIcsUtc(new Date());
+  const events = opps
+    .filter((o) => Boolean(o.start_at || o.deadline_at))
+    .flatMap((opp) => buildVEventLines(opp, stamp));
+
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Beyond the Classroom//Student Opportunity Discovery//EN',
+    'CALSCALE:GREGORIAN',
+    'X-WR-CALNAME:Beyond the Classroom Deadlines',
+    ...events,
     'END:VCALENDAR',
   ];
 
@@ -61,13 +88,13 @@ export function buildOpportunityIcs(opp: Opportunity): string {
 
 export function downloadOpportunityCalendar(opp: Opportunity): void {
   const icsContent = buildOpportunityIcs(opp);
-  const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `${opp.slug}.ics`;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  void exportCalendarIcsFile(`${opp.slug}.ics`, icsContent);
+}
+
+export function downloadBatchOpportunityCalendar(opps: Opportunity[]): boolean {
+  const dated = opps.filter((o) => Boolean(o.start_at || o.deadline_at));
+  if (dated.length === 0) return false;
+  const icsContent = buildBatchOpportunityIcs(dated);
+  void exportCalendarIcsFile('btc-saved-deadlines.ics', icsContent);
+  return true;
 }

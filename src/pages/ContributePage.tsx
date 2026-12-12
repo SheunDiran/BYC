@@ -128,6 +128,11 @@ export const ContributePage: React.FC = () => {
       if (cats.length > 0) setCategories(cats);
     });
     fetchPublicConfig().then(setPublicConfig).catch(() => {});
+    const onChannels = () => {
+      fetchPublicConfig().then(setPublicConfig).catch(() => {});
+    };
+    window.addEventListener('btc:channels-updated', onChannels);
+    return () => window.removeEventListener('btc:channels-updated', onChannels);
   }, []);
 
   const loadMySubmissions = useCallback(async () => {
@@ -366,8 +371,10 @@ export const ContributePage: React.FC = () => {
   };
 
   return (
-    <AppShell pageTitle="Contribute" savedCount={savedIds.length}>
+    <AppShell pageTitle="Contribute" savedCount={savedIds.length} transparentHero={true}>
       <PageHeroBanner
+        withNavOffset
+        scrimVariant="warm"
         imageSrc={contributeHeroImg}
         imageAlt="Student leaders contributing verified campus opportunities"
         eyebrow="Moderated Contributor Portal"
@@ -1123,7 +1130,7 @@ export const ContributePage: React.FC = () => {
                 <span>{whatsappCopied ? 'Copied Template' : 'Copy Template'}</span>
               </button>
 
-              {publicConfig?.whatsappConfigured && publicConfig.whatsappDigits && (
+              {publicConfig?.whatsappDigits && (
                 <a
                   href={`https://wa.me/${publicConfig.whatsappDigits}?text=${encodeURIComponent(
                     whatsappTemplate
@@ -1136,6 +1143,33 @@ export const ContributePage: React.FC = () => {
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               )}
+
+              {publicConfig?.whatsappChannelUrl && (
+                <a
+                  href={publicConfig.whatsappChannelUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[42px] px-4 rounded-xl border border-[#15803D]/40 text-xs font-semibold text-[#15803D] dark:text-[#86EFAC] inline-flex items-center gap-1.5"
+                >
+                  <span>WhatsApp Channel</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              )}
+
+              {(publicConfig?.xUrl || publicConfig?.xHandle) && (
+                <a
+                  href={
+                    publicConfig.xUrl ||
+                    `https://x.com/${(publicConfig.xHandle || '').replace(/^@+/, '')}`
+                  }
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[42px] px-4 rounded-xl border border-[#DFD7C8] dark:border-[#214036] text-xs font-semibold text-[#18181B] dark:text-[#F4F6FF] inline-flex items-center gap-1.5"
+                >
+                  <span>Follow {publicConfig.xHandle || 'BTC'} on X</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              )}
             </div>
           </div>
 
@@ -1143,9 +1177,9 @@ export const ContributePage: React.FC = () => {
             {whatsappTemplate}
           </pre>
 
-          {!publicConfig?.whatsappConfigured && (
+          {!publicConfig?.whatsappDigits && (
             <p className="text-xs text-[#52525B] dark:text-[#B9BFE3]">
-              Note: No official WhatsApp intake number is configured on this server (<code className="font-mono">BTC_WHATSAPP_NUMBER</code>). Copy the formatted template above or submit directly in the contributor form.
+              Note: No direct WhatsApp intake number is configured yet (<code className="font-mono">BTC_WHATSAPP_NUMBER</code> or Admin Channels tab). Copy the formatted template above or submit directly in the contributor form.
             </p>
           )}
         </section>

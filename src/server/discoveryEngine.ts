@@ -610,7 +610,7 @@ export function parseFeedOrHtmlLinks(
   }
 
   // Public HTML anchor scan (looks for relevant opportunity links)
-  const relevantKeywords = /(scholarship|grant|fellowship|internship|hackathon|competition|conference|workshop|bootcamp|volunteer|leadership|graduate|entrepreneur|training|exchange|research|award|summit|bursary|apply)/i;
+  const relevantKeywords = /(scholarship|grant|micro-grant|fellowship|internship|siwes|hackathon|competition|conference|workshop|bootcamp|volunteer|leadership|entrepreneur|training|exchange|study abroad|summer school|research|award|summit|bursary|apply|creative arts|photography|film|music|writing|essay|debate|model un|sports|athletics|esports|tournament|concert|festival|showcase|residency|open source)/i;
   const anchorRegex = /<a\s+[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
   let match: RegExpExecArray | null;
   while ((match = anchorRegex.exec(body)) !== null && items.length < 20) {
@@ -781,14 +781,25 @@ function heuristicExtract(
 
   let category = defaultCategory ? normalizeOpportunityCategory(defaultCategory) : 'Other Opportunities';
   if (lower.includes('scholarship') || lower.includes('bursary')) category = 'Scholarships';
-  else if (lower.includes('grant')) category = 'Grants';
+  else if (lower.includes('grant') || lower.includes('micro-grant')) category = 'Grants';
   else if (lower.includes('fellowship')) category = 'Fellowships';
-  else if (lower.includes('internship') || lower.includes('siwes')) category = 'Internships';
+  else if (lower.includes('internship') || lower.includes('siwes') || lower.includes('open source')) category = 'Internships';
   else if (lower.includes('graduate trainee') || lower.includes('graduate programme')) {
     category = 'Graduate Trainee Programmes';
   } else if (lower.includes('hackathon')) category = 'Hackathons';
-  else if (lower.includes('competition') || lower.includes('challenge')) category = 'Competitions';
-  else if (lower.includes('conference') || lower.includes('summit')) category = 'Conferences';
+  else if (
+    /\b(creative arts|film|music|photography|short story|writing|residency|theatre|dance|gallery|exhibition)\b/.test(
+      lower
+    )
+  ) {
+    category = 'Awards';
+  } else if (
+    /\b(competition|challenge|essay prize|debate|model un|mun|tournament|esports|olympiad|championship)\b/.test(
+      lower
+    )
+  ) {
+    category = 'Competitions';
+  } else if (lower.includes('conference') || lower.includes('summit')) category = 'Conferences';
   else if (lower.includes('bootcamp')) category = 'Bootcamps';
   else if (lower.includes('workshop')) category = 'Workshops';
   else if (lower.includes('mentorship') || lower.includes('mentor cohort')) {
@@ -797,10 +808,12 @@ function heuristicExtract(
   else if (lower.includes('training programme') || lower.includes('training')) {
     category = 'Training Programmes';
   } else if (lower.includes('volunteer')) category = 'Volunteering';
-  else if (lower.includes('leadership')) category = 'Leadership Programmes';
-  else if (lower.includes('entrepreneur')) category = 'Entrepreneurship Programmes';
-  else if (lower.includes('exchange')) category = 'Exchange Programmes';
-  else if (lower.includes('research')) category = 'Research Opportunities';
+  else if (lower.includes('leadership') || /\b(sports|athletics|ambassador)\b/.test(lower)) {
+    category = 'Leadership Programmes';
+  } else if (lower.includes('entrepreneur')) category = 'Entrepreneurship Programmes';
+  else if (lower.includes('exchange') || lower.includes('study abroad') || lower.includes('summer school')) {
+    category = 'Exchange Programmes';
+  } else if (lower.includes('research')) category = 'Research Opportunities';
   else if (
     /\b(student event|meetup|party|concert|festival|hangout|mixer|devfest|showcase|gala|carnival)\b/.test(
       lower
@@ -850,14 +863,19 @@ function heuristicExtract(
   const extractedVenue = venueMatch ? venueMatch[1].trim() : '';
 
   const tags: InterestTag[] = [];
-  if (/(tech|software|code|ai|data|hack|cloud)/i.test(lower)) tags.push('Technology');
+  if (/(tech|software|code|ai|data|hack|cloud|open source)/i.test(lower)) tags.push('Technology');
   if (/(business|finance|startup|entrepreneur|market)/i.test(lower)) tags.push('Business');
-  if (/(design|ui|ux|product)/i.test(lower)) tags.push('Design');
-  if (/(research|lab|journal|fellow|academic)/i.test(lower)) tags.push('Research');
-  if (/(leader|fellow|youth|civic|sdg)/i.test(lower)) tags.push('Leadership');
+  if (/(design|ui|ux|product|fashion)/i.test(lower)) tags.push('Design');
+  if (/(research|lab|journal|fellow|academic|essay|study abroad|summer school)/i.test(lower)) tags.push('Research');
+  if (/(leader|fellow|youth|civic|sdg|debate|model un)/i.test(lower)) tags.push('Leadership');
   if (/(volunteer|community|impact)/i.test(lower)) tags.push('Community Development');
   if (/(engineer|stem|hardware)/i.test(lower)) tags.push('Engineering');
-  if (/(concert|music|creative|art|film|showcase|party)/i.test(lower)) tags.push('Creative Arts');
+  if (/(concert|music|creative|art|film|showcase|party|photography|writing|festival|theatre|media|journalism|podcast)/i.test(lower)) {
+    tags.push('Creative Arts');
+  }
+  if (/(sport|athletic|health|wellness|esport)/i.test(lower) && !tags.includes('Community Development')) {
+    tags.push('Community Development');
+  }
 
   const missing: string[] = [];
   if (!deadlineAt && !startAt) missing.push('deadline_at');
@@ -1643,3 +1661,333 @@ export async function enrichMissingOpportunityImages(
 
   return { checked, updated };
 }
+
+export interface ScoutOpportunitiesResult {
+  configured: boolean;
+  query: string;
+  scoutedCount: number;
+  autoPublishedCount: number;
+  duplicatesSkipped: number;
+  discoveries: RawDiscoveryRecord[];
+  groundSources: { title: string; url: string }[];
+  errors: string[];
+}
+
+export async function scoutOpportunitiesWithSearch(
+  query: string,
+  store: StoreData,
+  opts?: { categoryHint?: string; autoPublish?: boolean; maxResults?: number }
+): Promise<ScoutOpportunitiesResult> {
+  const cleanQuery = query.trim();
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+    return {
+      configured: false,
+      query: cleanQuery,
+      scoutedCount: 0,
+      autoPublishedCount: 0,
+      duplicatesSkipped: 0,
+      discoveries: [],
+      groundSources: [],
+      errors: ['GEMINI_API_KEY is required on the server to run live Google Search scouting.'],
+    };
+  }
+
+  const maxResults = Math.max(1, Math.min(8, opts?.maxResults ?? 6));
+  const ai = new GoogleGenAI({
+    apiKey,
+    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+  });
+
+  const prompt = [
+    `Use Google Search to find up to ${maxResults} real, currently active or recurring official student opportunities matching this request:`,
+    `QUERY: "${cleanQuery}"`,
+    opts?.categoryHint ? `PREFERRED CATEGORY: ${opts.categoryHint}` : '',
+    '',
+    'Rules:',
+    '1. Only include genuine opportunities, festivals, showcases, sports pathways, fellowships, scholarships, competitions, or student events from official or reputable public portals.',
+    '2. Provide exact official https:// URLs returned by search results—never guess or fabricate URLs.',
+    '3. Return a JSON array inside markdown or plain text with objects containing:',
+    '   { "title": string, "url": string, "organiser": string, "category": string, "location": string, "deadline_note": string, "summary": string }',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const response = await ai.models.generateContent({
+    model: 'gemini-4-hydrogen',
+    contents: prompt,
+    config: {
+      tools: [{ googleSearch: {} }],
+    },
+  });
+
+  const rawText = response.text || '';
+  const chunks = (response.candidates?.[0]?.groundingMetadata?.groundingChunks || []) as Array<{
+    web?: { uri?: string; title?: string };
+  }>;
+
+  const groundSources: { title: string; url: string }[] = [];
+  for (const ch of chunks) {
+    const uri = ch.web?.uri?.trim();
+    if (!uri) continue;
+    groundSources.push({
+      title: (ch.web?.title || uri).slice(0, 140),
+      url: uri,
+    });
+  }
+
+  type ParsedScoutCandidate = {
+    title: string;
+    url: string;
+    organiser?: string;
+    category?: string;
+    location?: string;
+    deadline_note?: string;
+    summary?: string;
+  };
+
+  const candidates: ParsedScoutCandidate[] = [];
+  const jsonBlockMatch = rawText.match(/\[[\s\S]*\]/);
+  if (jsonBlockMatch) {
+    try {
+      const parsed = JSON.parse(jsonBlockMatch[0]) as unknown;
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          if (item && typeof item === 'object') {
+            const rec = item as Record<string, unknown>;
+            const url = typeof rec.url === 'string' ? rec.url.trim() : '';
+            const title = typeof rec.title === 'string' ? rec.title.trim() : '';
+            if (url.startsWith('http') && title) {
+              candidates.push({
+                title: title.slice(0, 140),
+                url,
+                organiser: typeof rec.organiser === 'string' ? rec.organiser.trim() : '',
+                category: typeof rec.category === 'string' ? rec.category.trim() : opts?.categoryHint,
+                location: typeof rec.location === 'string' ? rec.location.trim() : '',
+                deadline_note: typeof rec.deadline_note === 'string' ? rec.deadline_note.trim() : '',
+                summary: typeof rec.summary === 'string' ? rec.summary.trim() : '',
+              });
+            }
+          }
+        }
+      }
+    } catch {
+      // Fall back to grounding chunks below if response text wasn't valid JSON
+    }
+  }
+
+  for (const gs of groundSources) {
+    if (candidates.length >= maxResults) break;
+    if (!candidates.some((c) => canonicalizeUrl(c.url) === canonicalizeUrl(gs.url))) {
+      candidates.push({
+        title: gs.title,
+        url: gs.url,
+        category: opts?.categoryHint,
+        summary: `Grounded result for "${cleanQuery}" from ${gs.title}`,
+      });
+    }
+  }
+
+  const createdDiscoveries: RawDiscoveryRecord[] = [];
+  const errors: string[] = [];
+  let duplicatesSkipped = 0;
+  let autoPublishedCount = 0;
+  const existingSlugs = new Set(store.opportunities.map((o) => o.slug));
+  const nowIso = new Date().toISOString();
+
+  for (const cand of candidates.slice(0, maxResults)) {
+    try {
+      const fetched = await safeFetchPublicUrl(cand.url, {
+        method: 'GET',
+        timeoutMs: 8000,
+        maxBytes: 250_000,
+      });
+      const resolvedUrl = fetched.finalUrl || cand.url;
+      const canon = canonicalizeUrl(resolvedUrl);
+
+      const urlAlreadySeen =
+        store.raw_discoveries.some((r) => r.canonical_url === canon) ||
+        store.opportunities.some(
+          (o) =>
+            canonicalizeUrl(o.source_url) === canon ||
+            canonicalizeUrl(o.registration_url) === canon
+        );
+
+      if (urlAlreadySeen) {
+        duplicatesSkipped += 1;
+        continue;
+      }
+
+      const pageText = fetched.body ? stripTagsAndEntities(fetched.body).slice(0, 3500) : '';
+      const rawText = [
+        cand.title,
+        cand.organiser ? `Organiser: ${cand.organiser}` : '',
+        cand.location ? `Location: ${cand.location}` : '',
+        cand.deadline_note ? `Deadline: ${cand.deadline_note}` : '',
+        cand.summary || '',
+        pageText,
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const extraction = await extractOpportunityWithAIOrHeuristic(
+        rawText,
+        resolvedUrl,
+        cand.organiser || 'BTC Web Scout',
+        cand.category || opts?.categoryHint
+      );
+
+      const verification = await runVerificationChecks(
+        {
+          title: extraction.extracted.title || cand.title,
+          organiser: extraction.extracted.organiser || cand.organiser,
+          raw_url: resolvedUrl,
+          registration_url: extraction.extracted.registration_url || resolvedUrl,
+          summary: extraction.extracted.summary || cand.summary,
+          description: extraction.extracted.description,
+          deadline_at: extraction.extracted.deadline_at ?? null,
+          fee: extraction.extracted.fee,
+          raw_text: rawText,
+        },
+        store,
+        { checkNetwork: !fetched.ok }
+      );
+
+      if (verification.duplicates.some((d) => d.score >= 0.9)) {
+        duplicatesSkipped += 1;
+        continue;
+      }
+
+      const ef = extraction.extracted;
+      if (!ef.banner_url) {
+        ef.banner_url =
+          (await fetchImageFromSourcePage(resolvedUrl, [ef.registration_url, ef.official_website])) || '';
+      }
+
+      const hasErrors = verification.checks.some((c) => c.severity === 'error' && !c.passed);
+      const shouldAutoPublish =
+        Boolean(opts?.autoPublish) &&
+        !hasErrors &&
+        fetched.ok &&
+        verification.confidenceScore >= 75 &&
+        verification.duplicates.length === 0;
+
+      let linkedOppId: string | null = null;
+      let pipelineStatus: RawDiscoveryRecord['pipeline_status'] = verification.recommendedStatus;
+      let reviewNote = 'Discovered via AI Web Scout — ready for moderator inspection.';
+
+      if (shouldAutoPublish) {
+        const oppTitle = (ef.title || cand.title).trim();
+        const slug = makeUniqueSlug(oppTitle, existingSlugs);
+        existingSlugs.add(slug);
+        const newOpp: Opportunity = {
+          id: `opp-${crypto.randomUUID()}`,
+          slug,
+          title: oppTitle,
+          summary: ef.summary || cand.summary || `${oppTitle} — verified via BTC Web Scout.`,
+          description: ef.description || cand.summary || oppTitle,
+          category: normalizeOpportunityCategory(ef.category || cand.category),
+          organiser: ef.organiser || cand.organiser || 'Verified Organiser',
+          institution: ef.institution || 'Multi-institution / Open',
+          banner_url: ef.banner_url || '',
+          source_url: resolvedUrl,
+          registration_url: ef.registration_url || resolvedUrl,
+          official_website: ef.official_website || resolvedUrl,
+          eligibility: ef.eligibility || 'Check official source eligibility criteria',
+          eligible_countries: ef.eligible_countries,
+          academic_level: ef.academic_level,
+          eligible_courses: ef.eligible_courses,
+          age_requirements: ef.age_requirements,
+          benefits_coverage: ef.benefits_coverage,
+          event_duration: ef.event_duration,
+          qualifications: ef.qualifications || [],
+          required_skills: ef.required_skills || [],
+          required_documents: ef.required_documents || [],
+          benefits: ef.benefits || [],
+          application_instructions: ef.application_instructions || '',
+          contact_info: ef.contact_info || resolvedUrl,
+          opening_at: ef.opening_at ?? null,
+          start_at: ef.start_at ?? null,
+          deadline_at: ef.deadline_at ?? null,
+          location: ef.location || cand.location || 'Online / Check Source',
+          mode: ef.mode || 'Online',
+          fee: ef.fee || 'Check Source',
+          interest_tags: (ef.interest_tags || []) as InterestTag[],
+          opportunity_location: ef.opportunity_location ?? null,
+          interest_keywords: ef.interest_keywords || [],
+          status: 'published',
+          is_sample: false,
+          featured: false,
+          is_santas_pick: false,
+          discovered_at: nowIso,
+          verification_status: 'verified',
+          evidence_urls: [resolvedUrl],
+          verification_history: [
+            {
+              timestamp: nowIso,
+              status: 'verified',
+              note: `Scouted with Gemini Search Grounding for "${cleanQuery}" and published.`,
+              actor: 'AIWebScout',
+            },
+          ],
+          source_registry_id: 'src-gemini-web-scout',
+          contributor_id: null,
+          rejection_reason: null,
+          verified_at: nowIso,
+          published_at: nowIso,
+          created_at: nowIso,
+          updated_at: nowIso,
+        };
+        store.opportunities.unshift(newOpp);
+        linkedOppId = newOpp.id;
+        pipelineStatus = 'published';
+        reviewNote = `Scouted & auto-published (${verification.confidenceScore}% confidence).`;
+        autoPublishedCount += 1;
+      } else if (pipelineStatus === 'verified') {
+        pipelineStatus = 'under_review';
+      }
+
+      const record: RawDiscoveryRecord = {
+        id: `disc-${crypto.randomUUID().slice(0, 10)}`,
+        source_id: 'src-gemini-web-scout',
+        source_name: `AI Web Scout · "${cleanQuery.slice(0, 48)}"`,
+        raw_url: resolvedUrl,
+        canonical_url: canon,
+        raw_title: cand.title,
+        raw_excerpt: (cand.summary || pageText).slice(0, 1000),
+        discovered_at: nowIso,
+        pipeline_status: pipelineStatus,
+        extractor_mode: extraction.mode,
+        extracted_fields: ef,
+        verification_checks: verification.checks,
+        duplicate_matches: verification.duplicates,
+        evidence_urls: [resolvedUrl],
+        confidence_score: verification.confidenceScore,
+        review_note: reviewNote,
+        opportunity_id: linkedOppId,
+        updated_at: nowIso,
+      };
+      store.raw_discoveries.unshift(record);
+      createdDiscoveries.push(record);
+    } catch (err) {
+      errors.push(`${cand.title}: ${err instanceof Error ? err.message : 'Verification skipped'}`);
+    }
+  }
+
+  if (store.raw_discoveries.length > 250) {
+    store.raw_discoveries = store.raw_discoveries.slice(0, 250);
+  }
+  saveStore(store);
+
+  return {
+    configured: true,
+    query: cleanQuery,
+    scoutedCount: createdDiscoveries.length,
+    autoPublishedCount,
+    duplicatesSkipped,
+    discoveries: createdDiscoveries,
+    groundSources: groundSources.slice(0, 10),
+    errors,
+  };
+}
+

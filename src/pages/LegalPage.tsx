@@ -1,22 +1,27 @@
 import React from 'react';
 import { FileText, Lock } from 'lucide-react';
+import scholarshipStudyImg from '../assets/images/hero_scholarship_study_1795779550715.jpg';
 import { AppShell } from '../components/AppShell.tsx';
+import { PageHeroBanner } from '../components/PageHeroBanner.tsx';
 import { useAppStorage } from '../hooks/useAppStorage.ts';
 
 export const LegalPage: React.FC = () => {
   const { savedIds } = useAppStorage();
 
   return (
-    <AppShell pageTitle="Privacy & Terms" savedCount={savedIds.length}>
+    <AppShell pageTitle="Privacy & Terms" savedCount={savedIds.length} transparentHero={true}>
+      <PageHeroBanner
+        withNavOffset
+        compact
+        scrimVariant="gold"
+        imageSrc={scholarshipStudyImg}
+        imageAlt="Academic library study table in calm natural lighting"
+        eyebrow="Transparency & Governance"
+        title="Privacy Policy & Terms of Use"
+        subtitle="Clear, student-friendly commitments on local data, contributor privacy, and third-party application portals."
+      />
+
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-10">
-        <header className="space-y-2">
-          <h1 className="font-display text-3xl font-bold text-[#242A26] dark:text-[#F4EFE7]">
-            Privacy Policy &amp; Terms of Use
-          </h1>
-          <p className="text-sm text-[#747C75] dark:text-[#A6B5AC]">
-            Clear, student-friendly commitments on local data, contributor privacy, and third-party application portals.
-          </p>
-        </header>
 
         <section
           id="privacy"

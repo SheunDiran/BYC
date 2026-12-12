@@ -34,6 +34,7 @@ export const LEGACY_CATEGORY_ALIASES: Record<string, string> = {
   'Training Programmes': 'Training Programmes',
   'Career Development': 'Mentorship Programmes',
   Entrepreneurship: 'Entrepreneurship Programmes',
+  'Creative Arts & Culture': 'Awards',
   Other: 'Other Opportunities',
 };
 
@@ -617,7 +618,9 @@ export interface AdminAuditEntry {
     | 'source'
     | 'discovery'
     | 'seasonal'
-    | 'content';
+    | 'content'
+    | 'channel'
+    | 'email';
   target_id: string;
   target_label: string;
   note: string;
@@ -625,11 +628,30 @@ export interface AdminAuditEntry {
   timestamp: string;
 }
 
+export interface ChannelConfig {
+  whatsapp_digits: string;
+  whatsapp_channel_url: string;
+  x_handle: string;
+  x_url: string;
+  community_tagline: string;
+  updated_at?: string;
+  updated_by?: string;
+}
+
 export interface PublicConfigResponse {
   whatsappConfigured: boolean;
   whatsappDigits: string | null;
+  whatsappChannelUrl?: string | null;
+  xConfigured?: boolean;
+  xHandle?: string | null;
+  xUrl?: string | null;
+  communityTagline?: string | null;
   emailServiceConfigured: boolean;
+  emailProvider?: 'gmail' | 'resend' | 'none';
+  emailSandboxMode?: boolean;
   aiConfigured: boolean;
+  firebaseProjectId?: string | null;
+  firebaseDatabaseId?: string | null;
 }
 
 export interface PlatformAnnouncement {

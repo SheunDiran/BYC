@@ -561,7 +561,7 @@ export const SplashPage: React.FC = () => {
       : 4;
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden bg-[#FFFFFF]">
+    <div className="relative min-h-dvh overflow-x-hidden bg-[#FFFFFF]">
       {/* InterestsPage mounted underneath for seamless onboarding dissolve (no CSS transform so fixed bars keep viewport coordinates) */}
       <div
         aria-hidden={!exiting}
@@ -577,7 +577,7 @@ export const SplashPage: React.FC = () => {
             initial={{ opacity: 1 }}
             exit={{ opacity: 0, y: -14, scale: 1.015 }}
             transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-            className="fixed inset-0 z-50 flex flex-col justify-between overflow-hidden bg-[#FAFBFD] text-[#18181B]"
+            className="fixed inset-0 z-50 pt-safe pb-safe flex flex-col justify-between overflow-hidden bg-[#FAFBFD] text-[#18181B]"
           >
             {/* ============================================================== */}
             {/* LIGHT EDITORIAL WINTER WONDERLAND STAGE (Acts I–V)             */}

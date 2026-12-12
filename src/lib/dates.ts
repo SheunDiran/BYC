@@ -112,14 +112,18 @@ export function downloadOpportunityIcs(opp: Opportunity): boolean {
     'END:VCALENDAR',
   ].join('\r\n');
 
-  const blob = new Blob([lines], { type: 'text/calendar;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${opp.slug}.ics`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  import('./iosExport.ts')
+    .then(({ exportCalendarIcsFile }) => exportCalendarIcsFile(`${opp.slug}.ics`, lines))
+    .catch(() => {
+      const blob = new Blob([lines], { type: 'text/calendar;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${opp.slug}.ics`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    });
   return true;
 }

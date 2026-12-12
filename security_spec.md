@@ -7,6 +7,8 @@
 4. **Student Profile Ownership & PII Isolation:** Documents in `/student_profiles/{uid}` are readable and writable only by the owning verified user (`isOwner(uid)`) or a verified admin (`isAdmin()`). `uid` and `createdAt` are immutable after creation.
 5. **Admin Verification & Anti-Spoofing:** Admin checks require `request.auth != null` AND `request.auth.token.email_verified == true` when matching the bootstrapped admin email (`oluwaseunoyediran641@gmail.com`) or existence of `/admins/$(request.auth.uid)`. No client-supplied `role` or `isAdmin` claim can escalate privileges.
 6. **Public Opportunities Integrity:** Only `status == 'published'` opportunity documents may be read/listed publicly. Creating, updating, or deleting opportunities is strictly admin-only.
+7. **Public Channel Config Integrity (`/channel_config/{configId}`):** Publicly readable so WhatsApp community/update links and X account details render reliably across static and server hosts, but strictly admin-only (`isAdmin()`) for create/update and immutable against deletion.
+8. **Newsletter Subscriber PII Isolation (`/newsletter_subscribers/{subscriberId}`):** Visitors may create a newsletter preference record only with `consent == true` and server timestamps (`request.time`); all `get`, `list`, `update`, and `delete` access is restricted exclusively to verified admins (`isAdmin()`).
 
 ## 2. "Dirty Dozen" Attack Payloads (Must All Return PERMISSION_DENIED)
 1. **Unauthenticated Waitlist Read (`GET /waitlist_subscribers/wl-1`):** Must deny PII leakage.
@@ -21,3 +23,7 @@
 10. **Unbounded Array / Resource Poisoning (`POST /student_profiles/uidA` with 30 interests or 20KB string):** Must deny via size caps.
 11. **Non-Admin Privilege Escalation (`POST /admins/uidA` by signed-in non-admin):** Must deny.
 12. **Email Spoofing (`GET /waitlist_subscribers` with admin email when `email_verified == false`):** Must deny.
+13. **Channel Config Tampering (`PUT /channel_config/public` by unauthenticated or non-admin user):** Must deny unauthorized social/WhatsApp link hijacking.
+14. **Newsletter Subscriber PII Scraping (`LIST /newsletter_subscribers` by signed-in non-admin student):** Must deny.
+15. **Newsletter Consent Bypass (`POST /newsletter_subscribers/nl-1` with `consent: false`):** Must deny.
+16. **Newsletter Ghost Field Injection (`POST /newsletter_subscribers/nl-2` with `verified: true`):** Must deny via `incoming().verified == false` and `keys().hasOnly(...)`.

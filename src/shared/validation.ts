@@ -464,6 +464,70 @@ export const waitlistBroadcastSchema = z.object({
   ctaUrl: httpUrlSchema.optional(),
   audience: z.enum(['opted_in', 'all_active']).optional().default('opted_in'),
   festiveTheme: z.boolean().optional().default(true),
+  extraRecipients: z
+    .array(
+      z.object({
+        email: z.string().trim().email().max(180),
+        name: z.string().trim().max(120).optional().default('Student'),
+        marketing_consent: z.boolean().optional().default(true),
+      })
+    )
+    .max(500)
+    .optional()
+    .default([]),
+});
+
+export const channelConfigSchema = z.object({
+  whatsapp_digits: z
+    .string()
+    .trim()
+    .max(24)
+    .transform((v) => v.replace(/\D/g, '').slice(0, 16))
+    .refine(
+      (v) => v === '' || (v.length >= 8 && v.length <= 16),
+      'Enter 8–16 digits with country code (e.g. 2348012345678), or leave blank.'
+    )
+    .optional()
+    .default(''),
+  whatsapp_channel_url: z
+    .string()
+    .trim()
+    .max(300)
+    .refine(
+      (v) => v === '' || isSafeHttpUrl(v),
+      'Enter a valid https:// WhatsApp Channel or Community invite URL.'
+    )
+    .optional()
+    .default(''),
+  x_handle: z
+    .string()
+    .trim()
+    .max(60)
+    .transform((v) => {
+      const cleaned = v.replace(/^@+/, '').replace(/[^a-zA-Z0-9_]/g, '').slice(0, 30);
+      return cleaned ? `@${cleaned}` : '';
+    })
+    .optional()
+    .default(''),
+  x_url: z
+    .string()
+    .trim()
+    .max(300)
+    .refine((v) => v === '' || isSafeHttpUrl(v), 'Enter a valid https:// X profile URL.')
+    .optional()
+    .default(''),
+  community_tagline: z.string().trim().max(240).optional().default(''),
+});
+
+export const adminTestEmailSchema = z.object({
+  to: z.string().trim().email('Enter a valid recipient email address.').max(180),
+  recipientName: z.string().trim().max(80).optional().default('Admin'),
+});
+
+export const liveScoutSchema = z.object({
+  query: z.string().trim().min(2, 'Enter at least 2 characters to search across the web.').max(180),
+  location: z.string().trim().max(120).optional().default(''),
+  category: z.string().trim().max(80).optional().default(''),
 });
 
 

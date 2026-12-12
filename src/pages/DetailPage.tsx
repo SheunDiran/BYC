@@ -18,6 +18,7 @@ import {
   GraduationCap,
   Mail,
   MapPin,
+  MessageCircle,
   Share2,
   ShieldCheck,
   Sparkles,
@@ -45,6 +46,11 @@ import {
   findRelatedOpportunities,
   getOpportunityStatusInfo,
 } from '../lib/opportunityIntelligence.ts';
+import {
+  buildWhatsappShareUrl,
+  buildXIntentUrl,
+  formatOpportunityShareText,
+} from '../lib/socialChannels.ts';
 import {
   getCategoryPillarBySubcategory,
   TRACKER_STATUSES,
@@ -326,6 +332,36 @@ export const DetailPage: React.FC = () => {
               )}
               <span>{shareNote || 'Share'}</span>
             </button>
+
+            {(() => {
+              const origin =
+                typeof window !== 'undefined'
+                  ? window.location.origin
+                  : 'https://beyondtheclassroom.app';
+              const sharePayload = formatOpportunityShareText(opportunity, origin);
+              return (
+                <>
+                  <a
+                    href={buildWhatsappShareUrl(sharePayload.whatsappText)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[44px] px-3.5 rounded-xl border border-[#16A34A]/35 bg-[#F0FDF4] dark:bg-[#0D2318] text-xs font-semibold text-[#15803D] dark:text-[#86EFAC] hover:border-[#16A34A] inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>WhatsApp</span>
+                  </a>
+                  <a
+                    href={buildXIntentUrl(sharePayload.xText, sharePayload.url)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[44px] px-3.5 rounded-xl border border-[#E2E8F0] dark:border-[#2E325C] bg-[#FFFFFF] dark:bg-[#1A1E36] text-xs font-semibold text-[#18181B] dark:text-[#F4F6FF] hover:border-[#0F766E] inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <span>Post on X</span>
+                    <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                  </a>
+                </>
+              );
+            })()}
           </div>
         </div>
 

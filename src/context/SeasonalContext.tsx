@@ -13,8 +13,11 @@ interface SeasonalContextValue {
   christmasMusicEnabled: boolean;
   christmasMusicPlaying: boolean;
   currentChristmasTrack: ChristmasTrackSummary;
+  christmasPlaylist: ChristmasTrackSummary[];
   toggleChristmasMusic: () => void;
+  setChristmasMusicEnabled: (enabled: boolean) => void;
   nextChristmasTrack: () => void;
+  selectChristmasTrack: (index: number) => void;
 }
 
 const DEFAULT_VALUE: SeasonalContextValue = {
@@ -26,8 +29,11 @@ const DEFAULT_VALUE: SeasonalContextValue = {
   christmasMusicEnabled: true,
   christmasMusicPlaying: false,
   currentChristmasTrack: christmasMusic.getCurrentTrack(),
+  christmasPlaylist: christmasMusic.getPlaylist(),
   toggleChristmasMusic: () => {},
+  setChristmasMusicEnabled: () => {},
   nextChristmasTrack: () => {},
+  selectChristmasTrack: () => {},
 };
 
 const SeasonalContext = createContext<SeasonalContextValue | null>(null);
@@ -39,7 +45,7 @@ export const SeasonalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     decemberEvents: [],
   });
   const [loading, setLoading] = useState(true);
-  const [christmasMusicEnabled, setChristmasMusicEnabled] = useState<boolean>(() =>
+  const [christmasMusicEnabled, setChristmasMusicEnabledState] = useState<boolean>(() =>
     christmasMusic.isUserEnabled()
   );
   const [christmasMusicPlaying, setChristmasMusicPlaying] = useState<boolean>(() =>
@@ -48,6 +54,7 @@ export const SeasonalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [currentChristmasTrack, setCurrentChristmasTrack] = useState<ChristmasTrackSummary>(() =>
     christmasMusic.getCurrentTrack()
   );
+  const christmasPlaylist = useMemo(() => christmasMusic.getPlaylist(), []);
 
   const refreshSeasonal = useCallback(async () => {
     try {
@@ -82,7 +89,7 @@ export const SeasonalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const nextEnabled = christmasMusic.isUserEnabled();
       const nextPlaying = christmasMusic.isActivelyPlaying();
       const nextTrack = christmasMusic.getCurrentTrack();
-      setChristmasMusicEnabled((prev) => (prev === nextEnabled ? prev : nextEnabled));
+      setChristmasMusicEnabledState((prev) => (prev === nextEnabled ? prev : nextEnabled));
       setChristmasMusicPlaying((prev) => (prev === nextPlaying ? prev : nextPlaying));
       setCurrentChristmasTrack((prev) =>
         prev.id === nextTrack.id &&
@@ -106,12 +113,14 @@ export const SeasonalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (ok) {
         window.removeEventListener('pointerdown', onGestureUnlock);
         window.removeEventListener('touchstart', onGestureUnlock);
+        window.removeEventListener('touchend', onGestureUnlock);
         window.removeEventListener('click', onGestureUnlock);
         window.removeEventListener('keydown', onGestureUnlock);
       }
     };
     window.addEventListener('pointerdown', onGestureUnlock, { passive: true });
     window.addEventListener('touchstart', onGestureUnlock, { passive: true });
+    window.addEventListener('touchend', onGestureUnlock, { passive: true });
     window.addEventListener('click', onGestureUnlock, { passive: true });
     window.addEventListener('keydown', onGestureUnlock, { passive: true });
 
@@ -119,24 +128,41 @@ export const SeasonalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       unsubscribe();
       window.removeEventListener('pointerdown', onGestureUnlock);
       window.removeEventListener('touchstart', onGestureUnlock);
+      window.removeEventListener('touchend', onGestureUnlock);
       window.removeEventListener('click', onGestureUnlock);
       window.removeEventListener('keydown', onGestureUnlock);
     };
   }, []);
 
-  const toggleChristmasMusic = useCallback(() => {
-    const next = christmasMusic.toggle();
-    setChristmasMusicEnabled(next);
-    setChristmasMusicPlaying(christmasMusic.isActivelyPlaying());
-    const track = christmasMusic.getCurrentTrack();
-    setCurrentChristmasTrack((prev) =>
-      prev.id === track.id && prev.index === track.index ? prev : track
-    );
+  const setChristmasMusicEnabled = useCallback((enabled: boolean) => {
+    const next = christmasMusic.setEnabled(enabled);
+    setChristmasMusicEnabledState(next);
+    if (next) {
+      void christmasMusic.unlockAndStart().then(() => {
+        setChristmasMusicPlaying(christmasMusic.isActivelyPlaying());
+      });
+    } else {
+      setChristmasMusicPlaying(false);
+    }
+    setCurrentChristmasTrack(christmasMusic.getCurrentTrack());
   }, []);
+
+  const toggleChristmasMusic = useCallback(() => {
+    setChristmasMusicEnabled(!christmasMusic.isUserEnabled());
+  }, [setChristmasMusicEnabled]);
 
   const nextChristmasTrack = useCallback(() => {
     void christmasMusic.unlockAndStart().then(() => {
       const next = christmasMusic.nextTrack();
+      setCurrentChristmasTrack(next);
+      setChristmasMusicPlaying(christmasMusic.isActivelyPlaying());
+    });
+  }, []);
+
+  const selectChristmasTrack = useCallback((index: number) => {
+    void christmasMusic.unlockAndStart().then(() => {
+      const next = christmasMusic.selectTrack(index);
+      setChristmasMusicEnabledState(christmasMusic.isUserEnabled());
       setCurrentChristmasTrack(next);
       setChristmasMusicPlaying(christmasMusic.isActivelyPlaying());
     });
@@ -152,8 +178,11 @@ export const SeasonalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       christmasMusicEnabled,
       christmasMusicPlaying,
       currentChristmasTrack,
+      christmasPlaylist,
       toggleChristmasMusic,
+      setChristmasMusicEnabled,
       nextChristmasTrack,
+      selectChristmasTrack,
     }),
     [
       data.config,
@@ -164,8 +193,11 @@ export const SeasonalProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       christmasMusicEnabled,
       christmasMusicPlaying,
       currentChristmasTrack,
+      christmasPlaylist,
       toggleChristmasMusic,
+      setChristmasMusicEnabled,
       nextChristmasTrack,
+      selectChristmasTrack,
     ]
   );
 

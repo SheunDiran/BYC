@@ -28,7 +28,14 @@
   html {
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    overscroll-behavior-y: contain;
+    touch-action: manipulation;
     scroll-behavior: smooth;
+  }
+
+  body {
+    overscroll-behavior-y: contain;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -53,8 +60,21 @@
   scrollbar-width: none;
 }
 
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
 .pb-safe {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+/* Prevent automatic Safari page zoom when iPhone users focus compact form inputs */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
 }
 
 @keyframes btc-snow-fall {

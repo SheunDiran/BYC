@@ -276,7 +276,7 @@ export const CinematicExperienceMode: React.FC<CinematicExperienceModeProps> = (
       className="fixed inset-0 z-50 bg-[#FBF9F5] dark:bg-[#051B15] text-[#06231B] dark:text-[#FFFFFF] flex flex-col overflow-hidden transition-colors duration-200"
     >
       {/* Top Minimal Documentary HUD */}
-      <header className="relative z-30 border-b border-[#E2D9C8] dark:border-[#FFFFFF]/12 bg-[#FBF9F5]/92 dark:bg-[#051B15]/88 backdrop-blur-md">
+      <header className="relative z-30 pt-safe border-b border-[#E2D9C8] dark:border-[#FFFFFF]/12 bg-[#FBF9F5]/92 dark:bg-[#051B15]/88 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <span className="font-mono tabular-nums text-xs font-semibold text-[#0F766E] dark:text-[#5EEAD4] shrink-0">
@@ -352,7 +352,7 @@ export const CinematicExperienceMode: React.FC<CinematicExperienceModeProps> = (
             sceneRefs.current[0] = el;
           }}
           data-scene-index={0}
-          className="relative min-h-[calc(100vh-7.5rem)] snap-start flex items-center justify-center px-5 sm:px-8 py-14 overflow-hidden bg-[#F2ECE0] dark:bg-[#051B15]"
+          className="relative min-h-[calc(100dvh-7.5rem)] snap-start flex items-center justify-center px-5 sm:px-8 py-14 overflow-hidden bg-[#F2ECE0] dark:bg-[#051B15]"
         >
           <motion.div
             aria-hidden="true"
@@ -490,7 +490,7 @@ export const CinematicExperienceMode: React.FC<CinematicExperienceModeProps> = (
                 sceneRefs.current[sceneNumber] = el;
               }}
               data-scene-index={sceneNumber}
-              className="relative min-h-[calc(100vh-7.5rem)] snap-start px-4 sm:px-8 py-12 sm:py-16 border-t border-[#E2D9C8] dark:border-[#FFFFFF]/10 overflow-hidden bg-[#FBF9F5] dark:bg-[#051B15]"
+              className="relative min-h-[calc(100dvh-7.5rem)] snap-start px-4 sm:px-8 py-12 sm:py-16 border-t border-[#E2D9C8] dark:border-[#FFFFFF]/10 overflow-hidden bg-[#FBF9F5] dark:bg-[#051B15]"
             >
               {/* Atmospheric Photography Background */}
               <div aria-hidden="true" className="absolute inset-0 pointer-events-none">
@@ -745,7 +745,7 @@ export const CinematicExperienceMode: React.FC<CinematicExperienceModeProps> = (
             sceneRefs.current[totalScenes - 1] = el;
           }}
           data-scene-index={totalScenes - 1}
-          className="relative min-h-[calc(100vh-7.5rem)] snap-start flex items-center justify-center px-5 sm:px-8 py-16 border-t border-[#E2D9C8] dark:border-[#FFFFFF]/10 bg-[#F2ECE0] dark:bg-[#041510]"
+          className="relative min-h-[calc(100dvh-7.5rem)] snap-start flex items-center justify-center px-5 sm:px-8 py-16 border-t border-[#E2D9C8] dark:border-[#FFFFFF]/10 bg-[#F2ECE0] dark:bg-[#041510]"
         >
           <div className="max-w-3xl mx-auto text-center space-y-7">
             <p className="font-mono text-xs tracking-[0.2em] uppercase text-[#0F766E] dark:text-[#5EEAD4]">
@@ -855,7 +855,7 @@ export const CinematicExperienceMode: React.FC<CinematicExperienceModeProps> = (
       </AnimatePresence>
 
       {/* Bottom Cinematic Scene Controls */}
-      <footer className="relative z-30 border-t border-[#E2D9C8] dark:border-[#FFFFFF]/12 bg-[#FBF9F5]/95 dark:bg-[#051B15]/92 backdrop-blur-md">
+      <footer className="relative z-30 pb-safe border-t border-[#E2D9C8] dark:border-[#FFFFFF]/12 bg-[#FBF9F5]/95 dark:bg-[#051B15]/92 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-2 sm:gap-3">
           <button
             type="button"

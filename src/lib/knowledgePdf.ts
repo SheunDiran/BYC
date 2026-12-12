@@ -936,5 +936,7 @@ export async function downloadKnowledgeArticlePdf(article: KnowledgeArticle): Pr
     align: 'right',
   });
 
-  doc.save(buildArticlePdfFilename(article.slug));
+  const pdfBlob = doc.output('blob');
+  const { exportPdfBlob } = await import('./iosExport.ts');
+  await exportPdfBlob(buildArticlePdfFilename(article.slug), pdfBlob, article.title);
 }
